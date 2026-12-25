@@ -107,7 +107,7 @@ Dice cuántas palabras, a qué ritmo y cuánto dura. `V/voz/palabras.json` es la
 - Volver a apretar (`--pps`, `--pausa-max`) no gasta crédito y **cambia todos los segundos, pero no los índices**; cambiar
   una letra de `guion.txt` vuelve a llamar a la voz. Por eso nada se ata a segundos escritos a mano.
 
-**No pasa si**: la duración no está entre 55 y 67 s, o el ritmo queda por debajo de 3,5 palabras por segundo.
+**No pasa si**: la duración no está entre 55 y 59,5 s, o el ritmo queda por debajo de 3,5 palabras por segundo.
 
 ## Puerta 4 · El plan de planos (deja `V/planos.md`)
 
@@ -126,7 +126,8 @@ Reglas (biblia § 5):
 - En cada plano se mueve algo, y la cara de quien sale dice lo que siente. Quién habla cuando hay una frase de personaje.
 - Cómo se pasa de un plano al siguiente (corte, seguir un objeto, barrido, fundido, destello) y dónde va cada efecto de
   sonido (en qué palabra).
-- Deja libre la franja de los subtítulos (del 62 al 78 % de la altura): ninguna cara ni objeto clave ahí.
+- Deja libre la franja de los subtítulos (del 62 al 78 % de la altura): ninguna cara ni objeto clave ahí. Ni en lo que tapan las
+  aplicaciones (biblia § 5.5): el 12 % de arriba, el 22 % de abajo y el 12 % de la derecha.
 - Lo que pidas al motor, con sus nombres (expresiones, poses, piezas del kit, efectos, encuadres). Lo que no tenga, se
   marca como pieza nueva: cuantas menos, mejor, y solo las que la historia necesita para entenderse.
 
@@ -199,7 +200,7 @@ fichero del acto; un acto entero que no funciona vuelve a su montador con lo que
 - ¿Se entiende en un segundo qué pasa y dónde? ¿Está el objeto del chiste a la vista y se reconoce?
 - Los personajes: de pie en el suelo (ni flotando ni hundidos), enteros, de tamaño parecido a lo que tienen al lado, mirando
   a lo que pasa, con la cara que toca; el protagonista se distingue.
-- Nada importante en la franja de los subtítulos, ni pegado a un borde, ni tapado por algo en primer término.
+- Nada importante en la franja de los subtítulos, ni en lo que tapan las aplicaciones (biblia § 5.5), ni pegado a un borde, ni tapado por algo en primer término.
 - Color y luz: saturado, con contraste, la luz del momento de la historia. Nada gris, nada quemado, nada a oscuras.
 - La tinta negra dibuja el mundo; ningún plano de color liso sin nada.
 - El subtítulo se lee, dice la palabra que toca y no tapa una cara.
@@ -244,18 +245,27 @@ python herramientas/hoja.py V/renders/<nombre>.mp4 --fps 2 -o V/renders/hojas
 **No pasa si**: el render falla (lee el final de `V/renders/manos-previa/manos.log`: si es de la escena, se corrige; si es
 de la máquina, se pide otra vez, una vez), o la última crítica de algún enfoque sigue en `rehacer`.
 
-## Puerta 8 · El máster (deja `V/renders/<nombre>.mp4`, `V/renders/descripcion.txt` y `V/INFORME.md`)
+## Puerta 8 · El máster (deja `V/renders/<nombre>.mp4`, `V/publicacion.json`, `V/renders/publicacion/` y `V/INFORME.md`)
 
 ```bash
 python herramientas/manos.py render V                # el render final (primer plano, timeout 2400000)
-python herramientas/mezcla.py V                      # la mezcla y el máster, y los créditos en renders/descripcion.txt
+python herramientas/mezcla.py V                      # la mezcla y el máster
 python herramientas/hoja.py qa V/renders/<nombre>.mp4     # el control de calidad: tiene que pasar
 python herramientas/hoja.py V/renders/<nombre>.mp4 --fps 2 -o V/renders/hojas
 python herramientas/manos.py limpiar                 # ninguna máquina se queda viva
 ```
 
-Mira las hojas del máster una última vez. Completa `V/renders/descripcion.txt`: arriba, tres títulos posibles (menos de 60
-caracteres, sin cebo falso) y una descripción de dos líneas en el idioma del vídeo; debajo, los créditos que puso la mezcla.
+Mira las hojas del máster una última vez y escribe **los textos para publicar** en `V/publicacion.json`: uno por cada
+plataforma de `plataformas` en `V/encargo.json` (si no lo dice, las cuatro), con lo que pide cada una en el § 7 de la biblia.
+Su forma está en la ayuda de `herramientas/publicacion.py`. Los créditos no los escribas: los pone ella. Después:
+
+```bash
+python herramientas/publicacion.py V                 # comprueba los límites y deja renders/publicacion/*.txt: sin fallos
+```
+
+No edites a mano `renders/publicacion/` ni `renders/descripcion.txt`: se rehacen desde `publicacion.json` en cada mezcla.
+
+**No pasa si**: falla el control de calidad o `publicacion.py`, o dos plataformas llevan el mismo texto.
 
 **`V/INFORME.md`**, lo único que leerá quien lo encargó, además del vídeo:
 - La historia y el gancho elegidos, y por qué. Las fuentes.

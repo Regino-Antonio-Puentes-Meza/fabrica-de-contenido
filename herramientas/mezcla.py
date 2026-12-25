@@ -28,8 +28,8 @@ y en el altavoz de un móvil se pierde bajo la música. Es la curva que midió y
 estaba allí. **El máster lleva margen de pico verdadero**: el limitador trabaja a 192 kHz con techo de -1,5 dB, porque el
 AAC del máster rebota hasta 2 dB por encima del pico de la mezcla en los golpes secos (opus-deportes dio +0,5 dBFS).
 
-Deja `<carpeta>/renders/<nombre>.mp4` (el máster: H.264, AAC 192 kb/s, arranque rápido), su `descripcion.txt` (los créditos
-de la música y los efectos que entraron, de creditos.json: van en la descripción, nunca en el vídeo) y lo medido en
+Deja `<carpeta>/renders/<nombre>.mp4` (el máster: H.264, AAC 192 kb/s, arranque rápido), los textos para publicar con los
+créditos al día (publicacion.py: van en la descripción, nunca en el vídeo, y lo ya escrito no se pierde) y lo medido en
 `<carpeta>/renders/mezcla.json`.
 """
 from __future__ import annotations
@@ -39,6 +39,8 @@ import re
 import subprocess
 import sys
 from pathlib import Path
+
+import publicacion
 
 VOZ_LUFS, MUSICA_LUFS, EFECTO_M, FINAL_LUFS = -16.0, -27.0, -23.0, -14.0
 COLA = 0.35
@@ -176,25 +178,6 @@ def mezcla(video: Path) -> dict:
     return informe
 
 
-def descripcion(video: Path) -> str:
-    plan_ruta, cred_ruta = video / "sonido.json", video / "creditos.json"
-    if not cred_ruta.exists():
-        return ""
-    plan = json.loads(plan_ruta.read_text(encoding="utf-8")) if plan_ruta.exists() else {}
-    usados = {Path((plan.get("musica") or {}).get("archivo") or "").name} | {Path(e["archivo"]).name for e in plan.get("efectos") or []}
-    lineas = []
-    for c in json.loads(cred_ruta.read_text(encoding="utf-8")):
-        if c["archivo"] not in usados or c["licencia"] == "CC0":
-            continue
-        que = "Music" if c["tipo"] == "musica" else "Sound"
-        linea = f"{que}: \"{c['titulo']}\" by {c['autor']}, {c['licencia']}"
-        # los créditos de antes llevaban también de dónde salía y su página; los de la biblioteca, título, autor y licencia
-        if c.get("fuente"):
-            linea = linea.replace(f" by {c['autor']},", f" by {c['autor']} ({c['fuente']}),")
-        lineas.append(linea + (f" - {c['pagina']}" if c.get("pagina") else ""))
-    return "\n".join(lineas)
-
-
 def main() -> None:
     sys.stdout.reconfigure(encoding="utf-8")
     if len(sys.argv) < 2:
@@ -203,8 +186,9 @@ def main() -> None:
     informe = mezcla(video)
     renders = video / "renders"
     renders.mkdir(exist_ok=True)
-    creditos = descripcion(video)
-    (renders / "descripcion.txt").write_text(creditos + ("\n" if creditos else ""), encoding="utf-8")
+    fallos = publicacion.escribe(video)
+    if (video / "publicacion.json").is_file():               # antes de la puerta 8 todavía no toca
+        informe["avisos"] += [f"textos para publicar: {f}" for f in fallos]
     render = Path(sys.argv[sys.argv.index("--render") + 1]).resolve() if "--render" in sys.argv else renders / "render.mp4"
     if "--solo-audio" not in sys.argv and render.is_file():
         master = renders / f"{video.name}.mp4"

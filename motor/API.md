@@ -304,7 +304,7 @@ Se tiñen con la luz del plató y echan sombra de contacto; no reciben la sombra
 ## 10. Subtítulos
 
 Salen solos de `palabras.json`: una palabra cada vez (dos o tres si son muy cortas), Nunito Black blanca con contorno negro
-y sombra al 70 % de la altura, cambio en seco y nada en los silencios de más de 0,32 s. Opciones en `crearCorto`:
+y sombra al 70 % de la altura y nunca más ancha que el 76 % de la pantalla, cambio en seco y nada en los silencios de más de 0,32 s. Opciones en `crearCorto`:
 `subtitulos: { y, tam, color, borde, mayusculas, maxLetras: 9, maxPalabras: 3, hueco: 0.16, silencio: 0.32 }` o `false`.
 
 ## 11. Imagen

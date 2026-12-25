@@ -1,9 +1,10 @@
 """Deja la fábrica lista para instalarse con un comando desde una página web: en la carpeta que se le diga pone
 
     instalar.sh                 el instalador (panel/instalar.sh tal como está commiteado)
-    fabrica-de-youtube.tar.gz   el código commiteado (git archive de HEAD), con un VERSION dentro: «<commit> · <fecha>»
+    fabrica-de-contenido.tar.gz el código commiteado (git archive de HEAD), con un VERSION dentro: «<commit> · <fecha>»
 
-y el instalador baja el paquete de esa misma carpeta (NOCTURNO_ORIGEN; por defecto, la de su landing en recursos.skilio.com).
+y el instalador baja el paquete de esa misma carpeta (NOCTURNO_ORIGEN). Solo hace
+falta para repartirla desde una página propia: por defecto el instalador baja el código de GitHub (REPO_CASA, en instalar.sh).
 Solo va lo commiteado: si hay cambios sin commitear en ficheros del repositorio, avisa de que no entran.
 
     python panel/empaquetar.py <carpeta-de-la-landing>
@@ -17,7 +18,7 @@ import sys
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parent.parent
-PAQUETE = "fabrica-de-youtube.tar.gz"
+PAQUETE = "fabrica-de-contenido.tar.gz"
 
 
 def git(*args: str) -> str:

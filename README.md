@@ -1,8 +1,8 @@
 # Fábrica de Contenido
 
-Shorts animados con IA mientras duermes. Escribes una idea (o eliges un nicho y te la propone), y la fábrica investiga la
+Vídeos cortos animados con IA mientras duermes, para YouTube Shorts, TikTok, Instagram Reels y Facebook Reels. Escribes una idea (o eliges un nicho y te la propone), y la fábrica investiga la
 historia, escribe el guion, pone la voz, monta las escenas 3D, elige música y efectos y te deja el vídeo vertical de menos
-de 60 s listo para Shorts, TikTok y Reels, con su descripción y sus créditos.
+de 60 s listo para las cuatro, con un texto y unos hashtags para cada una y los créditos puestos.
 
 ## Qué necesitas
 
@@ -13,18 +13,18 @@ de 60 s listo para Shorts, TikTok y Reels, con su descripción y sus créditos.
 
 La música y los efectos no piden nada: la fábrica trae su propia biblioteca de sonido (unos mil temas instrumentales y
 unos ocho mil efectos, con licencias Creative Commons que permiten monetizar) y Claude elige de ahí en cada vídeo. La
-atribución va sola en la descripción.
+atribución va sola en el texto de cada plataforma.
 
 ## Instalar (una línea)
 
 En la consola web de tu VPS (en Hostinger: **VPS → Consola web**, como root), pega:
 
 ```bash
-curl -fsSL https://recursos.skilio.com/fabrica-youtube/instalar.sh | bash
+curl -fsSL https://raw.githubusercontent.com/TU-USUARIO/fabrica-de-contenido/main/panel/instalar.sh | bash
 ```
 
-El instalador y el código se pueden leer antes de lanzarlos: están en esa misma carpeta (`instalar.sh` y
-`fabrica-de-youtube.tar.gz`, que deja ahí `panel/empaquetar.py`). Tarda unos 7 minutos (la biblioteca de sonido son 6,6 GB). Al terminar te da un enlace: ábrelo, crea tu contraseña y el panel te guía por lo demás (conectar
+Cambia `TU-USUARIO` por el tuyo de GitHub. El repositorio tiene que ser público y llevar su nombre en `REPO_CASA`, al
+principio de `panel/instalar.sh`: de ahí se instala y de ahí actualiza `fabrica actualizar`. Tarda unos 7 minutos (la biblioteca de sonido son 6,6 GB). Al terminar te da un enlace: ábrelo, crea tu contraseña y el panel te guía por lo demás (conectar
 Claude con un enlace y un código, y pegar las claves de Cartesia y Vast.ai).
 
 ## Después
@@ -43,6 +43,7 @@ Claude con un enlace y un código, y pegar las claves de Cartesia y Vast.ai).
 - `fabrica.py`: lanza y sigue cada vídeo; cada uno es una sesión de Claude que sigue `.claude/skills/short-animado/`.
 - `formato/BIBLIA.md`: lo que hace que el formato funcione (guion, imagen, sonido) y la lista de comprobación.
 - `motor/`: el motor de render (three.js sobre HyperFrames): mundos 3D de dibujos, personajes, cámara y subtítulos.
+- `herramientas/publicacion.py`: los textos y hashtags de cada plataforma, y sus límites.
 - `herramientas/`: la voz (Cartesia), el sonido (la biblioteca, `sonidos/`), las fotos de comprobación, las máquinas de
   Vast.ai, la mezcla y los idiomas (57 acentos de 40 idiomas, cada uno con su narrador nativo).
 

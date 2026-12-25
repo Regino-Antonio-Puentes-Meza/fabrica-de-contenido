@@ -50,7 +50,8 @@ y su hoja en `V/fotos/hoja-<nombre de tanda>.jpg`. **Mira cada una**:
 - ¿Se entiende en un segundo qué pasa? ¿Está a la vista lo que dice la frase?
 - Los personajes: de pie en el suelo, enteros, de tamaño parecido a lo que tienen al lado, mirando a lo que pasa, con la
   cara que toca; el protagonista se distingue.
-- Nada importante en la franja de los subtítulos (del 62 al 78 % de la altura), ni pegado a un borde, ni tapado.
+- Nada importante en la franja de los subtítulos (del 62 al 78 % de la altura), ni pegado a un borde, ni tapado, ni en lo que
+  cubren las aplicaciones: el 12 % de arriba, el 22 % de abajo y el 12 % de la derecha.
 - Color y luz del momento de la historia; el subtítulo se lee y no tapa una cara.
 - En la ráfaga de movimiento: la cámara va adonde tiene que ir y no atraviesa una pared ni a un personaje.
 

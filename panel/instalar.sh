@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # =============================================================================
-#  La Fábrica de Contenido: el estudio de shorts que trabaja mientras duermes. Instalador para una VPS con Ubuntu 24.04.
+#  La Fábrica de Contenido: el estudio de vídeos cortos que trabaja mientras duermes. Instalador para una VPS con Ubuntu 24.04.
 #
 #  Se pega UNA línea en la consola del servidor (como root) y deja el panel montado, con HTTPS y su contraseña:
 #
-#      curl -fsSL https://recursos.skilio.com/fabrica-youtube/instalar.sh | bash
+#      curl -fsSL https://raw.githubusercontent.com/<usuario>/fabrica-de-contenido/main/panel/instalar.sh | bash
 #
-#  El código viene en un paquete que está junto a este instalador, en la carpeta de su página
-#  (fabrica-de-youtube.tar.gz, con su VERSION dentro). Lo deja ahí panel/empaquetar.py. La biblioteca de sonido (la música
+#  El código viene del repositorio público de GitHub que dice REPO_CASA, aquí abajo. También puede venir de un paquete en
+#  una página propia (NOCTURNO_ORIGEN; lo hace panel/empaquetar.py: fabrica-de-contenido.tar.gz). La biblioteca de sonido (la música
 #  y los efectos de los que elige Claude, unos 7 GB) viene aparte (sonidos.tar, de herramientas/biblioteca.py) y se guarda
 #  en datos/: solo se baja la primera vez y cuando cambia. Desde el 04-12-2026 viene de Cloudflare R2: con muchas
 #  instalaciones a la vez, desde la carpeta de la página bajaba a unos cientos de KB/s.
@@ -17,9 +17,9 @@
 #  (vídeos, claves, cuenta de Claude, ajustes).
 #
 #  Variables (casi nunca hacen falta):
-#      NOCTURNO_ORIGEN=https://...         la carpeta de donde se bajan el paquete y este instalador
+#      NOCTURNO_ORIGEN=https://...         en vez de GitHub, la carpeta de donde se bajan el paquete y este instalador
 #      NOCTURNO_SONIDOS=https://...        la carpeta de donde se baja la biblioteca de sonido
-#      NOCTURNO_REPO=usuario/repositorio   en vez del paquete, el código de un repositorio de GitHub (NOCTURNO_RAMA=main)
+#      NOCTURNO_REPO=usuario/repositorio   otro repositorio de GitHub que no sea el de REPO_CASA (NOCTURNO_RAMA=main)
 #      NOCTURNO_DOMINIO=midominio.com      el nombre por el que se entra (por defecto el de la máquina: en Hostinger,
 #                                          srvXXXXXX.hstgr.cloud ya apunta aquí y vale para el certificado)
 #      NOCTURNO_CORREO=yo@ejemplo.com      para los avisos de caducidad del certificado
@@ -32,18 +32,21 @@
 # =============================================================================
 set -euo pipefail
 
-ORIGEN="${NOCTURNO_ORIGEN:-https://recursos.skilio.com/fabrica-youtube}"
+# De quién es esta fábrica: «usuario/repositorio» de GitHub. De aquí se instala y de aquí actualiza `fabrica actualizar`.
+REPO_CASA=""
+ORIGEN="${NOCTURNO_ORIGEN:-}"
 ORIGEN="${ORIGEN%/}"
 SONIDOS="${NOCTURNO_SONIDOS:-https://pub-4331b0c7b1d2460081c31009b7d400d5.r2.dev}"
 SONIDOS="${SONIDOS%/}"
 REPO="${NOCTURNO_REPO:-}"
+[ -n "$REPO" ] || [ -n "$ORIGEN" ] || REPO="$REPO_CASA"
 RAMA="${NOCTURNO_RAMA:-main}"
-RAIZ="/opt/fabrica-youtube"
+RAIZ="/opt/fabrica-de-contenido"
 USUARIO="fabrica"
 PUERTO=8420
 DOMINIO="${NOCTURNO_DOMINIO:-}"
 CORREO="${NOCTURNO_CORREO:-}"
-REGISTRO="/var/log/fabrica-youtube-instalacion.log"
+REGISTRO="/var/log/fabrica-de-contenido-instalacion.log"
 
 AQUI="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" 2>/dev/null && pwd || echo /tmp)"
 LOCAL=0
@@ -80,11 +83,13 @@ exec > >(tee -a "$REGISTRO") 2>&1
 # needrestart (el que avisa de qué servicios reiniciar tras apt) no pinta nada aquí: llenaba la pantalla de avisos
 export DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a NEEDRESTART_SUSPEND=1
 
-printf '\n%s  La Fábrica de Contenido%s · el estudio de shorts que trabaja mientras duermes\n' "$B" "$N"
+printf '\n%s  La Fábrica de Contenido%s · el estudio de vídeos cortos que trabaja mientras duermes\n' "$B" "$N"
 
 # -------------------------------------------------------------------------------------------------------- 1
 paso "Comprobando la máquina"
 [ "$(id -u)" -eq 0 ] || fallo "Hay que ser root. En la consola de la VPS, entra como root."
+[ "$LOCAL" = 1 ] || [ -n "$REPO" ] || [ -n "$ORIGEN" ] \
+  || fallo "No sé de dónde bajar el código: pon tu repositorio en REPO_CASA (panel/instalar.sh) o lanza esto con NOCTURNO_REPO=usuario/repositorio."
 . /etc/os-release 2>/dev/null || fallo "No reconozco este sistema."
 # una imagen mínima (un contenedor) puede venir sin Python ni curl: se ponen antes de comprobar nada
 if ! command -v python3 >/dev/null || ! command -v curl >/dev/null; then
@@ -159,14 +164,24 @@ if [ "$LOCAL" = 1 ]; then
     || cp -a "$AQUI/../." "$RAIZ/app/"
   bien "Copiado desde $AQUI/.."
 elif [ -n "$REPO" ]; then
-  if [ -d "$RAIZ/app/.git" ]; then git -C "$RAIZ/app" fetch -q origin "$RAMA" && git -C "$RAIZ/app" reset -q --hard "origin/$RAMA"
-  else rm -rf "$RAIZ/app" && git clone -q --depth 1 -b "$RAMA" "https://github.com/$REPO.git" "$RAIZ/app"; fi
-  bien "$(git -C "$RAIZ/app" log -1 --format='%h %s' | cut -c1-70)"
+  # la carpeta es del usuario del servicio y esto corre como root: sin safe.directory, git se niega a tocarla al actualizar
+  git_() { git -c safe.directory="$RAIZ/app" -C "$RAIZ/app" "$@"; }
+  if [ -d "$RAIZ/app/.git" ]; then
+    { git_ remote set-url origin "https://github.com/$REPO.git" && git_ fetch -q --depth 1 origin "$RAMA" && git_ reset -q --hard FETCH_HEAD; } \
+      || fallo "No se pudo actualizar el código desde github.com/$REPO ($RAMA)."
+  else
+    rm -rf "$RAIZ/app"
+    GIT_TERMINAL_PROMPT=0 git clone -q --depth 1 -b "$RAMA" "https://github.com/$REPO.git" "$RAIZ/app" \
+      || fallo "No se pudo bajar github.com/$REPO ($RAMA). ¿Existe y es público?"
+  fi
+  # el panel compara este número con el que cargó el navegador, y así se recarga solo al actualizar
+  git_ log -1 --format='%h · %cd' --date=format:%d-%m-%Y > "$RAIZ/app/VERSION"
+  bien "$(git_ log -1 --format='%h %s' | cut -c1-70)"
 else
   nota "bajando de ${ORIGEN#*://}..."
   PAQ="$(mktemp -d)"
-  curl -fsSL --retry 3 --max-time 300 -o "$PAQ/codigo.tar.gz" "$ORIGEN/fabrica-de-youtube.tar.gz" \
-    || fallo "No se pudo bajar el código de $ORIGEN/fabrica-de-youtube.tar.gz."
+  curl -fsSL --retry 3 --max-time 300 -o "$PAQ/codigo.tar.gz" "$ORIGEN/fabrica-de-contenido.tar.gz" \
+    || fallo "No se pudo bajar el código de $ORIGEN/fabrica-de-contenido.tar.gz."
   mkdir -p "$PAQ/app" && tar -xzf "$PAQ/codigo.tar.gz" -C "$PAQ/app" && [ -f "$PAQ/app/fabrica.py" ] \
     || fallo "El paquete del código ha llegado roto. Vuelve a lanzar esto."
   # se sincroniza encima, sin borrar la carpeta: un vídeo en marcha trabaja desde ella
@@ -273,7 +288,7 @@ bien "$LLAVE"
 
 # -------------------------------------------------------------------------------------------------------- 8
 paso "El servicio"
-cat > /etc/systemd/system/fabrica-youtube.service <<EOF
+cat > /etc/systemd/system/fabrica-de-contenido.service <<EOF
 [Unit]
 Description=El panel de la Fábrica de Contenido
 After=network-online.target
@@ -303,16 +318,16 @@ EOF
 if [ "${NOCTURNO_SIN_SERVICIO:-0}" = 1 ]; then
   pkill -f "panel/servidor.py --host 127.0.0.1 --puerto $PUERTO" 2>/dev/null || true
   sudo -u "$USUARIO" env HOME="$RAIZ/home" NOCTURNO_DATOS="$RAIZ/datos/panel" NOCTURNO_DETRAS_DE_PROXY=1 PYTHONUTF8=1 \
-    nohup python3 "$RAIZ/app/panel/servidor.py" --host 127.0.0.1 --puerto "$PUERTO" > /var/log/fabrica-youtube.log 2>&1 &
+    nohup python3 "$RAIZ/app/panel/servidor.py" --host 127.0.0.1 --puerto "$PUERTO" > /var/log/fabrica-de-contenido.log 2>&1 &
   sleep 3
-  curl -fsS -o /dev/null "http://127.0.0.1:$PUERTO/api/sesion" || fallo "El panel no arranca: /var/log/fabrica-youtube.log"
+  curl -fsS -o /dev/null "http://127.0.0.1:$PUERTO/api/sesion" || fallo "El panel no arranca: /var/log/fabrica-de-contenido.log"
   bien "En marcha sin systemd (puerto $PUERTO)"
 else
   systemctl daemon-reload
-  systemctl enable -q fabrica-youtube
-  systemctl restart fabrica-youtube
+  systemctl enable -q fabrica-de-contenido
+  systemctl restart fabrica-de-contenido
   sleep 2
-  systemctl is-active -q fabrica-youtube || fallo "El panel no arranca: journalctl -u fabrica-youtube -n 50"
+  systemctl is-active -q fabrica-de-contenido || fallo "El panel no arranca: journalctl -u fabrica-de-contenido -n 50"
   bien "En marcha (puerto $PUERTO, solo por dentro)"
 fi
 
@@ -321,7 +336,7 @@ paso "El servidor web y el certificado"
 if [ "${NOCTURNO_SIN_SERVICIO:-0}" = 1 ]; then
   nota "sin servicio: ni servidor web ni certificado (prueba en un contenedor)"
 else
-cat > /etc/nginx/sites-available/fabrica-youtube <<EOF
+cat > /etc/nginx/sites-available/fabrica-de-contenido <<EOF
 server {
     listen 80;
     server_name $DOMINIO;
@@ -345,7 +360,7 @@ server {
     }
 }
 EOF
-ln -sfn /etc/nginx/sites-available/fabrica-youtube /etc/nginx/sites-enabled/fabrica-youtube
+ln -sfn /etc/nginx/sites-available/fabrica-de-contenido /etc/nginx/sites-enabled/fabrica-de-contenido
 rm -f /etc/nginx/sites-enabled/default
 nginx -t -q && systemctl reload nginx
 if [ "${NOCTURNO_SIN_TLS:-0}" != 1 ]; then
@@ -370,7 +385,8 @@ fi
 # -------------------------------------------------------------------------------------------------------- 11
 paso "La orden fabrica"
 # se actualiza de donde se instaló: del repositorio si se pidió así, si no de la carpeta de la página
-if [ -n "$REPO" ]; then ACTUALIZA="curl -fsSL https://raw.githubusercontent.com/$REPO/$RAMA/panel/instalar.sh | NOCTURNO_REPO=$REPO bash"
+if [ -z "$REPO" ] && [ -z "$ORIGEN" ]; then ACTUALIZA="echo 'Se instaló desde una carpeta: para actualizar, vuelve a lanzar su panel/instalar.sh'"
+elif [ -n "$REPO" ]; then ACTUALIZA="curl -fsSL https://raw.githubusercontent.com/$REPO/$RAMA/panel/instalar.sh | NOCTURNO_REPO=$REPO NOCTURNO_RAMA=$RAMA bash"
 else ACTUALIZA="curl -fsSL $ORIGEN/instalar.sh | NOCTURNO_ORIGEN=$ORIGEN bash"; fi
 # Se escribe aparte y se cambia de golpe: al actualizar, quien lanza este instalador es la propia orden `fabrica`, y si se
 # reescribe encima mientras corre, bash sigue leyéndola por donde iba y acaba con un «syntax error» (salió el 21-11-2026 al
@@ -379,12 +395,12 @@ cat > /usr/local/bin/fabrica.nueva <<EOF
 #!/usr/bin/env bash
 # fabrica estado | enlace | clave | actualizar | reiniciar | registro
 case "\${1:-estado}" in
-  estado) systemctl --no-pager status fabrica-youtube | head -5; sudo -u $USUARIO HOME=$RAIZ/home python3 $RAIZ/app/fabrica.py estado ;;
+  estado) systemctl --no-pager status fabrica-de-contenido | head -5; sudo -u $USUARIO HOME=$RAIZ/home python3 $RAIZ/app/fabrica.py estado ;;
   enlace) sudo -u $USUARIO NOCTURNO_DATOS=$RAIZ/datos/panel python3 -c "import sys; sys.path.insert(0, '$RAIZ/app/panel'); from cuentas import Acceso; a = Acceso(); print('Ya tienes contraseña: entra en https://$DOMINIO' if a.configurado else 'https://$DOMINIO')" ;;
-  clave) sudo -u $USUARIO NOCTURNO_DATOS=$RAIZ/datos/panel python3 -c "import sys; sys.path.insert(0, '$RAIZ/app/panel'); from cuentas import Acceso; Acceso().olvida()" && systemctl restart fabrica-youtube && echo "Contraseña borrada y sesiones cerradas (los vídeos en marcha siguen). Abre https://$DOMINIO y crea una nueva." ;;
+  clave) sudo -u $USUARIO NOCTURNO_DATOS=$RAIZ/datos/panel python3 -c "import sys; sys.path.insert(0, '$RAIZ/app/panel'); from cuentas import Acceso; Acceso().olvida()" && systemctl restart fabrica-de-contenido && echo "Contraseña borrada y sesiones cerradas (los vídeos en marcha siguen). Abre https://$DOMINIO y crea una nueva." ;;
   actualizar) $ACTUALIZA ;;
-  reiniciar) systemctl restart fabrica-youtube && echo "Reiniciado (los vídeos en marcha siguen)" ;;
-  registro) journalctl -u fabrica-youtube -n 80 --no-pager ;;
+  reiniciar) systemctl restart fabrica-de-contenido && echo "Reiniciado (los vídeos en marcha siguen)" ;;
+  registro) journalctl -u fabrica-de-contenido -n 80 --no-pager ;;
   *) echo "fabrica estado | enlace | clave | actualizar | reiniciar | registro" ;;
 esac
 EOF

@@ -54,7 +54,8 @@ export class Subtitulos {
     let tam = Math.round(this.h * o.tam);
     g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineCap = 'round';
     g.font = `900 ${tam}px ${FUENTE}, sans-serif`;
-    const max = this.w * 0.86, ancho = g.measureText(texto).width;
+    const max = this.w * 0.76,   // el 12 % de cada lado, libre: a la derecha van los botones de TikTok, Reels y Shorts
+      ancho = g.measureText(texto).width;
     if (ancho > max) { tam = Math.floor((tam * max) / ancho); g.font = `900 ${tam}px ${FUENTE}, sans-serif`; }
     const x = this.w / 2, y = this.h * o.y;
     g.lineWidth = tam * 0.2; g.strokeStyle = 'rgba(0,0,0,0.5)'; g.strokeText(texto, x, y + tam * 0.09);

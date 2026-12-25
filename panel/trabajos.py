@@ -22,7 +22,7 @@ from pathlib import Path
 from nucleo import (AJUSTES, DATOS, HERRAMIENTAS, MODELOS, PYTHON, RAIZ, VIDEOS, WINDOWS, corre, escribe_json, lee_json, lineas_json,
                     mata_arbol, slug, vivo)
 
-YOUTUBE = re.compile(r"(youtube\.com|youtu\.be|tiktok\.com|instagram\.com)", re.I)
+REDES = re.compile(r"(youtube\.com|youtu\.be|tiktok\.com|instagram\.com|facebook\.com|fb\.watch)", re.I)
 URL = re.compile(r"https?://\S+")
 
 
@@ -144,8 +144,8 @@ class Trabajos:
                 raise ErrorTrabajo("Ese modelo no está disponible")
             url = URL.search(texto)
             fuente = url.group(0).rstrip(".,);") if url else ""
-            if fuente and YOUTUBE.search(fuente):
-                raise ErrorTrabajo("Los vídeos de YouTube, TikTok o Instagram no se pueden usar como fuente: los servidores no "
+            if fuente and REDES.search(fuente):
+                raise ErrorTrabajo("Los vídeos de YouTube, TikTok, Instagram o Facebook no se pueden usar como fuente: los servidores no "
                                    "pueden descargarlos. Pega un artículo, la transcripción o la idea con tus palabras.")
             idea_txt = URL.sub("", texto).strip() if fuente else texto
             base = slug(idea_txt or fuente.split("//", 1)[-1])

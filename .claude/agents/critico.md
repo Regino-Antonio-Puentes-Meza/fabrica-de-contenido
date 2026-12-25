@@ -23,7 +23,7 @@ Sin enfoque, lo miras todo. Tus hojas van en `videos/<nombre>/renders/critica-<e
 
 ## Qué miras, por este orden
 
-1. **La vara de medir**: `formato/BIBLIA.md` entera (sobre todo § 3, § 5, § 6 y la lista del § 7) y, si existe
+1. **La vara de medir**: `formato/BIBLIA.md` entera (sobre todo § 3, § 5, § 6 y la lista del § 8) y, si existe
    `formato/referencias/` (no viene en el repositorio), dos o tres de sus hojas. No se copia nada: se compara calidad y ritmo.
 2. **El guion**: `videos/<nombre>/guion.txt` y `videos/<nombre>/voz/voz.json`. Cuenta las palabras, mira la duración, y
    léelo como lo oiría alguien que no sabe nada: ¿la primera frase engancha sola?, ¿hay burla, pregunta, mecanismo con su
@@ -51,7 +51,7 @@ Sin enfoque, lo miras todo. Tus hojas van en `videos/<nombre>/renders/critica-<e
 - **Platós pobres o confusos**: un sitio que no se reconoce de un vistazo, fondo vacío, objetos que no se sabe qué son,
   colores apagados, todo a la misma luz durante todo el vídeo.
 - **Cámara**: paradas completamente quietas, movimientos que marean, encuadres con el sujeto tapado por el subtítulo (la
-  franja del 62 al 78 % de la altura) o pegado a un borde.
+  franja del 62 al 78 % de la altura), pegado a un borde o donde lo tapan los botones de las aplicaciones (biblia § 5.5).
 - **Subtítulos**: que no digan lo que dice la voz, que se salgan, que tapen la cara de quien actúa.
 - **Fallos técnicos**: fotogramas negros, saltos, un objeto que aparece o desaparece sin motivo, texto ilegible en un cartel.
 - **Verdad**: una afirmación del guion que `investigacion.md` no respalda.

@@ -51,7 +51,8 @@ Si sale roja, lee el mensaje. Repite hasta que, en cada cámara de sus planos:
 - **Color y luz**: saturado y con contraste; la luz del momento de la historia; al menos un charco de luz o una sombra larga.
   Los personajes (los figurantes del banco) destacan del fondo: el fondo no lleva el color del protagonista.
 - **Escala**: los figurantes miden 1,7 m; las puertas, las mesas y las sillas, lo que toca a su lado.
-- La franja del 62 al 78 % de la altura (subtítulos) no tapa lo importante en las cámaras de los planos.
+- La franja del 62 al 78 % de la altura (subtítulos) no tapa lo importante en las cámaras de los planos,
+  ni cae lo importante en el 12 % de arriba, el 22 % de abajo o el 12 % de la derecha (lo tapan las aplicaciones).
 - Nada flota, nada atraviesa a nada, nada parpadea (lo pegado al suelo, 1-2 cm por encima).
 
 Tres vueltas como mucho por cámara: si una pieza no acaba de salir, simplifícala hasta que se reconozca.

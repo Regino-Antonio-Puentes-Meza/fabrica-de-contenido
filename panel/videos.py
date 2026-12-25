@@ -32,6 +32,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 from nucleo import DATOS, IDIOMAS, MODELOS, VIDEOS, cola, escribe_json, lee_json, lineas_json, mtime
+import publicacion  # de herramientas/ (nucleo la pone en el camino)
 
 # los pasos que ve la pantalla: clave, nombre, qué hace
 PASOS = [
@@ -305,6 +306,7 @@ def traduce(herramienta: str, arg: str) -> str | None:
                   "planos.md": "Escribe el plan de planos", "sonido.json": "Coloca la música y los efectos",
                   "INFORME.md": "Escribe el informe", "ESTADO.md": "Apunta por dónde va",
                   "descripcion.txt": "Escribe el título y la descripción",
+                  "publicacion.json": "Escribe los textos para cada plataforma",
                   "reparto.js": "Prepara a los personajes", "historia.js": "Une los actos en la historia"}
         if nombre.startswith("critica"):
             return "Escribe una crítica"
@@ -1057,6 +1059,7 @@ class Estados:
             "verificacion": m.group(0).strip("#*- ")[:300] if m else "",
             "voz_info": lee_json(v / "voz" / "voz.json", {}) or {}, "criticas": criticas,
             "informe": texto("INFORME.md", 40000), "descripcion": texto("renders/descripcion.txt", 6000),
+            "publicacion": publicacion_de(v),
             "archivos": archivos, "hojas": [f"/api/videos/{nombre}/archivo/hoja-{i}" for i in range(len(hojas))],
             "registro": prog["registro"][-300:],
             "fotos": [f"/api/videos/{nombre}/archivo/fotov?f={k}&t={int(t)}" for k, t in fotos_recientes(v)],
@@ -1065,6 +1068,15 @@ class Estados:
             "editable": r["estado"] in ("revision", "borrador", "detenido", "en_pausa", "error") and hitos[2] and not hitos[4],
         })
         return r
+
+
+def publicacion_de(v: Path) -> list[dict]:
+    """Los textos de cada plataforma, listos para pegar (vacío en los vídeos de antes o si aún no están). Si algo está mal
+    escrito, el detalle del vídeo se enseña igual, sin ellos."""
+    try:
+        return publicacion.prepara(v)[0]
+    except Exception:
+        return []
 
 
 def _creado(e: dict, v: Path) -> float:

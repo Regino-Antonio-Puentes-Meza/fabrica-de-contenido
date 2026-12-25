@@ -2,6 +2,7 @@
 
     python fabrica.py nuevo <nombre> --idioma es-ES|es-MX|en --nicho "<de qué>" [--idea "<la idea>"] [--fuente <url o fichero>]
                                      [--duracion 58] [--voz <nombre>] [--modelo claude-fable-5-2|claude-opus-5-5]
+                                     [--plataformas youtube,tiktok,instagram,facebook]   dónde se publicará (las cuatro)
         crea videos/<nombre>/ con su encargo y su escena (una copia del motor y la plantilla). El modelo queda en el encargo:
         el vídeo entero (subagentes incluidos) se hace con él, y quien lo retome sigue con el mismo
     python fabrica.py producir <nombre> [--modelo <el del encargo>] [--esfuerzo high] [--cuenta <carpeta>] [--max-min 300]
@@ -66,6 +67,7 @@ MODELOS = {"claude-fable-5-2": "Fable 5.2", "claude-opus-5-5": "Opus 5.5"}
 # solo en el PC del dueño (Windows): fuera, sería una ruta relativa a la carpeta en curso, y mirarla puede dar un error
 ROTACION = Path(r"C:\Servidor\cuentas-claude") if os.name == "nt" else Path("/nonexistent/cuentas-claude")
 import idiomas  # noqa: E402
+import publicacion  # noqa: E402
 IDIOMAS = {k: i["guion"] for k, i in idiomas.IDIOMAS.items()}     # todos los acentos (herramientas/idiomas.py)
 # lo que desviaría al CLI fuera de la cuenta elegida (lo que hereda de la app de escritorio o de otra sesión)
 FUERA = re.compile(r"^(ANTHROPIC_|CLAUDE_|CLAUDECODE$)")
@@ -98,6 +100,10 @@ def nuevo() -> int:
     idioma = _arg("--idioma")
     if idioma not in IDIOMAS:
         sys.exit("falta --idioma: uno de los de `python herramientas/idiomas.py` (es-ES, es-MX, en, de-DE…)")
+    try:
+        plataformas = publicacion.lista(_arg("--plataformas") or ",".join(publicacion.PLATAFORMAS))
+    except ValueError as e:
+        sys.exit(f"--{e}")
     video = VIDEOS / nombre
     if (video / "encargo.json").exists():
         sys.exit(f"{video} ya existe")
@@ -117,6 +123,7 @@ def nuevo() -> int:
                # Lo hacen cumplir voz.py (acelera un poco o manda recortar), mezcla.py y el control de calidad. 0: sin tope.
                "duracion_max": float(_arg("--duracion-max", "59.5") or 59.5),
                "voz": _arg("--voz") or "", "modelo": _arg("--modelo", MODELO) or MODELO,
+               "plataformas": plataformas,
                "creado": datetime.now().strftime("%Y-%m-%d %H:%M")}
     if encargo["modelo"] not in MODELOS:
         sys.exit(f"--modelo: {', '.join(MODELOS)}")
@@ -287,7 +294,7 @@ def _carta_cambio(video: Path, cambio: str) -> str:
         "parecido que sí funcione y dilo en el informe.",
         "",
         f"Al acabar: el control de calidad (`herramientas/hoja.py qa`) sobre el máster nuevo, que queda en el mismo sitio "
-        f"(`{rel}/renders/{e['nombre']}.mp4`); `renders/descripcion.txt` al día si el cambio lo pide; en `{rel}/INFORME.md`, una "
+        f"(`{rel}/renders/{e['nombre']}.mp4`); `publicacion.json` al día si el cambio lo pide (y `herramientas/publicacion.py`); en `{rel}/INFORME.md`, una "
         "sección «Cambio pedido» con lo que se pidió y lo que has tocado; y `python herramientas/manos.py limpiar`.",
         "",
         "Tienes todos los permisos. **Todo en primer plano**: los subagentes, con `run_in_background: false`; las órdenes "

@@ -17,6 +17,7 @@ import hmac
 import json
 import secrets
 import threading
+import os
 import time
 import urllib.error
 import urllib.request
@@ -25,8 +26,9 @@ from urllib.parse import urlparse
 from nucleo import DATOS, MARCA, lee_json
 
 FICHERO = DATOS / "empuje.json"
-# a quién escribir si el toque da problemas (lo pide la norma): la página del producto, igual en todas las instalaciones
-CONTACTO = "https://recursos.skilio.com/fabrica-youtube/"
+# a quién escribir si el toque da problemas (lo pide la norma): la dirección de esta instalación
+_PUBLICA = os.environ.get("NOCTURNO_URL_PUBLICA", "")
+CONTACTO = _PUBLICA if _PUBLICA.startswith("https://") else "https://github.com/"
 # los servicios de avisos de los navegadores: no se manda nada a ningún otro sitio
 SERVICIOS = ("fcm.googleapis.com", "push.services.mozilla.com", "push.apple.com", "notify.windows.com")
 COLA_MAX = 8

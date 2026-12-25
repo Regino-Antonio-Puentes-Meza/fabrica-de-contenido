@@ -1,5 +1,8 @@
 # La Fábrica de Contenido y su panel: lo que NO va al repositorio que se instala con un comando.
 
+# la escribe el instalador (o el paquete): qué commit hay instalado
+/VERSION
+
 # lo de cada usuario: sus vídeos, sus claves, su cupo y los datos del panel
 videos/
 claves.env

@@ -1,6 +1,6 @@
-# La fábrica de contenido
+# La Fábrica de Contenido
 
-Un sistema que hace shorts animados narrados (personajes 2D en un mundo 3D de dibujos, unos 60 s) a partir de una idea, un
+Un sistema que hace vídeos cortos verticales para YouTube Shorts, TikTok, Instagram Reels y Facebook Reels: animados y narrados (personajes 2D en un mundo 3D de dibujos, unos 60 s) a partir de una idea, un
 enlace o solo un nicho. El cerebro corre aquí (y cabrá en una VPS sin tarjeta); el render pesado va a máquinas alquiladas.
 
 ## El mapa
@@ -11,7 +11,7 @@ enlace o solo un nicho. El cerebro corre aquí (y cabrá en una VPS sin tarjeta)
 | Si tienes material de estudio propio (ganchos, transcripciones, fotogramas; no viene en el repositorio): se estudia, no se copia | `formato/referencias/` |
 | El procedimiento de un vídeo, de la idea al máster, con sus puertas | `.claude/skills/short-animado/SKILL.md` |
 | El motor de render (three.js sobre HyperFrames) y todo lo que una historia puede usar | `motor/API.md` |
-| Las herramientas: voz (Cartesia), sonido (la biblioteca de la fábrica, `sonidos/`), fotos, manos (vast.ai), mezcla, hoja | `herramientas/*.py`, cada una con su ayuda arriba |
+| Las herramientas: voz (Cartesia), sonido (la biblioteca de la fábrica, `sonidos/`), fotos, manos (vast.ai), mezcla, textos para publicar, hoja | `herramientas/*.py`, cada una con su ayuda arriba |
 | Los cinco subagentes de la casa: el verificador de hechos, el constructor de platós, el montador de actos, el sonidista y el crítico | `.claude/agents/` |
 | Los idiomas y acentos (57, con su narrador nativo de Cartesia y su `locale`) | `herramientas/idiomas.py` |
 | Los vídeos, uno por carpeta | `videos/<nombre>/` |
@@ -29,7 +29,9 @@ enlace o solo un nicho. El cerebro corre aquí (y cabrá en una VPS sin tarjeta)
   Ninguna máquina alquilada se queda viva: `python herramientas/manos.py limpiar` al acabar (y el panel corre `manos.py
   repaso` cada 5 minutos, que destruye lo que se ha quedado sin dueño).
 - **Aquí el intérprete es `python`** (en Windows `python3` no ejecuta nada), y las órdenes se lanzan desde la raíz de la fábrica.
-- La música y los efectos piden atribución: va en la descripción (`renders/descripcion.txt`), nunca en el vídeo.
+- La música y los efectos piden atribución: va en la descripción, nunca en el vídeo. La pone sola
+  `herramientas/publicacion.py` en el texto de cada plataforma.
+- **Un máster para las cuatro plataformas, un texto para cada una** (`publicacion.json`; los límites, en `publicacion.py`).
 - **Ningún vídeo llega a 60 s** (tope de 59,5 s en su `encargo.json`), para poder publicarse en todas las plataformas. Lo
   hacen cumplir la voz (`voz.py`), la mezcla y el control de calidad.
 - **Dos modelos, a elegir por vídeo** en el panel: Opus 5.5 (por defecto: rinde más con el mismo plan) y Fable 5.2 (la

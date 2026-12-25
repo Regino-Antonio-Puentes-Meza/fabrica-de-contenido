@@ -1,13 +1,17 @@
 # La biblia del formato
 
+Aquí «short» es cualquier vídeo vertical corto: el mismo máster se publica en YouTube Shorts, TikTok, Instagram Reels y
+Facebook Reels, y lo único que cambia de una a otra es el texto que lo acompaña (§ 7).
+
 Lo que hace que estos shorts funcionen, medido sobre 31 shorts de un canal de referencia del formato, estudiado en privado:
 de ahí salen reglas y números. Nunca se copia un guion, un personaje, un plano ni una frase suya, y ningún canal se nombra
-en ningún vídeo ni en ninguna descripción. Si tienes material de estudio propio, va en `referencias/` (no viene en el
+en ningún vídeo ni en ninguna descripción. Las medidas del § 2 son de ese canal; no se han medido aparte en TikTok, Reels ni
+Facebook. Si tienes material de estudio propio, va en `referencias/` (no viene en el
 repositorio).
 
 ## 1. El formato en cuatro líneas
 
-- Un short vertical de **55 a 59,5 s** (nunca 60: así se publica en todas las plataformas) que cuenta **una historia con un
+- Un short vertical (**9:16, 1080x1920**) de **55 a 59,5 s** (nunca 60: así se publica en todas las plataformas) que cuenta **una historia con un
   mecanismo real escondido**: alguien hace algo que parece
   una tontería, todos se ríen de él, y al final resulta que sabía algo que los demás no.
 - Una sola voz de narrador, rápida y sin pausas, desde el primer fotograma. Sin intro, sin logo, sin despedida, sin «sígueme».
@@ -31,6 +35,8 @@ repositorio).
 - **Aquí, por debajo de 60 s siempre**: a 64 s no hay garantía en todas las plataformas (Snapchat Spotlight, y YouTube con
   una reclamación de Content ID de la música). No cuesta nada: la mitad de los de la referencia duran 60 s o menos y van
   igual de bien.
+- Lo que se pierde con ese tope: el programa de recompensas de TikTok solo paga vídeos originales de más de un minuto. Se
+  prefiere un solo máster que valga en las cuatro.
 - El vídeo **acaba en la última palabra**. La última frase es el remate; después no hay nada.
 - Cortes en seco, casi ninguno (0 o 1 por vídeo): la cámara viaja de una cosa a la siguiente.
 
@@ -70,6 +76,9 @@ Si tienes tu propio estudio de ganchos, va en `referencias/ganchos.md`.
 
 Reglas del gancho: nada de preguntas («¿Sabías que…?», «¿Cómo…?»), nada de «Hoy te cuento», ningún nombre propio que haya
 que conocer, ninguna fecha delante. Y lo que promete se cumple antes de que acabe el vídeo.
+
+El gancho también se entiende **sin sonido**: el primer fotograma enseña el acto absurdo, con el protagonista y su objeto
+grandes y en el centro, y vale como portada.
 
 ### 3.3 La estructura, frase a frase (para unos 58 s y 210 palabras)
 
@@ -193,6 +202,18 @@ Una palabra cada vez (dos o tres si son muy cortas), blanca, sans redonda muy gr
 hacia el 70 % de la altura. Cambia en seco con la voz. Se respeta la puntuación de la palabra («noche,», «¿otra vez?»).
 Ningún otro texto en pantalla, salvo carteles que sean parte del mundo.
 
+### 5.5 Lo que tapan las aplicaciones
+
+Cada una pone encima sus botones, el nombre de la cuenta y el texto. Para que un solo máster valga en las cuatro, **nada que
+haga falta para entender la historia** (caras, el objeto del chiste, carteles) en:
+
+- el **12 % de arriba** (pestañas y buscador),
+- el **22 % de abajo** (cuenta, texto y música),
+- el **12 % de la derecha**, sobre todo de media pantalla para abajo (los botones).
+
+El mundo sí llega a los bordes. Son márgenes prudentes: las medidas publicadas no coinciden entre sí y cambian con cada
+versión de las aplicaciones. Los subtítulos (del 62 al 78 % de la altura, el 76 % del ancho como mucho) ya caben dentro.
+
 ## 6. El sonido
 
 - **Voz**: un narrador, tono firme y constante, rápido. Es lo que más alto suena.
@@ -202,7 +223,23 @@ Ningún otro texto en pantalla, salvo carteles que sean parte del mundo.
 - **Nivel**: −14 LUFS, muy comprimido.
 - La música y los efectos son Creative Commons con atribución: los créditos van **en la descripción**, nunca en el vídeo.
 
-## 7. Antes de dar un vídeo por bueno
+## 7. Los textos para publicar
+
+El vídeo es uno; el texto se escribe para cada plataforma, en el idioma del vídeo y desde cero, no copiado de una a otra.
+Ninguno cuenta el remate ni promete lo que el vídeo no da.
+
+| | Qué se escribe | Hashtags |
+|---|---|---|
+| **YouTube Shorts** | Tres títulos posibles (menos de 60 caracteres; el tope es 100) y dos líneas que digan de qué va | De 1 a 3 |
+| **TikTok** | Una o dos frases con las palabras con las que alguien lo buscaría, en tono hablado | De 3 a 5 |
+| **Instagram Reels** | El gancho en la primera línea (es lo que se ve sin desplegar) y una o dos frases que den ganas de enviárselo a alguien | De 3 a 5 (nunca más de 5) |
+| **Facebook Reels** | Una o dos frases de conversación, que se entiendan sin conocer la cuenta | De 1 a 3 |
+
+- Los hashtags dicen de qué va el vídeo (el tema, el oficio, la época), en el idioma del vídeo. Nada de `#viral` ni `#fyp`.
+- Sin enlaces, sin «sígueme» y sin nombrar una plataforma en el texto de otra.
+- Los créditos de la música y los efectos van en las cuatro, y los pone la herramienta (`herramientas/publicacion.py`).
+
+## 8. Antes de dar un vídeo por bueno
 
 - [ ] El gancho es una frase, se entiende sin contexto y se ve en el primer fotograma.
 - [ ] El hecho central y cada cifra tienen fuente en `investigacion.md`.
@@ -211,4 +248,6 @@ Ningún otro texto en pantalla, salvo carteles que sean parte del mundo.
 - [ ] De 15 a 25 planos; ninguno quieto más de 3 s; al menos dos cambios de luz.
 - [ ] Cada frase tiene su imagen, y cada cosa que pasa, su efecto de sonido.
 - [ ] Los subtítulos dicen lo que dice la voz, palabra por palabra.
+- [ ] Nada importante en lo que tapan las aplicaciones (§ 5.5), y el primer fotograma se entiende sin sonido.
+- [ ] Un texto por plataforma del encargo, con sus hashtags y los créditos (`publicacion.py` sale sin fallos).
 - [ ] Nada copiado de la referencia, y los créditos de música y efectos, en la descripción.

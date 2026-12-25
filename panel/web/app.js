@@ -31,6 +31,7 @@ const MARCAS = {
   hyperframes: ["HyperFrames", "#0c1a1e", "svg"],
   vastai: ["Vast.ai", "#000", "png", 1], hostinger: ["Hostinger", "#673de6", "svg"], youtubeshorts: ["Shorts", "#fff", "svg"],
   tiktok: ["TikTok", "#000", "svg"], instagram: ["Reels", "linear-gradient(45deg,#f9ce34,#ee2a7b 55%,#6228d7)", "svg"],
+  facebook: ["Facebook", "#1877f2", "svg"],
 };
 function marca(k, conNombre = true) {
   if (k === "tu") return `<span class="marca-t"><span class="baldosa tu">${ico("usuario")}</span>${conNombre ? "<span>Tú</span>" : ""}</span>`;
@@ -658,7 +659,7 @@ async function generaIdea(i) {
 function pistaIdea(t) {
   const u = (t.match(/https?:\/\/\S+/) || [])[0];
   if (!u) return "";
-  if (/youtube\.com|youtu\.be|tiktok\.com|instagram\.com/i.test(u)) return `<span class="err">${ico("alerta")} Los vídeos no sirven de fuente: pega un artículo o la transcripción.</span>`;
+  if (/youtube\.com|youtu\.be|tiktok\.com|instagram\.com|facebook\.com|fb\.watch/i.test(u)) return `<span class="err">${ico("alerta")} Los vídeos no sirven de fuente: pega un artículo o la transcripción.</span>`;
   let d = "";
   try { d = new URL(u).hostname.replace("www.", ""); } catch { /* sin dominio */ }
   return `<span class="muted">${ico("enlace")} Leerá <b>${esc(d)}</b></span>`;
@@ -710,7 +711,7 @@ function actualizaEstimacion() {
   $("#txtGenerar").textContent = b.seguido ? (n > 1 ? `Generar ${n} vídeos` : varias ? "Generar vídeos" : "Generar vídeo")
     : (n > 1 ? `Generar ${n} guiones` : varias ? "Generar guiones y voces" : "Generar guion y voz");
   const f = faltan(), g = $("#generar");
-  const yt = b.ideas.some((x) => /youtube\.com|youtu\.be|tiktok\.com|instagram\.com/i.test(x));
+  const yt = b.ideas.some((x) => /youtube\.com|youtu\.be|tiktok\.com|instagram\.com|facebook\.com|fb\.watch/i.test(x));
   g.disabled = !n || f.length > 0 || yt;
   g.title = f.length ? "Falta conectar: " + f.join(", ") : "";
 }
@@ -1157,7 +1158,7 @@ function pestanas(d) {
   const p = [["progreso", "Progreso"]];
   if ((d.hitos || []).includes(2) || d.guion) p.push(["guion", "Guion y voz"]);
   if ((d.registro || []).length) p.push(["actividad", "Actividad"]);
-  if (d.descripcion) p.push(["desc", "Descripción"]);
+  if (d.publicacion?.length || d.descripcion) p.push(["desc", "Publicar"]);
   if (d.informe) p.push(["informe", "Informe"]);
   if (d.estado === "terminado" || d.feedback?.activo || d.feedback?.historial?.length) p.push(["feedback", "Feedback"]);
   return p;
@@ -1398,6 +1399,17 @@ function pintaPanel(k) {
       el.innerHTML = htmlGuion(d);
       enchufaGuion(d);
     } else actualizaGuion(d);
+  } else if (k === "desc" && d.publicacion?.length) {
+    // un bloque por plataforma, con lo que se pega en cada una; el botón lleva qué copiar: «plataforma» o «plataforma.título»
+    const boton = (que) => `<button class="btn peq" data-publica="${que}">${ico("copiar")}Copiar</button>`;
+    if (pon(el, `<div class="publica llena">${d.publicacion.map((p, i) => `<section>
+        <div class="sub-cab"><span class="pub-nombre">${marca(p.clave === "youtube" ? "youtubeshorts" : p.clave, false)}<b>${esc(p.nombre)}</b></span>${boton(i)}</div>
+        ${p.titulos.map((t, j) => `<div class="pub-titulo"><span>${esc(t)}</span>${boton(`${i}.${j}`)}</div>`).join("")}
+        <div class="desc">${esc(p.texto)}</div></section>`).join("")}</div>`)) el.onclick = (e) => {
+      const b = e.target.closest("[data-publica]"); if (!b) return;
+      const [i, j] = b.dataset.publica.split("."), p = S.detalle.publicacion?.[+i];
+      if (p) copia(j === undefined ? p.texto : p.titulos[+j], b);
+    };
   } else if (k === "desc") {
     if (pon(el, `<div class="sub-cab"><span class="faint">Títulos, descripción y créditos, para pegar al publicar</span><button class="btn peq" data-copiar="todo">${ico("copiar")}Copiar</button></div>
       <div class="desc llena">${esc(d.descripcion || "")}</div>`)) el.onclick = (e) => { const cp = e.target.closest("[data-copiar]"); if (cp) copia(S.detalle.descripcion, cp); };
