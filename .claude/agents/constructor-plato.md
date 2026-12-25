@@ -52,7 +52,8 @@ Si sale roja, lee el mensaje. Repite hasta que, en cada cámara de sus planos:
   Los personajes (los figurantes del banco) destacan del fondo: el fondo no lleva el color del protagonista.
 - **Escala**: los figurantes miden 1,7 m; las puertas, las mesas y las sillas, lo que toca a su lado.
 - La franja del 62 al 78 % de la altura (subtítulos) no tapa lo importante en las cámaras de los planos,
-  ni cae lo importante en el 12 % de arriba, el 22 % de abajo o el 12 % de la derecha (lo tapan las aplicaciones).
+  ni cae lo importante en el 12 % de arriba, el 22 % de abajo o el 12 % de la derecha (lo tapan las aplicaciones)
+  (si el vídeo no es el short de siempre, sus cifras y su franja: `python herramientas/formatos.py videos/<nombre>`). Si el vídeo no es vertical, el plató se ve más ancho: que los lados no queden vacíos.
 - Nada flota, nada atraviesa a nada, nada parpadea (lo pegado al suelo, 1-2 cm por encima).
 
 Tres vueltas como mucho por cámara: si una pieza no acaba de salir, simplifícala hasta que se reconozca.

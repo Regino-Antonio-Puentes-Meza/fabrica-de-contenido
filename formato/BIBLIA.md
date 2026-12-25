@@ -3,6 +3,11 @@
 Aquí «short» es cualquier vídeo vertical corto: el mismo máster se publica en YouTube Shorts, TikTok, Instagram Reels y
 Facebook Reels, y lo único que cambia de una a otra es el texto que lo acompaña (§ 7).
 
+Esta biblia es la del **short de siempre**: vertical, unos 58 s, una historia con mecanismo. Un encargo puede pedir otro
+tamaño (horizontal, cuadrado…), otra duración u otro contenido (una explicación, un anuncio, una presentación, o lo que
+describa quien encarga): entonces la imagen y el sonido de esta biblia siguen valiendo, lo que se cuenta sigue su guía de
+`CONTENIDOS.md`, y las cifras (palabras, planos, duración) las da `python herramientas/formatos.py videos/<nombre>`.
+
 Lo que hace que estos shorts funcionen, medido sobre 31 shorts de un canal de referencia del formato, estudiado en privado:
 de ahí salen reglas y números. Nunca se copia un guion, un personaje, un plano ni una frase suya, y ningún canal se nombra
 en ningún vídeo ni en ninguna descripción. Las medidas del § 2 son de ese canal; no se han medido aparte en TikTok, Reels ni

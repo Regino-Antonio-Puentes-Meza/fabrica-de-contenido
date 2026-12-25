@@ -2,7 +2,14 @@
 
     python fabrica.py nuevo <nombre> --idioma es-ES|es-MX|en --nicho "<de qué>" [--idea "<la idea>"] [--fuente <url o fichero>]
                                      [--duracion 58] [--voz <nombre>] [--modelo claude-fable-5-2|claude-opus-5-5]
-                                     [--plataformas youtube,tiktok,instagram,facebook]   dónde se publicará (las cuatro)
+                                     [--plataformas youtube,tiktok,instagram,facebook|ninguna]   dónde se publicará (las cuatro)
+                                     [--formato vertical|horizontal|cuadrado|retrato|libre --ancho 1920 --alto 1080]
+                                     [--duracion-max 59.5]   el tope (con plataformas, 59,5 como mucho: vertical y < 60 s)
+                                     [--contenido historia|explicacion|anuncio|presentacion|propio --descripcion "<cómo>"]
+                                     [--tono jugueton|serio|epico|didactico|cercano|misterio --tono-nota "<matiz>"]
+                                     [--perfil <fichero.json>]   lo fijo del canal: {id, nombre, publicar: {youtube: {hashtags, firma}}}
+                                     [--tope-vast 1.5]   lo más que puede gastar en máquinas alquiladas (en dólares)
+        (los formatos, contenidos y tonos, y las cifras que salen de ellos: python herramientas/formatos.py)
         crea videos/<nombre>/ con su encargo y su escena (una copia del motor y la plantilla). El modelo queda en el encargo:
         el vídeo entero (subagentes incluidos) se hace con él, y quien lo retome sigue con el mismo
     python fabrica.py producir <nombre> [--modelo <el del encargo>] [--esfuerzo high] [--cuenta <carpeta>] [--max-min 300]
@@ -66,6 +73,7 @@ MODELO = "claude-fable-5-2"
 MODELOS = {"claude-fable-5-2": "Fable 5.2", "claude-opus-5-5": "Opus 5.5"}
 # solo en el PC del dueño (Windows): fuera, sería una ruta relativa a la carpeta en curso, y mirarla puede dar un error
 ROTACION = Path(r"C:\Servidor\cuentas-claude") if os.name == "nt" else Path("/nonexistent/cuentas-claude")
+import formatos  # noqa: E402
 import idiomas  # noqa: E402
 import publicacion  # noqa: E402
 IDIOMAS = {k: i["guion"] for k, i in idiomas.IDIOMAS.items()}     # todos los acentos (herramientas/idiomas.py)
@@ -89,6 +97,13 @@ def _arg(nombre: str, defecto: str | None = None) -> str | None:
     return sys.argv[sys.argv.index(nombre) + 1] if nombre in sys.argv else defecto
 
 
+def _num(x: str | None) -> float | None:
+    try:
+        return float(x) if x not in (None, "") else None
+    except ValueError:
+        sys.exit(f"no es un número: {x}")
+
+
 def _slug(texto: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", texto.lower()).strip("-")[:48]
 
@@ -104,6 +119,29 @@ def nuevo() -> int:
         plataformas = publicacion.lista(_arg("--plataformas") or ",".join(publicacion.PLATAFORMAS))
     except ValueError as e:
         sys.exit(f"--{e}")
+    try:
+        medida = formatos.resuelve(_arg("--formato") or "vertical", _num(_arg("--ancho")), _num(_arg("--alto")),
+                                   plataformas=bool(plataformas), duracion=_arg("--duracion"), duracion_max=_arg("--duracion-max"))
+    except formatos.ErrorFormato as e:
+        sys.exit(f"--formato: {e}")
+    contenido = _arg("--contenido") or "historia"
+    if contenido not in formatos.CONTENIDOS:
+        sys.exit(f"--contenido: {', '.join(formatos.CONTENIDOS)}")
+    descripcion = (_arg("--descripcion") or "").strip()[:2000]
+    if contenido == "propio" and not descripcion:
+        sys.exit("--contenido propio necesita --descripcion: de qué va, cómo se cuenta y cómo acaba")
+    tono = _arg("--tono") or "jugueton"
+    if tono not in formatos.TONOS:
+        sys.exit(f"--tono: {', '.join(formatos.TONOS)}")
+    perfil = {}
+    if _arg("--perfil"):                            # lo que el panel copia del perfil del canal (una instantánea)
+        try:
+            perfil = json.loads(Path(_arg("--perfil") or "").read_text(encoding="utf-8"))
+        except (OSError, ValueError) as e:
+            sys.exit(f"--perfil: no se puede leer ({e})")
+        if not isinstance(perfil, dict):
+            sys.exit("--perfil: tiene que ser un objeto JSON")
+    tope_vast = _num(_arg("--tope-vast"))
     video = VIDEOS / nombre
     if (video / "encargo.json").exists():
         sys.exit(f"{video} ya existe")
@@ -116,14 +154,23 @@ def nuevo() -> int:
         video.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(ruta, video / f"fuente{ruta.suffix or '.txt'}")
         texto_fuente = f"fuente{ruta.suffix or '.txt'}"
-    encargo = {"nombre": nombre, "idioma": idioma, "idioma_nombre": IDIOMAS[idioma], "nicho": _arg("--nicho") or "",
+    # El encargo es una instantánea: lleva todo lo decidido (también lo que venía del perfil del canal), y lo que cambie
+    # después en el panel no toca a un vídeo ya creado. Lo que no lleve un encargo de antes vale lo de siempre
+    # (herramientas/formatos.py): vertical, 58 s, historia, tono juguetón, las cuatro plataformas.
+    encargo = {"esquema": 2, "nombre": nombre, "idioma": idioma, "idioma_nombre": IDIOMAS[idioma], "nicho": _arg("--nicho") or "",
                "idea": _arg("--idea") or "", "fuente_url": fuente if fuente and not texto_fuente else "",
-               "fuente_fichero": texto_fuente or "", "duracion_objetivo": int(_arg("--duracion", "58") or 58),
-               # el tope: ningún vídeo llega a 60 s (el dueño, 19-11-2026), para poder publicarse en todas las plataformas.
-               # Lo hacen cumplir voz.py (acelera un poco o manda recortar), mezcla.py y el control de calidad. 0: sin tope.
-               "duracion_max": float(_arg("--duracion-max", "59.5") or 59.5),
+               "fuente_fichero": texto_fuente or "",
+               # el tope: ningún vídeo para las plataformas llega a 60 s (el dueño, 19-11-2026). Lo hacen cumplir voz.py
+               # (acelera un poco o manda recortar), mezcla.py y el control de calidad. Sin plataformas, el que se elija.
+               **medida,
+               "contenido": {"tipo": contenido, "descripcion": descripcion},
+               "tono": {"clave": tono, "nota": (_arg("--tono-nota") or "").strip()[:300]},
                "voz": _arg("--voz") or "", "modelo": _arg("--modelo", MODELO) or MODELO,
                "plataformas": plataformas,
+               "publicar": {k: v for k, v in (perfil.get("publicar") or {}).items() if k in plataformas and isinstance(v, dict)},
+               "perfil": {k: perfil[k] for k in ("id", "nombre") if isinstance(perfil.get(k), str)},
+               # lo más que puede gastar este vídeo en máquinas alquiladas (manos.py no alquila por encima); 0: sin tope propio
+               "tope_vast": round(tope_vast, 2) if tope_vast and tope_vast > 0 else 0,
                "creado": datetime.now().strftime("%Y-%m-%d %H:%M")}
     if encargo["modelo"] not in MODELOS:
         sys.exit(f"--modelo: {', '.join(MODELOS)}")
@@ -151,7 +198,21 @@ def _monta_escena(video: Path) -> bool:
             shutil.copytree(MOTOR / c, escena / "motor" / c, dirs_exist_ok=True)
     if (video / "voz" / "palabras.json").is_file():
         shutil.copyfile(video / "voz" / "palabras.json", escena / "palabras.json")
+    _pon_tamano(video)
     return True
+
+
+def _pon_tamano(video: Path) -> None:
+    """El tamaño del encargo en la página de la escena (la plantilla viene en 1080x1920): lo que leen el motor, el render
+    y el banco de fotos. Un encargo de antes, sin formato, se queda en vertical."""
+    pagina = video / "escena" / "index.html"
+    if not pagina.is_file():
+        return
+    r = formatos.reglas(video)
+    t = pagina.read_text(encoding="utf-8")
+    t = re.sub(r'content="width=\d+, height=\d+"', f'content="width={r["ancho"]}, height={r["alto"]}"', t)
+    t = re.sub(r'data-width="\d+" data-height="\d+"', f'data-width="{r["ancho"]}" data-height="{r["alto"]}"', t)
+    pagina.write_text(t, encoding="utf-8")
 
 
 # --- producir ---
@@ -220,17 +281,38 @@ def _entorno(cuenta: Path | None, modelo: str = MODELO) -> dict:
 def _carta(video: Path, continuar: bool, hasta: int = 8) -> str:
     e = json.loads((video / "encargo.json").read_text(encoding="utf-8"))
     rel = video.relative_to(RAIZ).as_posix()
+    r = formatos.reglas(e)
+    que = "un short" if r["formato"] == "vertical" else f"un vídeo {r['nombre'].lower()} ({r['ancho']}x{r['alto']})"
     lineas = [
-        "Eres la Fábrica de Contenido: haces vídeos cortos animados para YouTube Shorts, TikTok, Instagram Reels y Facebook Reels. Nadie va a contestarte: decides tú, con lo que dicen tu skill y la biblia del formato.",
+        "Eres la Fábrica de Contenido: haces vídeos cortos animados para YouTube Shorts, TikTok, Instagram Reels y Facebook Reels "
+        "(y, cuando el encargo lo pide, en otros tamaños). Nadie va a contestarte: decides tú, con lo que dicen tu skill y la "
+        "biblia del formato.",
         "",
-        f"Tu encargo es el vídeo `{rel}/` (su `encargo.json`): un short de unos {e['duracion_objetivo']} s en {e['idioma_nombre']}"
+        f"Tu encargo es el vídeo `{rel}/` (su `encargo.json`): {que} de unos {r['duracion_objetivo']:g} s en {e['idioma_nombre']}"
         f" (`{e['idioma']}`), del nicho «{e['nicho'] or 'libre'}»."
-        + (f" **Nunca pasa de {e['duracion_max']:g} s**: se escribe para que quepa (unas {int((e['duracion_max'] - 2) * 3.7)} "
-           "palabras como mucho), y `voz.py` lo comprueba." if e.get("duracion_max") else "")
+        + (f" **Nunca pasa de {r['duracion_max']:g} s**: se escribe para que quepa (unas {r['palabras'][1]} "
+           "palabras como mucho), y `voz.py` lo comprueba." if r["duracion_max"] else "")
         + (f" La idea: «{e['idea']}»." if e["idea"] else " No hay idea dada: la historia la eliges tú dentro del nicho.")
         + (f" La fuente de partida: {e['fuente_url']}." if e["fuente_url"] else "")
         + (f" La fuente de partida está en `{rel}/{e['fuente_fichero']}`." if e["fuente_fichero"] else ""),
         "",
+    ]
+    if not formatos.de_siempre(r):
+        lineas += [
+            f"**Este vídeo no es el short de siempre.** Lo que se cuenta: {r['contenido_nombre']} (la guía: `{r['guia']}`; léela "
+            "antes de la puerta 1)."
+            + (f" Lo que pide quien lo encarga, y manda: «{r['contenido_descripcion']}»." if r["contenido_descripcion"] else "")
+            + f" Las cifras de cada puerta (duración, palabras, planos, subtítulos) son las de `python herramientas/formatos.py {rel}`"
+            " y mandan sobre las que da la skill como ejemplo para el short de 58 s."
+            + ("" if r["zonas_seguras"] else " No va a ninguna plataforma: no hay zonas que tapen sus botones, todo el cuadro es útil."),
+            "",
+        ]
+    if r["tono"] != "jugueton" or r["tono_nota"]:
+        lineas += [f"El tono: {r['tono_carta']}." + (f" Además: {r['tono_nota']}." if r["tono_nota"] else ""), ""]
+    if publicacion.fijos(video) and any(f["hashtags"] or f["firma"] for f in publicacion.fijos(video).values()):
+        lineas += [f"El canal pone hashtags fijos o una firma en sus textos: antes de escribir `publicacion.json`, mira "
+                   f"`python herramientas/publicacion.py huecos {rel}` (cuántos hashtags te quedan en cada plataforma).", ""]
+    lineas += [
         "Carga la skill `short-animado` (`.claude/skills/short-animado/SKILL.md`), léela entera y síguela de principio a fin: "
         "investigar, guion, voz, plan de planos, platós, historia, fotos, sonido, previa, crítica, render final, mezcla y control "
         f"de calidad, hasta dejar el máster en `{rel}/renders/{e['nombre']}.mp4` y tu `{rel}/INFORME.md`.",
@@ -245,7 +327,8 @@ def _carta(video: Path, continuar: bool, hasta: int = 8) -> str:
         "sesión se cierra, y lo que quedara en marcha se pierde. Tu turno acaba cuando la puerta que te toca está pasada.",
     ]
     if hasta < 8:
-        lineas[4] = ("Carga la skill `short-animado` (`.claude/skills/short-animado/SKILL.md`), léela entera y síguela "
+        i = next(n for n, x in enumerate(lineas) if x.startswith("Carga la skill"))
+        lineas[i] = ("Carga la skill `short-animado` (`.claude/skills/short-animado/SKILL.md`), léela entera y síguela "
                      f"**solo hasta la puerta {hasta} incluida**. Ahí paras: deja `{rel}/ESTADO.md` al día (lo hecho, lo decidido y que "
                      f"lo siguiente es la puerta {hasta + 1}) y termina. Otra sesión seguirá desde ahí."
                      + ("" if hasta >= 5 or (MOTOR / "API.md").is_file() else
@@ -289,8 +372,10 @@ def _carta_cambio(video: Path, cambio: str) -> str:
         "sonido, planos que no cambian).",
         "",
         "No rehagas nada que no haga falta: ni la investigación, ni los platós que no cambian, ni previas, ni las tres críticas. "
-        f"Lo que el vídeo afirma tiene que seguir siendo verdad (`{rel}/investigacion.md`), y el vídeo sigue sin llegar a "
-        f"{e.get('duracion_max') or 59.5:g} s. Si el cambio que piden no se puede hacer o estropearía el vídeo, haz lo más "
+        f"Lo que el vídeo afirma tiene que seguir siendo verdad (`{rel}/investigacion.md`)"
+        + (f", y el vídeo sigue sin pasar de {formatos.reglas(e)['duracion_max']:g} s" if formatos.reglas(e)["duracion_max"] else "")
+        + (" (sus cifras: `python herramientas/formatos.py " + rel + "`)" if not formatos.de_siempre(formatos.reglas(e)) else "")
+        + ". Si el cambio que piden no se puede hacer o estropearía el vídeo, haz lo más "
         "parecido que sí funcione y dilo en el informe.",
         "",
         f"Al acabar: el control de calidad (`herramientas/hoja.py qa`) sobre el máster nuevo, que queda en el mismo sitio "

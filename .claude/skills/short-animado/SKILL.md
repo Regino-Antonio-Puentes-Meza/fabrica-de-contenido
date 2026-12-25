@@ -1,6 +1,6 @@
 ---
 name: short-animado
-description: El procedimiento completo de la fábrica de contenido para hacer un short animado narrado (personajes 2D en un mundo 3D de dibujos, unos 60 s, con subtítulos de una palabra) a partir de una idea, un enlace o solo un nicho; investigación, guion, voz de Cartesia, plan de planos, platós y escena con el motor, sonido, render en una máquina alquilada, crítica, máster y control de calidad. Úsala siempre que haya que hacer, continuar, corregir o rehacer un vídeo de `videos/<nombre>/`.
+description: El procedimiento completo de la fábrica de contenido para hacer un short animado narrado (personajes 2D en un mundo 3D de dibujos, unos 60 s, con subtítulos de una palabra; o en otro tamaño, duración y tipo de contenido si su encargo lo pide) a partir de una idea, un enlace o solo un nicho; investigación, guion, voz de Cartesia, plan de planos, platós y escena con el motor, sonido, render en una máquina alquilada, crítica, máster y control de calidad. Úsala siempre que haya que hacer, continuar, corregir o rehacer un vídeo de `videos/<nombre>/`.
 ---
 
 # Hacer un short animado
@@ -11,6 +11,12 @@ decides tú con lo que dice esta skill, y lo que decidas y por qué lo dejas esc
 **Antes de nada, lee enteros** `V/encargo.json`, `formato/BIBLIA.md` (el formato: es la vara con la que se mide todo lo que
 hagas) y, a partir de la puerta 4, `motor/API.md` (lo que el motor sabe hacer y cómo se le pide; su demo, `motor/demo/`, es
 un ejemplo entero que funciona). No sigas sin haberlos leído: lo que viene da por sabido lo que dicen.
+
+**Y mira las cifras de tu vídeo**: `python herramientas/formatos.py V`. Las que da esta skill (de 190 a 220 palabras, de 55
+a 59,5 s, de 15 a 25 planos, la franja de los subtítulos, las zonas que tapan las aplicaciones) son las del **short de
+siempre**: vertical, unos 58 s, una historia con mecanismo, para las plataformas. Si tu encargo pide otro tamaño, otra
+duración u otro contenido, **mandan las de `formatos.py`**, y lo que se cuenta sigue la guía que diga (en
+`formato/CONTENIDOS.md`) en vez del § 3.1 y § 3.3 de la biblia. La imagen y el sonido de la biblia valen para todos.
 
 ## Cómo se trabaja aquí
 
@@ -65,7 +71,8 @@ Con la historia elegida, comprueba el hecho central, el mecanismo y cada cifra e
 `V/investigacion.md`: la historia en cinco líneas; los cuatro requisitos, uno por uno (el acto absurdo, quién se ríe, el
 mecanismo y su comparación cotidiana, el remate); lo comprobado con sus enlaces; y lo que es leyenda o no está claro.
 
-**No pasa si**: falta alguno de los cuatro requisitos (se busca otra historia, aunque la idea viniera dada: se cuenta desde
+**No pasa si**: falta alguno de los cuatro requisitos, en una historia (en otro contenido, lo que pida su guía de
+`formato/CONTENIDOS.md`; lo que se diga de un producto o una empresa, solo de lo que dio quien encarga) (se busca otra historia, aunque la idea viniera dada: se cuenta desde
 otro lado o se cambia, y se dice en el informe), o el hecho central tiene una sola fuente.
 
 ## Puerta 2 · El guion (deja `V/guion.txt` y `V/guion.md`)
@@ -82,9 +89,10 @@ otro lado o se cambia, y se dice en el informe), o el hecho central tiene una so
    escalada, pregunta, mecanismo, remate) y la cuenta de palabras (`wc -w V/guion.txt`: se cuenta con la orden, no a ojo).
 6. Llama al **`verificador`** con el nombre del vídeo y aplica sus correcciones (`V/verificacion.md`).
 
-**No pasa si**: tiene menos de 190 o más de 220 palabras (en español de Latinoamérica, de 185 a 212); la primera frase no
-se entiende sola o no es un hecho paradójico; falta la burla en boca de un personaje, la pregunta, el mecanismo con su
-comparación o el remate; la última frase no es el remate; o el verificador dice «no se sostiene».
+**No pasa si**: las palabras no están dentro de las de tu vídeo (`formatos.py`; en el short de siempre, de 190 a 220, y en
+español de Latinoamérica, de 185 a 212); la primera frase no se entiende sola o no es un hecho paradójico; en una historia,
+falta la burla en boca de un personaje, la pregunta, el mecanismo con su comparación o el remate (en otro contenido, un
+tramo de su guía); la última frase no es el remate; o el verificador dice «no se sostiene».
 
 ## Puerta 3 · La voz (deja `V/voz/voz.wav` y `V/voz/palabras.json`)
 
@@ -98,16 +106,17 @@ Dice cuántas palabras, a qué ritmo y cuánto dura. `V/voz/palabras.json` es la
 
 - Lee `palabras.json` de arriba abajo: si una cifra o un nombre salió partido o raro, corrige el guion (escríbelo como
   suena) y vuelve a locutar.
-- **El vídeo nunca llega a 60 s** (su tope, `duracion_max` en `V/encargo.json`, es 59,5). `voz.py` lo hace cumplir: si la
+- **El vídeo nunca pasa de su tope** (`duracion_max` en `V/encargo.json`: 59,5 en todo lo que va a las plataformas, que
+  nunca llega a 60 s). `voz.py` lo hace cumplir: si la
   voz se pasa por poco, la acelera lo justo sin cambiar el tono y lo dice; si se pasa más, **sale con error, no escribe
   `voz.wav` ni `palabras.json`**, y dice cuántas palabras quitar: se quitan del guion (una frase de la escalada, casi
-  siempre) y se locuta otra vez. Si dura menos de 55 s, se añade una frase. No se toca la velocidad a mano.
+  siempre) y se locuta otra vez. Si dura menos que su mínimo (55 s en el de siempre), se añade una frase. No se toca la velocidad a mano.
 - Si la herramienta tuvo que apretar más de x1,2 (lo dice), la voz va a sonar atropellada: quita una frase o prueba otra voz
   de la casa.
 - Volver a apretar (`--pps`, `--pausa-max`) no gasta crédito y **cambia todos los segundos, pero no los índices**; cambiar
   una letra de `guion.txt` vuelve a llamar a la voz. Por eso nada se ata a segundos escritos a mano.
 
-**No pasa si**: la duración no está entre 55 y 59,5 s, o el ritmo queda por debajo de 3,5 palabras por segundo.
+**No pasa si**: la duración no está entre el mínimo y el tope de tu vídeo (de 55 a 59,5 s en el de siempre), o el ritmo queda por debajo de 3,5 palabras por segundo.
 
 ## Puerta 4 · El plan de planos (deja `V/planos.md`)
 
@@ -118,7 +127,7 @@ Con `motor/API.md` leído (sobre todo sus listas del § 14 y el catálogo del ki
 
 Reglas (biblia § 5):
 
-- **De 15 a 25 planos**, de 1,5 a 4,5 s cada uno; ninguno de más de 5 s. El gancho, de 2 a 4 s, y su primer fotograma ya
+- **Los planos de tu vídeo** (`formatos.py`; de 15 a 25 en el de siempre), de 1,5 a 4,5 s cada uno; ninguno de más de 5 s. El gancho, de 2 a 4 s, y su primer fotograma ya
   enseña el acto absurdo (no un plano general vacío).
 - **De 5 a 8 platós**; se vuelve a un plató cuando la historia vuelve a ese sitio. Al menos **dos cambios de luz** con sentido.
 - Cada plano enseña **lo que dice su frase**, con el objeto del chiste en el centro. Si una frase no se puede dibujar, se
@@ -126,8 +135,10 @@ Reglas (biblia § 5):
 - En cada plano se mueve algo, y la cara de quien sale dice lo que siente. Quién habla cuando hay una frase de personaje.
 - Cómo se pasa de un plano al siguiente (corte, seguir un objeto, barrido, fundido, destello) y dónde va cada efecto de
   sonido (en qué palabra).
-- Deja libre la franja de los subtítulos (del 62 al 78 % de la altura): ninguna cara ni objeto clave ahí. Ni en lo que tapan las
-  aplicaciones (biblia § 5.5): el 12 % de arriba, el 22 % de abajo y el 12 % de la derecha.
+- Deja libre la franja de los subtítulos (en vertical, del 62 al 78 % de la altura; en otra forma, alrededor de la `y` que da
+  `formatos.py`): ninguna cara ni objeto clave ahí. Si el vídeo va a las plataformas, tampoco en lo que tapan las
+  aplicaciones (biblia § 5.5): el 12 % de arriba, el 22 % de abajo y el 12 % de la derecha. Si no va a ninguna, todo el
+  cuadro es útil; y si no es vertical, el ancho de más se usa (formato/CONTENIDOS.md, «Si el vídeo no es vertical»).
 - Lo que pidas al motor, con sus nombres (expresiones, poses, piezas del kit, efectos, encuadres). Lo que no tenga, se
   marca como pieza nueva: cuantas menos, mejor, y solo las que la historia necesita para entenderse.
 
@@ -141,7 +152,7 @@ Al final de `planos.md`:
 - **Los actos**: los planos, repartidos en **cuatro o cinco bloques seguidos** de tamaño parecido (el gancho y la situación;
   la burla; la escalada; el mecanismo; el remate), cada uno con su nombre (`acto1`…) y sus números de plano.
 
-**No pasa si**: hay menos de 15 planos, alguna palabra sin plano, un tramo de más de 5 s sin cambio de imagen o un solo ánimo
+**No pasa si**: hay menos planos que el mínimo de tu vídeo, alguna palabra sin plano, un tramo de más de 5 s sin cambio de imagen o un solo ánimo
 de luz en todo el vídeo.
 
 ## Puerta 5 · La escena (deja `V/escena/` montada, con sus fotos)
@@ -205,7 +216,7 @@ fichero del acto; un acto entero que no funciona vuelve a su montador con lo que
 - La tinta negra dibuja el mundo; ningún plano de color liso sin nada.
 - El subtítulo se lee, dice la palabra que toca y no tapa una cara.
 
-**No pasa si**: `--comprobar` falla, hay menos de 15 planos o alguno de más de 5 s, o queda algún plano que no pasa esa lista.
+**No pasa si**: `--comprobar` falla, hay menos planos que el mínimo de tu vídeo o alguno de más de 5 s, o queda algún plano que no pasa esa lista.
 
 ## Puerta 6 · El sonido (deja `V/sonido.json` y `V/audio/mezcla.wav`)
 
@@ -256,8 +267,10 @@ python herramientas/manos.py limpiar                 # ninguna máquina se queda
 ```
 
 Mira las hojas del máster una última vez y escribe **los textos para publicar** en `V/publicacion.json`: uno por cada
-plataforma de `plataformas` en `V/encargo.json` (si no lo dice, las cuatro), con lo que pide cada una en el § 7 de la biblia.
-Su forma está en la ayuda de `herramientas/publicacion.py`. Los créditos no los escribas: los pone ella. Después:
+plataforma de `plataformas` en `V/encargo.json` (si no lo dice, las cuatro; si es una lista vacía, el vídeo no va a ninguna
+y no lleva `publicacion.json`), con lo que pide cada una en el § 7 de la biblia. Su forma está en la ayuda de
+`herramientas/publicacion.py`. Los créditos no los escribas: los pone ella, y también los hashtags fijos y la firma del canal
+(`python herramientas/publicacion.py huecos V` dice cuántos hashtags te tocan a ti en cada una). Después:
 
 ```bash
 python herramientas/publicacion.py V                 # comprueba los límites y deja renders/publicacion/*.txt: sin fallos
@@ -286,6 +299,9 @@ No edites a mano `renders/publicacion/` ni `renders/descripcion.txt`: se rehacen
 - **La pantalla sale negra**: un fichero de la escena no carga; `fotos.py` dice cuál. **Roja**: el motor dice qué le falta.
 - **El motor no sabe hacer algo**: primero, otra forma de enseñar lo mismo con lo que hay; si no, una pieza nueva escrita
   con las ayudas del kit (`motor/API.md` § 12); en último caso, se cambia el plano.
+- **`manos.py` dice que el tope de gasto de este vídeo no deja**: para ahí. No busques otra forma de alquilar ni de
+  renderizar: deja `ESTADO.md` exacto (qué puerta, qué orden falló) y termina. Quien lo encargó sube el tope en el panel y el
+  vídeo sigue desde ahí.
 - **No llegas al final** (el cupo, el tiempo): deja `ESTADO.md` exacto y `INFORME.md` con lo hecho y lo que falta.
 - **Retomas una sesión que se cortó desde fuera**: lo primero, `python herramientas/manos.py limpiar`. Una máquina que
   alquiló la sesión cortada puede seguir viva y cobrando (pasó en opus-deportes), y `limpiar` deja en paz las que otro

@@ -1,0 +1,85 @@
+# Lo que se cuenta: los tipos de contenido
+
+La biblia (`BIBLIA.md`) es la de la **historia con mecanismo**, el contenido de siempre. Aquí están los otros: los elige
+quien encarga el vídeo, en el perfil de su canal o en el propio vídeo, y van en el `encargo.json` como
+`"contenido": {"tipo": "...", "descripcion": "..."}`. Las cifras de cada vídeo (duración, palabras, planos, tamaño,
+subtítulos) **no salen de aquí**: las da `python herramientas/formatos.py videos/<nombre>`, a partir de su encargo.
+
+Lo que vale para todos, sea cual sea el tipo:
+
+- **La imagen y el sonido de la biblia** (§ 5 y § 6): personajes de dibujo plano en mundos 3D de dibujos con mucho color,
+  una sola voz de narrador desde el primer fotograma, cada frase se ve, la imagen cambia casi cada segundo, subtítulos de
+  una palabra. Es lo que hace reconocible a la fábrica.
+- **Lo que se afirma es verdad** y tiene fuente en `investigacion.md`. En un anuncio o una presentación, lo que se dice del
+  producto, de la empresa o de la persona sale **solo** de lo que ha dado quien encarga (la idea, su descripción, la fuente):
+  ningún precio, cifra, premio, garantía, cliente ni testimonio inventado. Si falta un dato, no se pone.
+- **Nada de la referencia se copia** (ni frases, ni personajes, ni planos), y ningún canal se nombra.
+- **El tono** del encargo (`tono` en `encargo.json`) manda sobre cómo suena: juguetón, serio, épico, didáctico, cercano o
+  misterio. La nota del tono, si la hay, también.
+- **Un vídeo que no va a las plataformas** (sin `plataformas` en su encargo) no tiene que guardar las zonas que tapan sus
+  botones (§ 5.5 de la biblia): todo el cuadro es útil. Si va a alguna, sí.
+
+## Si el vídeo no es vertical
+
+El motor encuadra por la **altura** que se ve: en horizontal (16:9) o cuadrado, el mismo plano enseña más a los lados.
+
+- Ese ancho se usa: dos personajes frente a frente, el objeto y quien lo usa en el mismo cuadro, un decorado que se ve
+  entero. Un plano pensado en vertical y con los lados vacíos es un plano mal hecho.
+- Los subtítulos van más abajo y pueden ser más anchos (los pone el motor solo, según la forma del vídeo).
+- La portada (el primer fotograma) sigue enseñando el asunto grande y en el centro.
+
+## Explicación
+
+Cómo funciona algo, por qué pasa algo, qué hay detrás de algo cotidiano. **No es una clase**: la biblia dice que la
+explicación pura, sin nadie que la haga, es lo que peor funcionó. Aquí siempre hay un personaje que la vive.
+
+| Tramo | De la duración | Qué pasa |
+|---|---|---|
+| Gancho | primer 7 % | Un hecho que choca con lo que todo el mundo cree, dicho sin preparación |
+| El problema | hasta el 25 % | Un personaje se topa con eso: lo que hace, lo que le sale mal o lo que no entiende |
+| El mecanismo | hasta el 80 % | La explicación de verdad, paso a paso, **con una comparación de andar por casa**; cada paso se ve |
+| El cierre | el resto | Lo que cambia ahora que se sabe: el personaje lo usa, o se ve el mundo de otra manera |
+
+- Una sola idea central; si hay tres, se elige la mejor y las otras se dejan.
+- Las cifras, de una a tres, exactas y comprobadas.
+- El gancho sigue las reglas de la biblia (§ 3.2): nada de preguntas, nada de «hoy te cuento».
+
+## Anuncio
+
+Un producto, un servicio, una oferta o un evento de quien encarga. Lo que tiene que quedar: **qué es, para quién y qué
+hacer**.
+
+| Tramo | De la duración | Qué pasa |
+|---|---|---|
+| Gancho | primer 10 % | El problema de quien mira, en una frase concreta y reconocible (no el producto) |
+| El problema | hasta el 30 % | Un personaje lo sufre, con un detalle exagerado y gracioso si el tono lo deja |
+| La solución | hasta el 75 % | Aparece lo que se anuncia y **se ve funcionando**: dos o tres cosas que hace, no una lista |
+| La llamada | el resto | Qué hacer y dónde: la web, la tienda, el código, la fecha. **Una sola** llamada, la que dio quien encarga |
+
+- Todo lo que se dice del producto sale de lo que dio quien encarga. Sin datos, se habla del problema y de lo que hace, no
+  de cifras ni de comparaciones con otros.
+- La marca, el nombre y la llamada se ven escritos en pantalla al final (un cartel del motor), además de decirse.
+- Sin «compra ya», «el mejor», «garantizado» ni promesas de resultados: dice lo que hace, y quien mira decide.
+- Un anuncio corto (15 a 30 s) tiene un tramo de problema muy breve: el gancho y la solución mandan.
+
+## Presentación
+
+Una empresa, un proyecto, un equipo, una persona o un sitio. Lo que tiene que quedar: **quién es, qué hace distinto y por
+qué importa**.
+
+| Tramo | De la duración | Qué pasa |
+|---|---|---|
+| Gancho | primer 10 % | Lo más sorprendente o lo más concreto de lo que se presenta |
+| Quién | hasta el 35 % | Qué es y qué hace, con imágenes concretas (el taller, el producto, la gente trabajando) |
+| Lo distinto | hasta el 85 % | Dos o tres cosas que lo hacen único, cada una con su imagen |
+| El cierre | el resto | Hacia dónde va, o dónde encontrarlo; el nombre en pantalla |
+
+- Los datos (años, clientes, cifras), solo los que dio quien encarga.
+- Una idea por frase; ninguna lista de servicios leída de corrido.
+
+## A tu manera
+
+Lo describe quien encarga en `contenido.descripcion`: de qué va, cómo se cuenta, cómo acaba, qué no debe faltar. Esa
+descripción **manda** sobre esta guía y sobre la estructura de la historia de la biblia. Lo que no diga se decide con lo
+de arriba (lo que vale para todos) y con el tipo que más se le parezca. Si pide algo que rompe una regla de la casa (que
+algo sea verdad, no copiar), la regla de la casa gana, y se dice en el `INFORME.md`.

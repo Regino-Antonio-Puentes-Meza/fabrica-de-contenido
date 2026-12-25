@@ -2,6 +2,7 @@
 
     python publicacion.py <carpeta del vídeo>        comprueba publicacion.json y escribe renders/publicacion/*.txt
     python publicacion.py limites                    lo que admite cada plataforma
+    python publicacion.py huecos <carpeta>           cuántos hashtags escribir en cada una (descontados los del canal)
 
 El vídeo es el mismo para todas; lo que cambia es el texto. Lo escribe quien hace el vídeo, en el idioma del vídeo, en
 `<carpeta>/publicacion.json`, solo con las plataformas de su encargo (`plataformas` en encargo.json; sin él, las cuatro):
@@ -16,8 +17,13 @@ todos los sitios donde se publica) y cuentan para el límite. Deja `renders/publ
 `renders/descripcion.txt` (los títulos, la descripción de la primera plataforma y los créditos). `mezcla.py` la vuelve a pasar sola, así
 que si cambia un sonido los créditos se ponen al día y los textos no se pierden.
 
-Los topes son prudentes (revisados el 25-12-2026 en guías de terceros que no siempre coinciden): si una plataforma los
-cambia, se cambian en PLATAFORMAS y en ningún sitio más.
+Lo fijo de cada canal lo pone también esta herramienta, del bloque `publicar` del encargo (lo copia el panel del perfil del
+canal): `{"youtube": {"hashtags": ["minegocio"], "firma": "Más en minegocio.com"}}`. Los hashtags fijos se añaden a los
+que escribe quien hace el vídeo (sin repetir) y cuentan para el tope; la firma va al final del texto, antes de los créditos.
+`python publicacion.py huecos <carpeta>` dice cuántos hashtags le quedan por escribir en cada una.
+
+Cada plataforma (sus topes, si lleva título…) está en su fichero de `plataformas/`: si una cambia sus reglas, se cambian
+ahí y en ningún sitio más.
 """
 from __future__ import annotations
 
@@ -26,14 +32,11 @@ import re
 import sys
 from pathlib import Path
 
-# caracteres del texto entero (con hashtags y créditos), cuántos hashtags, y cuánto puede medir un título (0: no lleva)
-PLATAFORMAS = {
-    "youtube": {"nombre": "YouTube Shorts", "texto": 5000, "hashtags": (1, 3), "titulo": 100},
-    "tiktok": {"nombre": "TikTok", "texto": 2200, "hashtags": (3, 5), "titulo": 0},
-    "instagram": {"nombre": "Instagram Reels", "texto": 2200, "hashtags": (3, 5), "titulo": 0},
-    "facebook": {"nombre": "Facebook Reels", "texto": 2200, "hashtags": (1, 3), "titulo": 0},
-}
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from plataformas import PLATAFORMAS  # noqa: E402
+
 CREDITO = re.compile(r'^(Music|Sound): ".*" by ')
+HASHTAG_MALO = re.compile(r"[\s#.,;:!?¡¿/()\-]")
 
 
 def _json(ruta: Path, defecto):
@@ -48,20 +51,49 @@ def _mide(texto: str) -> int:
     return len(texto.encode("utf-16-le")) // 2
 
 
-def lista(texto: str) -> list[str]:
-    """«youtube,tiktok» → ["youtube", "tiktok"], en el orden de la casa. ValueError si hay alguna que no existe."""
+def lista(texto: str, vacia: bool = False) -> list[str]:
+    """«youtube,tiktok» → ["youtube", "tiktok"], en el orden de la casa. ValueError si hay alguna que no existe. «ninguna»
+    (o nada, con vacia=True) → []: un vídeo de formato libre que no se publica en ninguna."""
+    if texto.strip().lower() == "ninguna" or (vacia and not texto.strip()):
+        return []
     pedidas = [x.strip().lower() for x in texto.split(",") if x.strip()]
     malas = [x for x in pedidas if x not in PLATAFORMAS]
     if malas or not pedidas:
-        raise ValueError(f"plataformas: {', '.join(PLATAFORMAS)}" + (f" (no existe: {', '.join(malas)})" if malas else ""))
+        raise ValueError(f"plataformas: {', '.join(PLATAFORMAS)} o ninguna" + (f" (no existe: {', '.join(malas)})" if malas else ""))
     return [p for p in PLATAFORMAS if p in pedidas]
 
 
 def del_encargo(video: Path) -> list[str]:
+    """Las del encargo. Sin el campo (un vídeo de antes de que existiera), las cuatro; con una lista vacía, ninguna."""
     encargo = _json(video / "encargo.json", {})
     dadas = encargo.get("plataformas") if isinstance(encargo, dict) else None
-    dadas = [p for p in PLATAFORMAS if p in dadas] if isinstance(dadas, list) else []
-    return dadas or list(PLATAFORMAS)
+    if not isinstance(dadas, list):
+        return list(PLATAFORMAS)
+    return [p for p in PLATAFORMAS if p in dadas]
+
+
+def fijos(video: Path) -> dict[str, dict]:
+    """Lo fijo del canal para cada plataforma del vídeo: {clave: {"hashtags": [...], "firma": "..."}}."""
+    encargo = _json(video / "encargo.json", {})
+    dados = encargo.get("publicar") if isinstance(encargo, dict) and isinstance(encargo.get("publicar"), dict) else {}
+    salida = {}
+    for clave in del_encargo(video):
+        d = dados.get(clave) if isinstance(dados.get(clave), dict) else {}
+        tags = [str(h).strip().lstrip("#") for h in d.get("hashtags") or [] if str(h).strip().lstrip("#")]
+        tags = [h for h in tags if not h.isdigit() and not HASHTAG_MALO.search(h)]
+        firma = d.get("firma") if isinstance(d.get("firma"), str) else ""
+        salida[clave] = {"hashtags": list(dict.fromkeys(tags)), "firma": firma.strip()}
+    return salida
+
+
+def huecos(video: Path) -> dict[str, tuple[int, int]]:
+    """Cuántos hashtags tiene que escribir quien hace el vídeo en cada plataforma, descontados los fijos del canal."""
+    salida = {}
+    for clave, f in fijos(video).items():
+        de, a = PLATAFORMAS[clave]["hashtags"]
+        n = len(f["hashtags"])
+        salida[clave] = (max(0, de - n), max(0, a - n))
+    return salida
 
 
 def creditos(video: Path) -> str:
@@ -82,15 +114,18 @@ def creditos(video: Path) -> str:
     return "\n".join(lineas)
 
 
-def _monta(texto: str, hashtags: list[str], cred: str) -> str:
-    return "\n\n".join(x for x in (texto.strip(), " ".join("#" + h for h in hashtags), cred) if x)
+def _monta(texto: str, hashtags: list[str], cred: str, firma: str = "") -> str:
+    return "\n\n".join(x for x in (texto.strip(), firma.strip(), " ".join("#" + h for h in hashtags), cred) if x)
 
 
 def prepara(video: Path, cred: str | None = None) -> tuple[list[dict], list[str]]:
     """([{clave, nombre, titulos, texto}], fallos). `texto` ya lleva los hashtags y los créditos: es lo que se pega."""
     ruta = video / "publicacion.json"
+    if not del_encargo(video):
+        return [], []                                 # no se publica en ninguna: no hay textos que pedir
     if not ruta.is_file():
         return [], ["falta publicacion.json"]
+    del_canal = fijos(video)
     datos = _json(ruta, None)
     if not isinstance(datos, dict):
         return [], ["publicacion.json no es un JSON válido"]
@@ -109,14 +144,19 @@ def prepara(video: Path, cred: str | None = None) -> tuple[list[dict], list[str]
             fallos.append(f"{clave}: los hashtags van en «hashtags», no dentro del texto")
         crudos = d.get("hashtags") if isinstance(d.get("hashtags"), list) else []
         tags = [str(h).strip().lstrip("#") for h in crudos]
-        malos = [h for h in tags if not h or h.isdigit() or re.search(r"[\s#.,;:!?¡¿/()\-]", h)]
+        malos = [h for h in tags if not h or h.isdigit() or HASHTAG_MALO.search(h)]
         if malos:
             fallos.append(f"{clave}: hashtags que no valen (una palabra, sin espacios ni signos): {malos}")
         if len({h.casefold() for h in tags}) != len(tags):
             fallos.append(f"{clave}: hay hashtags repetidos")
+        canal = del_canal.get(clave) or {"hashtags": [], "firma": ""}
+        propios = {h.casefold() for h in tags}
+        tags = tags + [h for h in canal["hashtags"] if h.casefold() not in propios]      # los fijos del canal, al final
         de, a = p["hashtags"]
         if not de <= len(tags) <= a:
-            fallos.append(f"{clave}: lleva {len(tags)} hashtags y van de {de} a {a}")
+            fijo = len(tags) - len(propios)
+            fallos.append(f"{clave}: lleva {len(tags)} hashtags y van de {de} a {a}"
+                          + (f" ({fijo} son los fijos del canal: escribe de {max(0, de - fijo)} a {max(0, a - fijo)})" if fijo else ""))
         titulos = []
         if p["titulo"]:
             crudos = d.get("titulos") if isinstance(d.get("titulos"), list) else []
@@ -124,7 +164,7 @@ def prepara(video: Path, cred: str | None = None) -> tuple[list[dict], list[str]
             if not titulos:
                 fallos.append(f"{clave}: falta al menos un título")
             fallos += [f"{clave}: el título «{t[:40]}…» mide {_mide(t)} y el tope es {p['titulo']}" for t in titulos if _mide(t) > p["titulo"]]
-        entero = _monta(texto, tags, cred)
+        entero = _monta(texto, tags, cred, canal["firma"])
         if _mide(entero) > p["texto"]:
             fallos.append(f"{clave}: el texto con sus créditos mide {_mide(entero)} y el tope es {p['texto']}: sobran "
                           f"{_mide(entero) - p['texto']} (se recorta el texto; los créditos no se quitan)")
@@ -164,13 +204,23 @@ def escribe(video: Path) -> list[str]:
 
 def main() -> int:
     sys.stdout.reconfigure(encoding="utf-8")
-    if len(sys.argv) != 2:
+    if len(sys.argv) != 2 and not (len(sys.argv) == 3 and sys.argv[1] == "huecos"):
         print((__doc__ or "").strip())
         return 2
     if sys.argv[1] == "limites":
         for clave, p in PLATAFORMAS.items():
             print(f"{clave:10} {p['nombre']:16} texto {p['texto']} · hashtags {p['hashtags'][0]} a {p['hashtags'][1]}"
-                  + (f" · título {p['titulo']}" if p["titulo"] else ""))
+                  + (f" · título {p['titulo']}" if p["titulo"] else "") + (" · la principal" if p["principal"] else ""))
+        return 0
+    if sys.argv[1] == "huecos" and len(sys.argv) == 3:
+        video = Path(sys.argv[2]).resolve()
+        h, f = huecos(video), fijos(video)
+        if not h:
+            print("este vídeo no se publica en ninguna plataforma: no lleva publicacion.json")
+        for clave, (de, a) in h.items():
+            print(f"{clave:10} escribe de {de} a {a} hashtags" + (f" (el canal añade: {' '.join('#' + x for x in f[clave]['hashtags'])})"
+                                                                   if f[clave]["hashtags"] else "")
+                  + (" · el canal firma al final" if f[clave]["firma"] else ""))
         return 0
     video = Path(sys.argv[1]).resolve()
     if not video.is_dir():

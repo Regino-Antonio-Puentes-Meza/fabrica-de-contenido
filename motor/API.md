@@ -7,7 +7,8 @@ exactamente el instante que HyperFrames le pide: **mismo t, mismos píxeles**.
 
 ```
 escena/
-  index.html                 la composición (1080x1920, data-duration = duración del vídeo, data-no-timeline)
+  index.html                 la composición (1080x1920, o el tamaño del encargo: lo pone fabrica.py; data-duration =
+                             duración del vídeo, data-no-timeline)
   historia.js                crearCorto({ palabras, platos, reparto, planos })
   palabras.json              [{ "i": 0, "texto": "A", "ini": 0.04, "fin": 0.116 }, ...]
   platos/<nombre>.js         export default { luz, cielo, suelo, fondos, piezas, ... }
@@ -197,7 +198,7 @@ camara: [
 - **A mano**: `pos` y `mira` (un punto, o el nombre de un sujeto).
 - `focal` en mm (24 angular, 35 normal, 50-85 tele; formato vertical). `balanceo`: inclinación holandesa en grados.
   **Lo que se ve con cada focal** (el lado de 36 mm va en vertical: alto visible = distancia × 36 / focal; el ancho es el
-  alto × 9/16). Para meter a alguien de 1,7 m entero con un poco de aire (unos 2,2 m de alto) con `focal: 40`, la cámara va
+  alto × 9/16 en vertical; × 16/9 en horizontal, × 1 en cuadrado: el mismo plano enseña más a los lados). Para meter a alguien de 1,7 m entero con un poco de aire (unos 2,2 m de alto) con `focal: 40`, la cámara va
   a 2,2 / 0,9 = 2,4 m:
 
   | `focal` | ángulo vertical | alto visible por metro de distancia | ancho por metro |
@@ -218,7 +219,7 @@ camara: [
   sujeto). Con `pos` y `mira` a mano, pon la mira cerca del sujeto, no al fondo del plató.
 - `sigue: true`: la clave sigue al sujeto mientras se mueve (seguir a alguien que anda, pasar de un sujeto a otro).
 - **Foco**: los planos `detalle`, `primer` y `medio` sobre un sujeto desenfocan el fondo solos (15, 13 y 9 px). Se manda con
-  `foco: 'actor' | [x, y, z] | metros` y `desenfoque: px` (a 1920 de alto; 0 = todo nítido), en el plano o en cada clave.
+  `foco: 'actor' | [x, y, z] | metros` y `desenfoque: px` (a 1080 de lado corto, que en vertical es 1920 de alto; 0 = todo nítido), en el plano o en cada clave.
 - **Sacudidas** (en el plano): `sacudidas: ['p17', { t: 'p20', fuerza: 1.6 }]`: 8 fotogramas que cambian de signo y decaen.
 - Los subtítulos van al 70 % de la altura: deja las caras por encima (los encuadres automáticos ya lo hacen).
 
@@ -304,8 +305,11 @@ Se tiñen con la luz del plató y echan sombra de contacto; no reciben la sombra
 ## 10. Subtítulos
 
 Salen solos de `palabras.json`: una palabra cada vez (dos o tres si son muy cortas), Nunito Black blanca con contorno negro
-y sombra al 70 % de la altura y nunca más ancha que el 76 % de la pantalla, cambio en seco y nada en los silencios de más de 0,32 s. Opciones en `crearCorto`:
-`subtitulos: { y, tam, color, borde, mayusculas, maxLetras: 9, maxPalabras: 3, hueco: 0.16, silencio: 0.32 }` o `false`.
+y sombra, cambio en seco y nada en los silencios de más de 0,32 s. Dónde van y lo anchas que pueden ser, según la forma
+del vídeo: **vertical** al 70 % de la altura y nunca más que el 76 % del ancho (a los lados van los botones de las
+plataformas); **cuadrado**, 78 % y 84 %; **horizontal**, 82 % y 86 %. El tamaño (`tam`, 0,0375) es el mismo en píxeles para
+el mismo lado corto: 72 px con 1080. Opciones en `crearCorto`:
+`subtitulos: { y, tam, anchoMax, color, borde, mayusculas, maxLetras: 9, maxPalabras: 3, hueco: 0.16, silencio: 0.32 }` o `false`.
 
 ## 11. Imagen
 

@@ -44,14 +44,17 @@ Sin enfoque, lo miras todo. Tus hojas van en `videos/<nombre>/renders/critica-<e
 
 - **El gancho**: la primera frase y la primera imagen. Si en el segundo 1 no se entiende qué está pasando o no pasa nada
   raro, es lo primero que se arregla.
-- **Imagen que no cambia**: cualquier tramo de más de 3 s con la misma composición y nada moviéndose. Menos de 15 planos en 60 s.
+- **Imagen que no cambia**: cualquier tramo de más de 3 s con la misma composición y nada moviéndose. Menos de 15 planos en 60 s (o menos del mínimo de su vídeo: `python herramientas/formatos.py videos/<nombre>`).
 - **Frases sin imagen**: el guion dice algo concreto (una cifra, un objeto, una acción) y en pantalla hay otra cosa o nada.
 - **Personajes sin vida**: caras neutras donde tendría que haber una reacción, personajes de espaldas a lo que pasa, tiesos,
   flotando sobre el suelo, cortados por el borde, o todos iguales (no se distingue al protagonista).
 - **Platós pobres o confusos**: un sitio que no se reconoce de un vistazo, fondo vacío, objetos que no se sabe qué son,
   colores apagados, todo a la misma luz durante todo el vídeo.
 - **Cámara**: paradas completamente quietas, movimientos que marean, encuadres con el sujeto tapado por el subtítulo (la
-  franja del 62 al 78 % de la altura), pegado a un borde o donde lo tapan los botones de las aplicaciones (biblia § 5.5).
+  franja del 62 al 78 % de la altura en vertical), pegado a un borde o donde lo tapan los botones de las aplicaciones (biblia
+  § 5.5; solo si el vídeo va a alguna plataforma). Si el vídeo es horizontal o cuadrado, también los lados vacíos.
+- **Lo que se cuenta**: si el encargo no es una historia (`contenido` en su `encargo.json`), se mide con su guía de
+  `formato/CONTENIDOS.md`, no con el § 3 de la biblia.
 - **Subtítulos**: que no digan lo que dice la voz, que se salgan, que tapen la cara de quien actúa.
 - **Fallos técnicos**: fotogramas negros, saltos, un objeto que aparece o desaparece sin motivo, texto ilegible en un cartel.
 - **Verdad**: una afirmación del guion que `investigacion.md` no respalda.

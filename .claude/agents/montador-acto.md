@@ -51,7 +51,7 @@ y su hoja en `V/fotos/hoja-<nombre de tanda>.jpg`. **Mira cada una**:
 - Los personajes: de pie en el suelo, enteros, de tamaño parecido a lo que tienen al lado, mirando a lo que pasa, con la
   cara que toca; el protagonista se distingue.
 - Nada importante en la franja de los subtítulos (del 62 al 78 % de la altura), ni pegado a un borde, ni tapado, ni en lo que
-  cubren las aplicaciones: el 12 % de arriba, el 22 % de abajo y el 12 % de la derecha.
+  cubren las aplicaciones: el 12 % de arriba, el 22 % de abajo y el 12 % de la derecha (si el vídeo no es el short de siempre, sus cifras y su franja: `python herramientas/formatos.py videos/<nombre>`).
 - Color y luz del momento de la historia; el subtítulo se lee y no tapa una cara.
 - En la ráfaga de movimiento: la cámara va adonde tiene que ir y no atraviesa una pared ni a un personaje.
 

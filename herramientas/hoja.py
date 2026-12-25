@@ -26,6 +26,9 @@ import subprocess
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import formatos  # noqa: E402
+
 
 def _corre(cmd: list) -> subprocess.CompletedProcess:
     return subprocess.run([str(c) for c in cmd], capture_output=True, text=True, encoding="utf-8", errors="replace")
@@ -69,7 +72,7 @@ def hojas(mp4: Path) -> None:
         print(f"{salida}  ·  de {ini:.1f} a {fin:.1f} s, {col} por fila ({col / fps:g} s por fila), un fotograma cada {1 / fps:g} s")
 
 
-def sueltos(mp4: Path, umbral: float = 60, razon: float = 0.5) -> list[int] | None:
+def sueltos(mp4: Path, umbral: float = 60, razon: float = 0.5, ancho: int = 1080, alto: int = 1920) -> list[int] | None:
     """Los fotogramas sueltos de un vídeo (su número, desde 0), o None si no hay numpy. Calibrado con las previas y los
     másteres de los siete primeros vídeos: el parpadeo de todos-los-boletos da cinco seguidos en medio segundo; los
     másteres buenos, de cero a cuatro aislados (golpes y sacudidas de diseño); el temblor de risa de opus-espacio, que la
@@ -78,7 +81,7 @@ def sueltos(mp4: Path, umbral: float = 60, razon: float = 0.5) -> list[int] | No
         import numpy as np
     except ImportError:
         return None
-    W, H = 108, 192
+    W, H = (108, 192) if alto >= ancho else (192, 108)          # una décima parte, con la forma del vídeo
     r = subprocess.run(["ffmpeg", "-v", "error", "-i", str(mp4), "-vf", f"scale={W}:{H}", "-pix_fmt", "gray", "-f", "rawvideo", "-"],
                        capture_output=True)
     f = np.frombuffer(r.stdout, dtype=np.uint8)
@@ -126,17 +129,22 @@ def qa(mp4: Path) -> int:
     s = _sonda(mp4)
     fallos, avisos = [], []
     print(f"{mp4.name}: {s['ancho']}x{s['alto']} · {s['fps']} fps · {s['duracion']:.2f} s · {s['mb']} MB · audio {'sí' if s['audio'] else 'NO'}")
-    if (s["ancho"], s["alto"]) != (1080, 1920):
-        fallos.append(f"no es 1080x1920 ({s['ancho']}x{s['alto']})")
+    # el tamaño y el tope del vídeo, los de su encargo.json (dos carpetas más arriba de renders/<máster>.mp4; formatos.py).
+    # Sin encargo, o uno de antes sin formato: 1080x1920 y 59,5 s, lo de siempre. Pasar el tope es un fallo, no un aviso
+    video = mp4.resolve().parent.parent
+    r = formatos.reglas(video) if (video / "encargo.json").is_file() else formatos.reglas({})
+    if (s["ancho"], s["alto"]) != (r["ancho"], r["alto"]):
+        fallos.append(f"no es {r['ancho']}x{r['alto']} ({s['ancho']}x{s['alto']})")
     if abs(s["fps"] - 30) > 0.01:
         fallos.append(f"no va a 30 fps ({s['fps']})")
-    # el tope del vídeo (encargo.json, dos carpetas más arriba de renders/<máster>.mp4): pasarlo es un fallo, no un aviso
-    encargo = mp4.resolve().parent.parent / "encargo.json"
-    tope = json.loads(encargo.read_text(encoding="utf-8")).get("duracion_max") if encargo.is_file() else None
+    tope = r["duracion_max"]
     if tope and s["duracion"] > float(tope) + 0.1:
         fallos.append(f"dura {s['duracion']:.2f} s y su tope es {float(tope):g} s")
-    elif not 45 <= s["duracion"] <= 75:
-        avisos.append(f"dura {s['duracion']:.1f} s: el formato va de 55 a " + (f"{float(tope):g}" if tope else "67"))
+    elif formatos.de_siempre(r) and not 45 <= s["duracion"] <= 75:
+        avisos.append(f"dura {s['duracion']:.1f} s: el formato va de 55 a {float(tope):g}" if tope else
+                      f"dura {s['duracion']:.1f} s: el formato va de 55 a 67")
+    elif not formatos.de_siempre(r) and s["duracion"] < r["duracion_min"] * 0.8:
+        avisos.append(f"dura {s['duracion']:.1f} s y se pidieron unos {r['duracion_objetivo']:g}")
     # negro: el 99,5 % de los píxeles por debajo del 6 % de luz. Con el 98 % de siempre, un viaje por el espacio con sus
     # estrellas (opus-espacio, 20-11-2026) salía como fotograma negro y costó un render de repuesto; uno que no se pintó
     # sale negro entero y se sigue viendo
@@ -149,7 +157,7 @@ def qa(mp4: Path) -> int:
     duraciones = [float(x) for x in re.findall(r"freeze_duration: ([\d.]+)", r.stderr)]
     for a, d in zip(inicios, duraciones):
         (fallos if d >= 1.0 else avisos).append(f"imagen congelada {d:.2f} s desde el segundo {a:.2f}")
-    fotos = sueltos(mp4)
+    fotos = sueltos(mp4, ancho=s["ancho"] or 1080, alto=s["alto"] or 1920)
     fps = s["fps"] or 30
     if fotos is None:
         avisos.append("sin numpy no se buscan fotogramas sueltos (pip install numpy)")

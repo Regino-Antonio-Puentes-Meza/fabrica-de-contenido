@@ -1,6 +1,7 @@
 // La tubería de imagen de un fotograma:
 //   escena (HDR, MSAA) → tinta del mundo → desenfoque de lente → resplandor → mapa de tonos + corrección → transición.
-// Todo lo que se mide en píxeles va a escala de la altura de salida (referencia: 1920 de alto).
+// Todo lo que se mide en píxeles va a escala del lado corto de la salida (referencia: 1080, el ancho de un vertical de
+// 1080x1920; en vertical es lo mismo que escalar por la altura, y en 16:9 o cuadrado la tinta no adelgaza).
 //
 // La tinta (idea y forma de medir las aristas portadas de `ink.ts`, de la skill MIT de Mr omi; ver CREDITOS.md) se saca
 // de un segundo pase SOLO del mundo (capa 0) que guarda normal de vista, id de pieza y clase:
@@ -216,7 +217,7 @@ void main() {
 export class Tuberia {
   constructor(renderer, ancho, alto, { calidad = 'alta' } = {}) {
     this.r = renderer; this.w = ancho; this.h = alto; this.calidad = calidad;
-    this.px = alto / 1920;
+    this.px = Math.min(ancho, alto) / 1080;
     const baja = calidad === 'baja';
     const HF = THREE.HalfFloatType;
     const rt = (w, h, o = {}) => new THREE.WebGLRenderTarget(w, h, { type: HF, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false, depthBuffer: false, ...o });
@@ -263,7 +264,7 @@ export class Tuberia {
 
   /**
    * Pinta un plano completo en el búfer final `i` (0 o 1).
-   * op: { escena, camara, foco (m), desenfoque (px a 1920 de alto; 0 = sin), grado: {exposicion, saturacion, contraste, vineta, resplandor} }
+   * op: { escena, camara, foco (m), desenfoque (px a 1080 de lado corto; 0 = sin), grado: {exposicion, saturacion, contraste, vineta, resplandor} }
    */
   pintar(i, op) {
     const r = this.r, { escena, camara } = op;

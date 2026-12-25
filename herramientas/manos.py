@@ -30,7 +30,8 @@ Cómo funciona (lo aprendido en la fábrica de Reels, tal cual):
   el que acaba primero no le quita la máquina al que está renderizando (pasó el 19-11-2026, sin render en marcha por suerte).
 - El libro (~/.fabrica-shorts/manos-gasto.jsonl) apunta cada máquina nada más alquilarla (con su trabajo) y lo que costó
   cada trabajo, y el tope del día (MANOS_TOPE_DIA, 6 $) impide alquilar si lo gastado hoy más lo peor que puede costar la
-  nueva lo pasa. **El libro solo cuenta la tarjeta** (precio por hora × segundos): vast.ai cobra además el disco, la bajada
+  nueva lo pasa. Cada vídeo puede llevar además su propio tope (`tope_vast` en su encargo.json; `tope_video`): si no deja,
+  apunta `videos/<vídeo>/tope-vast.json` y el trabajo falla diciendo que se pare ahí. **El libro solo cuenta la tarjeta** (precio por hora × segundos): vast.ai cobra además el disco, la bajada
   y la subida, y la factura sale un 40-60 % más cara. Por eso el tope cuenta el libro por REAL_SOBRE_LIBRO (1,6), y lo
   que se dice gastado sale de las facturas (`gasto`): van por máquina y por día, y se cruzan con el libro por el número de
   máquina. Una máquina que hizo varios trabajos (guardada entre uno y otro) se reparte entre ellos por sus segundos.
@@ -786,6 +787,53 @@ def _reservado_hoy() -> float:
     return sum(float(f.get("coste") or 0) for f in libro(1) if str(f.get("fecha", ""))[:10] == hoy)
 
 
+# --- el tope de cada vídeo ---
+# Además del tope del día (de toda la instalación), cada vídeo puede llevar el suyo: `tope_vast` en su encargo.json, en
+# dólares (lo pone el panel desde el perfil del canal; 0 o sin él: sin tope propio). Cuenta todo lo de ese vídeo en el
+# libro, de cualquier día (fotos, previa, render, la máquina de guardia), con el mismo factor de la factura que el del día.
+# Si no deja alquilar, deja `videos/<vídeo>/tope-vast.json` (lo enseña el panel, que deja subirlo) y el trabajo falla con
+# un mensaje que dice qué hacer: la skill manda parar ahí, no buscar otra forma de alquilar.
+TOPE_VIDEO = "tope-vast.json"
+
+
+def _carpeta_video(video: str) -> Path:
+    return AQUI.parent / "videos" / video
+
+
+def tope_video(video: str) -> float:
+    try:
+        e = json.loads((_carpeta_video(video) / "encargo.json").read_text(encoding="utf-8"))
+        return max(0.0, float(e.get("tope_vast") or 0))
+    except (OSError, ValueError, TypeError):
+        return 0.0
+
+
+def gastado_video(video: str) -> float:
+    """Lo que lleva gastado un vídeo en máquinas, en dólares de factura (el libro por REAL_SOBRE_LIBRO)."""
+    return sum(float(f.get("coste") or 0) for f in libro(3650) if _video_de(f.get("trabajo")) == video) * REAL_SOBRE_LIBRO
+
+
+def _cabe_en_su_tope(trabajo: str, peor: float) -> str:
+    """'' si el vídeo de ese trabajo puede gastar `peor` dólares más; si no, por qué (y lo deja apuntado en su carpeta)."""
+    video = _video_de(trabajo)
+    tope = tope_video(video)
+    if not tope:
+        return ""
+    gastado = gastado_video(video)
+    if gastado + peor <= tope:
+        (_carpeta_video(video) / TOPE_VIDEO).unlink(missing_ok=True)
+        return ""
+    motivo = (f"el tope de gasto de este vídeo ({tope:.2f} $) no deja: lleva unos {gastado:.2f} $ y esta máquina podría costar "
+              f"{peor:.2f} $. PARA AQUÍ: deja ESTADO.md al día y termina; quien lo encargó lo sube en el panel y el vídeo sigue")
+    try:
+        if _carpeta_video(video).is_dir():
+            _escribe(_carpeta_video(video) / TOPE_VIDEO, {"tope": tope, "gastado": round(gastado, 3), "pide": round(peor, 3),
+                                                           "trabajo": trabajo, "fecha": _ahora()})
+    except OSError:
+        pass
+    return motivo
+
+
 def _prepara_y_corre(destino: list, paquete: Path, orden: str, salida: Path, max_s: int, oferta: dict, fila: dict) -> int:
     t = time.time()
     subir(destino, paquete)
@@ -847,6 +895,8 @@ def correr(paquete: Path, orden: str, salida: Path, nombre: str, max_min: float 
             if gastado + peor > TOPE_DIA:
                 raise Fallo(f"el tope del día ({TOPE_DIA:.2f} $) no deja: hoy van unos {gastado:.2f} $ y esta podría costar "
                             f"{peor:.2f} $ (MANOS_TOPE_DIA lo sube)")
+            if (motivo := _cabe_en_su_tope(nombre, peor)):   # también con una guardada: mientras trabaja, cuesta
+                raise Fallo(motivo)
             maquina = {k: oferta.get(k) for k in ("id", "machine_id", "host_id", "gpu_name", "cpu_name", "cpu_cores_effective",
                                                   "cpu_ram", "geolocation", "dph_total")}
             fila = {"fecha": _ahora(), "trabajo": nombre, "maquina": maquina, "estado": "?"}
@@ -1081,6 +1131,8 @@ def guardia(video: str) -> None:
             precio = float(o["dph_total"])
             if _reservado_hoy() * REAL_SOBRE_LIBRO + precio * 0.75 * REAL_SOBRE_LIBRO > TOPE_DIA:
                 motivo = f"el tope del día ({TOPE_DIA:.2f} $) no deja alquilarla"
+                break
+            if (motivo := _cabe_en_su_tope(nombre, precio * 0.75 * REAL_SOBRE_LIBRO)):
                 break
             m = {k: o.get(k) for k in ("id", "machine_id", "host_id", "gpu_name", "cpu_name", "cpu_cores_effective", "cpu_ram",
                                        "geolocation", "dph_total")}

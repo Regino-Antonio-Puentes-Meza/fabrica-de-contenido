@@ -6,7 +6,7 @@ del motor. Es la forma de mirar lo que se está haciendo antes de alquilar una m
     python fotos.py <vídeo o proyecto> --hoja [48]            N fotos repartidas por todo el vídeo, y su hoja (por defecto 48)
     python fotos.py <vídeo o proyecto> --de 0 --a 3 --fps 8   una ráfaga de un tramo, para ver el movimiento, y su hoja
     python fotos.py <vídeo o proyecto> --comprobar            la puerta de HyperFrames (`check`): tiene que pasar antes de un render
-    … [--nombre gancho]   un nombre para la hoja y la tanda          … [--entero]   las fotos a 1080x1920 (por defecto, 540x960)
+    … [--nombre gancho]   un nombre para la hoja y la tanda          … [--entero]   las fotos a tamaño entero (por defecto, la mitad)
     … [--sin-tarjeta]     pintar por software aunque haya tarjeta (como saldrá en una VPS)
 
 Sin tarjeta (una VPS) las fotos se pintan **en la máquina de guardia del vídeo**: una máquina alquilada con tarjeta que se
@@ -455,7 +455,7 @@ def fotos(proyecto: Path, destino: Path, instantes: list[float], nombre: str, en
         hechas = []
         for cruda, t in zip(crudas, instantes):       # snapshot nombra por orden: se emparejan con los instantes pedidos
             f = carpeta / f"t{t:06.2f}.jpg"
-            escala = [] if entero else ["-vf", "scale=540:960"]
+            escala = [] if entero else ["-vf", "scale=trunc(iw/4)*2:trunc(ih/4)*2"]   # la mitad (540x960 en vertical)
             subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(cruda), *escala, "-q:v", "3", str(f)], check=False)
             if f.is_file():
                 hechas.append(f)
@@ -470,7 +470,7 @@ def fotos(proyecto: Path, destino: Path, instantes: list[float], nombre: str, en
         lista.write_text("".join(f"file '{f.as_posix()}'\nduration 1\n" for f in hechas), encoding="utf-8")
         sale = destino / f"hoja-{nombre}.jpg"
         r2 = subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", str(lista), "-vf",
-                             f"fps=1,scale=216:384,tile={col}x{filas}:padding=3:color=white", "-frames:v", "1", "-q:v", "4", str(sale)],
+                             f"fps=1,scale=384:384:force_original_aspect_ratio=decrease:force_divisible_by=2,tile={col}x{filas}:padding=3:color=white", "-frames:v", "1", "-q:v", "4", str(sale)],
                             capture_output=True, text=True)
         lista.unlink(missing_ok=True)
         if r2.returncode == 0:

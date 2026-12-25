@@ -29,10 +29,15 @@ export function agruparPalabras(palabras, { maxLetras = 9, maxPalabras = 3, huec
 }
 
 export class Subtitulos {
-  /** `o`: { activo, y (0..1, por defecto 0.70), tam (fracción de la altura, 0.0375), color, borde, mayusculas, maxLetras... } */
+  /** `o`: { activo, y (0..1), tam (0.0375), anchoMax (0..1), color, borde, mayusculas, maxLetras... }
+   *  tam es la fracción de la altura de un vertical con el mismo lado corto (0.0375 = 72 px con 1080 de lado corto, en vertical,
+   *  horizontal o cuadrado). y y anchoMax, por defecto según la forma del vídeo (herramientas/formatos.py dice lo mismo):
+   *  vertical 0.70 y 76 % (el 12 % de cada lado, libre: a la derecha van los botones de TikTok, Reels y Shorts),
+   *  cuadrado 0.78 y 84 %, horizontal 0.82 y 86 %. */
   constructor(lienzo, ancho, alto, palabras, o = {}) {
     this.c = lienzo; this.g = lienzo.getContext('2d'); this.w = ancho; this.h = alto;
-    this.o = { activo: true, y: 0.7, tam: 0.0375, color: '#ffffff', borde: '#0b0b0d', mayusculas: false, ...o };
+    const r = ancho / alto, forma = r < 0.9 ? { y: 0.7, anchoMax: 0.76 } : r > 1.1 ? { y: 0.82, anchoMax: 0.86 } : { y: 0.78, anchoMax: 0.84 };
+    this.o = { activo: true, ...forma, tam: 0.0375, color: '#ffffff', borde: '#0b0b0d', mayusculas: false, ...o };
     this.grupos = this.o.activo ? agruparPalabras(palabras, this.o) : [];
     this.actual = -2;
   }
@@ -51,10 +56,10 @@ export class Subtitulos {
     g.clearRect(0, 0, this.w, this.h);
     if (i < 0) return;
     let texto = this.grupos[i].texto; if (o.mayusculas) texto = texto.toUpperCase();
-    let tam = Math.round(this.h * o.tam);
+    let tam = Math.round((Math.min(this.w, this.h) * 16 / 9) * o.tam);   // en vertical, this.h * o.tam
     g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineCap = 'round';
     g.font = `900 ${tam}px ${FUENTE}, sans-serif`;
-    const max = this.w * 0.76,   // el 12 % de cada lado, libre: a la derecha van los botones de TikTok, Reels y Shorts
+    const max = this.w * o.anchoMax,
       ancho = g.measureText(texto).width;
     if (ancho > max) { tam = Math.floor((tam * max) / ancho); g.font = `900 ${tam}px ${FUENTE}, sans-serif`; }
     const x = this.w / 2, y = this.h * o.y;
