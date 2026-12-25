@@ -1632,3 +1632,40 @@ select.entrada.mini { background-position: right 8px center; background-size: 14
 .reproductor.ancho #repMedio { flex: none; min-height: 0; align-items: flex-start; }
 .cajon .cuerpo:has(> .reproductor.ancho) { --col: 440px; }
 @media (max-width: 860px) { .cajon .cuerpo:has(> .reproductor.ancho) { --col: 100%; } }
+
+/* ---------- Ayuda (vistas/ayuda.mjs): el índice y el buscador a la izquierda, la página a la derecha ---------- */
+.ayuda { display: grid; grid-template-columns: minmax(220px, 280px) minmax(0, 1fr); gap: 18px; align-items: start; }
+.ayuda-indice { position: sticky; top: calc(var(--alto-top, 64px) + 12px); display: flex; flex-direction: column; gap: 12px; max-height: calc(100vh - var(--alto-top, 64px) - 30px); overflow: auto; }
+.ayuda-indice nav { display: flex; flex-direction: column; gap: 2px; }
+.ayuda-indice nav > a { padding: 7px 10px; border-radius: 10px; color: var(--text); font-weight: 700; font-size: 14px; }
+.ayuda-indice nav > a.si { background: var(--s2); color: var(--amber2); }
+.ayuda-indice nav a:hover { text-decoration: none; background: var(--s2); }
+.ayuda-sec { display: flex; flex-direction: column; margin: 2px 0 6px 12px; border-left: 1px solid var(--line2); }
+.ayuda-sec a { padding: 4px 10px; font-size: 13px; color: var(--muted); }
+.ayuda-res { display: flex; flex-direction: column; gap: 6px; }
+.ayuda-res a { display: flex; flex-direction: column; padding: 8px 10px; border-radius: 10px; background: var(--s2); color: var(--text); }
+.ayuda-res a:hover { text-decoration: none; border-color: var(--line2); }
+.ayuda-res small { color: var(--muted); font-size: 12px; }
+.ayuda-res span { font-size: 13px; color: var(--muted); margin-top: 2px; }
+.ayuda-texto { line-height: 1.65; max-width: 860px; }
+.ayuda-texto h1 { font: 900 28px/1.2 var(--display); margin: 0 0 14px; }
+.ayuda-texto h2 { font: 900 20px/1.25 var(--display); margin: 28px 0 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+.ayuda-texto h3 { font-size: 16px; margin: 20px 0 8px; }
+.ayuda-texto h4 { font-size: 14.5px; margin: 16px 0 6px; color: var(--amber2); }
+.ayuda-texto p, .ayuda-texto li { color: #dcdcdc; }
+.ayuda-texto ul, .ayuda-texto ol { padding-left: 22px; }
+.ayuda-texto li { margin: 5px 0; }
+.ayuda-texto code { background: var(--s2); border: 1px solid var(--line); border-radius: 6px; padding: 1px 6px; font-size: .9em; }
+.ayuda-texto pre { background: #0b0b0b; border: 1px solid var(--line); border-radius: 10px; padding: 12px; overflow-x: auto; }
+.ayuda-texto pre code { border: 0; padding: 0; background: none; }
+.ayuda-texto blockquote { margin: 12px 0; padding: 8px 14px; border-left: 3px solid var(--red); background: rgba(255,92,92,.08); border-radius: 0 10px 10px 0; }
+.ayuda-texto .tabla { overflow-x: auto; margin: 12px 0; }
+.ayuda-texto table { border-collapse: collapse; width: 100%; font-size: 14px; }
+.ayuda-texto th, .ayuda-texto td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.ayuda-texto th { color: var(--muted); font-weight: 700; }
+.ayuda-texto .resalta { animation: resalta 1.8s ease; border-radius: 8px; }
+@keyframes resalta { 0%, 40% { background: rgba(255,51,85,.18); } 100% { background: transparent; } }
+@media (max-width: 860px) {
+  .ayuda { grid-template-columns: 1fr; }
+  .ayuda-indice { position: static; max-height: none; }
+}

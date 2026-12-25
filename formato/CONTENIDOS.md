@@ -5,7 +5,9 @@ quien encarga el vídeo, en el perfil de su canal o en el propio vídeo, y van e
 `"contenido": {"tipo": "...", "descripcion": "..."}`. Las cifras de cada vídeo (duración, palabras, planos, tamaño,
 subtítulos) **no salen de aquí**: las da `python herramientas/formatos.py videos/<nombre>`, a partir de su encargo.
 
-Lo que vale para todos, sea cual sea el tipo:
+## Lo que vale para todos
+
+Sea cual sea el tipo:
 
 - **La imagen y el sonido de la biblia** (§ 5 y § 6): personajes de dibujo plano en mundos 3D de dibujos con mucho color,
   una sola voz de narrador desde el primer fotograma, cada frase se ve, la imagen cambia casi cada segundo, subtítulos de

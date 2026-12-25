@@ -45,6 +45,7 @@ from costes import Costes  # noqa: E402
 from trabajos import ErrorTrabajo, Trabajos, maquina  # noqa: E402
 from videos import Estados, foto_de, ultima_foto  # noqa: E402
 import esquema  # noqa: E402
+import ayuda  # noqa: E402
 from perfiles import ErrorPerfil, Perfiles, Programador, proximos  # noqa: E402
 
 CUENTAS = Cuentas()
@@ -388,6 +389,13 @@ class Panel(BaseHTTPRequestHandler):
             return self.json(esquema.esquema())
         if p == "/api/perfiles":
             return self.json(perfiles_y_turnos())
+        if p == "/api/ayuda":
+            busca = (q.get("q") or [""])[0][:80]
+            return self.json({"paginas": ayuda.paginas(), "resultados": ayuda.busca(busca) if busca else []})
+        m = re.fullmatch(r"/api/ayuda/([a-z0-9-]+)", p)
+        if m:
+            pg = ayuda.pagina(m.group(1))
+            return self.json(pg) if pg else self.error("Esa página de ayuda no existe", 404)
         m = re.fullmatch(r"/api/videos/([a-z0-9-]+)", p)
         if m:
             d = ESTADOS.detalle(m.group(1))

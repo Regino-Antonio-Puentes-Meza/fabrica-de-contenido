@@ -318,6 +318,7 @@ function nuevaVersion() {
 // navegación antes de Ajustes, se carga la primera vez que se entra y se desmonta al irse a otra pestaña.
 const MODULOS = {
   configuracion: { titulo: "Configuración", icono: "capas", modulo: "configuracion" },
+  ayuda: { titulo: "Ayuda", icono: "libro", modulo: "ayuda", movil: false },    // en el móvil no cabe: se llega desde Ajustes
 };
 const OYENTES = new Set();
 const CONTEXTO = {
@@ -355,7 +356,7 @@ async function montaModulo(vista) {
 /* ------------------------------------------------------------------ esqueleto y rutas */
 function pintaApp() {
   const enlaces = [["", "inicio", "Estudio"], ["videos", "film", "Tus vídeos"], ["gasto", "grafica", "Gasto"],
-    ...Object.entries(MODULOS).map(([r, m]) => [r, m.icono, m.titulo]), ["ajustes", "ajustes", "Ajustes"]];
+    ...Object.entries(MODULOS).map(([r, m]) => [r, m.icono, m.titulo, m.movil === false]), ["ajustes", "ajustes", "Ajustes"]];
   $("#raiz").innerHTML = `
     <header class="top">
       <a class="marca" href="#/"><span class="logo">${logo()}</span><span><b>${esc(MARCA)}</b><small>${esc(S.ini.lema)}</small></span></a>
@@ -363,7 +364,7 @@ function pintaApp() {
       <div class="der"><span class="pulso" id="pulso"></span><span class="mini-cupo" id="miniCupo" title="Tu uso de Claude esta semana"></span></div>
     </header>
     <main id="vista"></main>
-    <nav class="nav-movil">${enlaces.map(([r, i, t]) => `<a href="#/${r}" data-r="${r}">${ico(i)}${t}</a>`).join("")}</nav>
+    <nav class="nav-movil">${enlaces.filter((x) => !x[3]).map(([r, i, t]) => `<a href="#/${r}" data-r="${r}">${ico(i)}${t}</a>`).join("")}</nav>
     <div id="capaDetalle"></div><div id="capaBienvenida"></div>`;
   $("#miniCupo").onclick = () => (location.hash = "#/gasto");
   pintaTop();
@@ -1736,7 +1737,7 @@ function vistaAjustes() {
         <div style="display:flex;gap:10px;align-items:center"><button class="btn">Cambiar contraseña</button><span id="cMsg" class="muted" style="font-size:13px"></span></div></form>
       <div style="margin-top:16px"><button class="btn peligro" id="salir">${ico("salir")}Salir</button></div>
     </div>
-    <div class="tarjeta pad entra" style="--i:4"><div class="titulo-sec" style="margin:0"><h2>${esc(MARCA)} ${esc(I.version)}</h2><button class="btn peq" id="verBienvenida">Ver bienvenida</button></div></div>
+    <div class="tarjeta pad entra" style="--i:4"><div class="titulo-sec" style="margin:0"><h2>${esc(MARCA)} ${esc(I.version)}</h2><span style="display:flex;gap:8px"><a class="btn peq" href="#/ayuda">${ico("libro")}Ayuda</a><button class="btn peq" id="verBienvenida">Ver bienvenida</button></span></div></div>
   </section>`;
   // tres columnas (cuentas · producción · la app y seguridad): todo a la vista en un monitor; en el móvil, una detrás de otra
   const sec = $("#vista > section"), tj = $$(":scope > .tarjeta", sec);

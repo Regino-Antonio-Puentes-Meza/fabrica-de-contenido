@@ -177,7 +177,7 @@ function Campo({ c, p, esq, ctx, cambia, error }) {
   return html`<div class=${"conf-campo" + (ancho ? " ancho" : "") + (error ? " mal" : "")} data-ruta=${c.ruta}>
     <div class="txt"><label for=${id} id=${c.tipo === "varios" || c.tipo === "dias" ? id : undefined}><b>${c.titulo}</b></label>
       <button class="conf-ayuda" aria-expanded=${ayuda} aria-label=${"Qué es: " + c.titulo} onClick=${() => ponAyuda(!ayuda)}>?</button>
-      ${ayuda ? html`<p class="muted">${c.ayuda}</p>` : ""}</div>
+      ${ayuda ? html`<p class="muted">${c.ayuda} <a href=${"#/ayuda/configuracion/campo-" + c.ruta.toLowerCase().replace(/[^a-z0-9]+/g, "-")}>Más en la ayuda</a></p>` : ""}</div>
     <div class="ctl">${ctl}${error ? html`<p class="conf-error" role="alert">${error}</p>` : ""}</div>
   </div>`;
 }
