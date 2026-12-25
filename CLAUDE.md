@@ -1,13 +1,17 @@
 # La Fábrica de Contenido
 
 Un sistema que hace vídeos cortos verticales para YouTube Shorts, TikTok, Instagram Reels y Facebook Reels: animados y narrados (personajes 2D en un mundo 3D de dibujos, unos 60 s) a partir de una idea, un
-enlace o solo un nicho. El cerebro corre aquí (y cabrá en una VPS sin tarjeta); el render pesado va a máquinas alquiladas.
+enlace o solo un nicho; y, si el encargo no va a ninguna plataforma, en otros tamaños (horizontal, cuadrado…), duraciones y
+tipos de contenido (explicación, anuncio, presentación o a medida). El cerebro corre aquí (y cabrá en una VPS sin tarjeta); el render pesado va a máquinas alquiladas.
 
 ## El mapa
 
 | Qué | Dónde |
 |---|---|
 | Lo que hace que el formato funcione: guion, imagen, sonido, y la lista de comprobación | `formato/BIBLIA.md` |
+| Los otros tipos de contenido (explicación, anuncio, presentación, a medida) y los vídeos que no son verticales | `formato/CONTENIDOS.md` |
+| Los formatos, contenidos y tonos, y las cifras de cada vídeo (palabras, planos, duración, subtítulos) | `python herramientas/formatos.py [videos/<nombre>]` |
+| Las plataformas, una por fichero (límites del texto, hashtags, título, cómo se publica; YouTube es la principal) | `herramientas/plataformas/` |
 | Si tienes material de estudio propio (ganchos, transcripciones, fotogramas; no viene en el repositorio): se estudia, no se copia | `formato/referencias/` |
 | El procedimiento de un vídeo, de la idea al máster, con sus puertas | `.claude/skills/short-animado/SKILL.md` |
 | El motor de render (three.js sobre HyperFrames) y todo lo que una historia puede usar | `motor/API.md` |
@@ -17,6 +21,11 @@ enlace o solo un nicho. El cerebro corre aquí (y cabrá en una VPS sin tarjeta)
 | Los vídeos, uno por carpeta | `videos/<nombre>/` |
 | Lanzar y seguir un vídeo | `python fabrica.py` |
 | Las pantallas nuevas del panel (Preact + htm, sin compilar) y cómo se cambian de versión sus librerías | `panel/web/vistas/base.mjs`, `python panel/librerias.py` |
+| Los perfiles de canal y lo que se configura en cada uno (el formulario, la validación y la ayuda salen del esquema) | `panel/perfiles.py`, `panel/esquema.py` |
+| La ayuda del panel (cita las secciones de los markdown, no las copia) | `panel/ayuda/*.md`, `panel/ayuda.py` |
+| Los contratos de las integraciones: proveedores de render y publicadores (diseño; sin publicadores aún) | `integraciones/LEEME.md` |
+| Las pruebas, todas a la vez y aisladas (en Windows, desde WSL) | `python panel/pruebas/todas.py` |
+| Para quien cambia el código (no para hacer vídeos): pruebas, revisión antes del commit, añadir una integración | `.claude/skills/dev-*` |
 
 ## Reglas que valen siempre
 
@@ -32,10 +41,12 @@ enlace o solo un nicho. El cerebro corre aquí (y cabrá en una VPS sin tarjeta)
 - **Aquí el intérprete es `python`** (en Windows `python3` no ejecuta nada), y las órdenes se lanzan desde la raíz de la fábrica.
 - La música y los efectos piden atribución: va en la descripción, nunca en el vídeo. La pone sola
   `herramientas/publicacion.py` en el texto de cada plataforma.
-- **Un máster para las cuatro plataformas, un texto para cada una** (`publicacion.json`; los límites, en `publicacion.py`).
-- **Ningún vídeo llega a 60 s** (tope de 59,5 s en su `encargo.json`), para poder publicarse en todas las plataformas. Lo
-  hacen cumplir la voz (`voz.py`), la mezcla y el control de calidad.
-- **Dos modelos, a elegir por vídeo** en el panel: Opus 5.5 (por defecto: rinde más con el mismo plan) y Fable 5.2 (la
+- **Un máster para las cuatro plataformas, un texto para cada una** (`publicacion.json`; los límites de cada una, en
+  `herramientas/plataformas/<red>.py`).
+- **Ningún vídeo para las plataformas llega a 60 s** (tope de 59,5 s en su `encargo.json`, y vertical 9:16), para poder
+  publicarse en todas. Un vídeo sin plataformas lleva el tope que diga su encargo. Lo hacen cumplir la voz (`voz.py`), la
+  mezcla y el control de calidad.
+- **Dos modelos, a elegir por perfil o por vídeo** en el panel: Opus 5.5 (por defecto: rinde más con el mismo plan) y Fable 5.2 (la
   mejor calidad medida). El modelo va en el `encargo.json` (`fabrica.py nuevo --modelo`) y el vídeo entero se
   hace con él, subagentes incluidos; nunca con modelos más pequeños. Fable gasta su propio cupo (la mitad del semanal); Opus,
   el semanal general (`herramientas/cupo.py`).

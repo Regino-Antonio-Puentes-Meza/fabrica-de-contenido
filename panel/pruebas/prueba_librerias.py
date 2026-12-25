@@ -136,7 +136,7 @@ def codigo() -> str:
 
 
 if not (PANEL.parent / "VERSION").is_file():
-    b = PANEL / "web" / "vistas" / "base.mjs"
+    b = max((f for d in ("vistas", "vendor") for f in (PANEL / "web" / d).glob("*.mjs")), key=lambda f: f.stat().st_mtime)   # el más nuevo
     st = b.stat()
     antes = codigo()
     try:

@@ -1,7 +1,7 @@
 """La fábrica de contenido: del encargo al vídeo, con un agente de Claude que lo hace todo.
 
     python fabrica.py nuevo <nombre> --idioma es-ES|es-MX|en --nicho "<de qué>" [--idea "<la idea>"] [--fuente <url o fichero>]
-                                     [--duracion 58] [--voz <nombre>] [--modelo claude-fable-5-2|claude-opus-5-5]
+                                     [--duracion 58] [--voz <nombre>] [--modelo claude-opus-5-5|claude-fable-5-2]   (Opus, si no se dice)
                                      [--plataformas youtube,tiktok,instagram,facebook|ninguna]   dónde se publicará (las cuatro)
                                      [--formato vertical|horizontal|cuadrado|retrato|libre --ancho 1920 --alto 1080]
                                      [--duracion-max 59.5]   el tope (con plataformas, 59,5 como mucho: vertical y < 60 s)
@@ -67,7 +67,10 @@ sys.path.insert(0, str(RAIZ / "herramientas"))
 import cupo  # noqa: E402
 VIDEOS = RAIZ / "videos"
 MOTOR = RAIZ / "motor"
-MODELO = "claude-fable-5-2"
+# el de los encargos nuevos sin --modelo (el mismo que el panel y CLAUDE.md: rinde más con el mismo plan). Un encargo de
+# antes sin `modelo` se hizo con Fable, que era el de entonces: quien lo retome sigue con él (MODELO_DE_ANTES)
+MODELO = "claude-opus-5-5"
+MODELO_DE_ANTES = "claude-fable-5-2"
 # Los dos modelos de la fábrica (el dueño, 20-11-2026): el sistema con Fable no se desecha; quien lo use elige en el panel
 # entre Fable 5.2 y Opus 5.5. Fable gasta su propio cupo (la mitad del semanal) y Opus el semanal general (herramientas/cupo.py).
 MODELOS = {"claude-fable-5-2": "Fable 5.2", "claude-opus-5-5": "Opus 5.5"}
@@ -563,7 +566,7 @@ def producir() -> int:
     if not (video / "encargo.json").exists():
         sys.exit(f"no existe {video}: antes, `python fabrica.py nuevo {nombre} ...`")
     e_modelo = json.loads((video / "encargo.json").read_text(encoding="utf-8")).get("modelo")
-    modelo = _arg("--modelo", e_modelo or MODELO) or MODELO
+    modelo = _arg("--modelo", e_modelo or MODELO_DE_ANTES) or MODELO_DE_ANTES
     if e_modelo and modelo != e_modelo:
         print(f"    ojo: el encargo es de {e_modelo} y esta sesión va con {modelo}", flush=True)
     esfuerzo = _arg("--esfuerzo", "high")
@@ -794,7 +797,7 @@ def estado() -> int:
             for linea in (video / "sesiones.jsonl").read_text(encoding="utf-8").splitlines():
                 minutos += float(json.loads(linea).get("minutos") or 0)
         c = costes["videos"].get(video.name)
-        print(f"{video.name:34} {e['idioma']:6} {MODELOS.get(e.get('modelo') or MODELO, e.get('modelo')):9} "
+        print(f"{video.name:34} {e['idioma']:6} {MODELOS.get(e.get('modelo') or MODELO_DE_ANTES, e.get('modelo')):9} "
               f"{e['nicho'][:18]:18} llega a: {hechos[-1] if hechos else 'nada':13} "
               f"· {minutos:.0f} min de agente"
               + (f" · {cupo.texto_puntos(c)} = {c['usd']:.2f} $" if c else " · cupo sin medir"))

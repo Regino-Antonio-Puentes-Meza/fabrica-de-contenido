@@ -1,0 +1,102 @@
+---
+name: dev-pruebas
+description: Solo para cambiar el código de la fábrica (no para hacer vídeos). Cómo correr las pruebas de la fábrica (panel/pruebas/), cómo leer lo que dicen, cómo escribir una nueva y cómo probar una pantalla del panel en un navegador sin ventana. Úsala al tocar el panel, las herramientas, el motor, la skill o los agentes, antes de dar un cambio por bueno, y cuando una prueba falle.
+---
+
+# Las pruebas de la fábrica
+
+Esta skill es para quien **cambia el código** de la fábrica. Si te han pedido hacer, continuar o corregir un vídeo, no es
+la tuya: usa `short-animado`.
+
+## Lo que hay
+
+- `panel/pruebas/prueba_*.py`: una prueba por cosa (el alta del panel, la espera por cupo, las fotos por partes, las ideas,
+  las máquinas, la publicación, la sintaxis de las escenas, los formatos, los perfiles, la ayuda, las librerías de
+  JavaScript, las integraciones…). Cada una es un script suelto, **sin framework**: Python estándar, una función
+  `comprueba(que, ok, detalle)` que pinta ✓ o ✗, y al final «TODO BIEN» o «N FALLOS» y sale con 1 si algo falló.
+- `panel/pruebas/todas.py`: las corre todas a la vez, cada una con su propia copia de la fábrica y su propio HOME.
+- `panel/pruebas/claude-falso*` y `claude-limite*`: un CLI de Claude de mentira (contesta como el de verdad, o con un aviso
+  de límite) para probar el orquestador sin gastar cupo.
+- Ninguna prueba gasta dinero ni usa la red de verdad: `FABRICA_SIN_MAQUINAS=1` impide alquilar máquinas; la voz, Vast.ai y
+  Cartesia se prueban con servidores de mentira en `127.0.0.1` o con sus respuestas guardadas.
+
+## Correrlas
+
+```bash
+python panel/pruebas/todas.py                       # todas (unos 20-30 s): «14 de 14 bien»
+python panel/pruebas/todas.py prueba_perfiles -v    # una (o varias), con su salida entera
+python panel/pruebas/prueba_formatos.py             # una suelta, en primer plano (también se aísla sola)
+```
+
+- **En Windows**, `python` es el alias de la tienda y no ejecuta nada, y faltan ffmpeg y node: se corre desde WSL.
+  `wsl -e python3 panel/pruebas/todas.py` desde la raíz (en Git Bash, con `MSYS_NO_PATHCONV=1` delante para que no
+  cambie las rutas). WSL ve el repositorio en `/mnt/c/…`.
+- **Siempre todas antes de un commit**, no solo la de lo que has tocado: las piezas se tocan entre sí (un cambio en
+  `formatos.py` rompe el control de calidad, uno en el esquema rompe la ayuda).
+- Una prueba que falla **no se arregla quitando la comprobación**. Primero: ¿falla el código o la prueba? Lee el `→` del ✗
+  (el detalle). Si la prueba estaba mal (una cuenta equivocada, una suposición que dejó de ser cierta), se corrige la
+  prueba y se dice en el commit; si el código, el código.
+- Si una prueba tarda de más o se queda colgada, `todas.py` la corta a los 300 s. Una que mide tiempos puede fallar con la
+  máquina muy cargada: se repite sola antes de tocar nada.
+
+## Qué prueba toca a qué
+
+| Si cambias | Mira sobre todo |
+|---|---|
+| `panel/servidor.py`, rutas, sesión | `prueba_alta`, `prueba_perfiles`, `prueba_ayuda`, `prueba_librerias` |
+| `panel/esquema.py`, `panel/perfiles.py`, `panel/trabajos.py` | `prueba_perfiles` (y `prueba_ayuda`: cada campo tiene su sitio en la ayuda) |
+| `herramientas/formatos.py`, `fabrica.py nuevo` o la carta | `prueba_formatos` |
+| `herramientas/plataformas/`, `publicacion.py` | `prueba_publicacion`, `prueba_formatos` |
+| `herramientas/manos.py` | `prueba_manos`, `prueba_formatos` (el tope por vídeo) |
+| `fabrica.py producir`, las esperas | `prueba_espera`, `prueba_entrada_claude` |
+| `panel/ayuda.py`, `panel/ayuda/*.md`, o **cualquier título** de `formato/*.md` o `motor/API.md` | `prueba_ayuda` (las marcas citan secciones por su título) |
+| `panel/web/vendor/` o `panel/librerias.py` | `prueba_librerias` |
+| `integraciones/` | `prueba_integraciones` |
+| `panel/web/` (pantallas) | todas, **y el navegador** (abajo) |
+
+## Escribir una prueba nueva
+
+Copia la forma de una que se parezca (`prueba_formatos.py` si trabaja sobre la fábrica, `prueba_perfiles.py` si habla con
+el panel por HTTP). Las reglas:
+
+1. **Aislada.** Nunca escribe en el repositorio, en `videos/`, en `panel/datos/` ni en el HOME de verdad:
+   - si crea vídeos, copia la fábrica a una carpeta temporal (`shutil.copytree(…, ignore=…(".git", "videos", …))`) y
+     trabaja ahí;
+   - los datos del panel, en una carpeta temporal (`NOCTURNO_DATOS` o `--datos`), y `HOME`/`USERPROFILE` a otra;
+   - **importar el panel escribe en sus datos** (`nucleo.py` crea `DATOS`): pon `NOCTURNO_DATOS` antes de importar, o
+     importa en otro proceso (`subprocess` con su `env`).
+2. **Sin dinero y sin red**: `FABRICA_SIN_MAQUINAS=1`; los servicios de fuera, con un servidor de mentira en `127.0.0.1` en
+   un puerto libre (`socket.bind(("127.0.0.1", 0))`).
+3. **Cada `comprueba` dice una cosa que tiene que ser verdad**, en español, como la leería quien no conoce el código
+   («sin plataformas no se piden textos ni publicacion.json»), con el detalle que ayude a ver por qué falla.
+4. **Prueba lo que rompería algo de verdad**, también los casos raros: un encargo de antes (sin los campos nuevos), una
+   entrada mala (un id con `../`, un número fuera de rango), dos cambios seguidos, reiniciar a mitad.
+5. Borra lo suyo en un `finally`. Sale con `sys.exit(1 if fallos else 0)`.
+6. Docstring arriba con la orden y qué prueba, como las demás. `todas.py` la encuentra sola por su nombre.
+
+## Probar una pantalla en el navegador
+
+Una pantalla del panel no está probada hasta que se ha visto. Sin instalar nada, con el Edge (o Chrome) que ya haya y su
+protocolo de depuración:
+
+1. Arranca un panel de prueba sobre una **copia temporal** de la fábrica, con datos y HOME temporales, en un puerto libre
+   (por ejemplo 8437), con algún vídeo de mentira (`fabrica.py nuevo …` en la copia; un mp4 de `ffmpeg -f lavfi -i
+   testsrc2=…` si hace falta un máster).
+2. Lanza el navegador sin ventana con `--headless=new --remote-debugging-port=<puerto> --user-data-dir=<carpeta temporal>`.
+3. Desde Node (22 o más, que trae `WebSocket` y `fetch`), coge la página de `http://127.0.0.1:<puerto>/json` y háblale por
+   su WebSocket: `Runtime.evaluate` para mirar y tocar el DOM, `Input.insertText` para escribir como una persona,
+   `Page.captureScreenshot` para las fotos, `Emulation.setDeviceMetricsOverride` para el móvil (390x844).
+4. Recoge `Runtime.exceptionThrown`, `Runtime.consoleAPICalled` (los `console.error`) y `Log.entryAdded` (las quejas de la
+   política de seguridad y los 4xx/5xx): **una pantalla con un error en consola no está bien**, aunque se vea bien.
+5. Crea la cuenta del panel con `POST /api/alta` (cabecera `X-Nocturno: 1`). La bienvenida, al cerrarse, lleva a `#/`:
+   vuelve a la pantalla que pruebas después de cerrarla.
+6. **Mira las fotos** (escritorio y móvil): que nada se salga de ancho (`scrollWidth > innerWidth`), que se lea, que el
+   foco no se pierda al escribir.
+7. Apaga el navegador y el panel que lanzaste (solo esos) y borra sus carpetas temporales.
+
+## Antes de dar el cambio por bueno
+
+- `python panel/pruebas/todas.py`: todas bien.
+- Si tocaste pantallas: la prueba del navegador, sin errores en consola, y las fotos miradas.
+- Si añadiste algo que se pueda romper sin que nadie lo vea, su prueba.
+- Después, `dev-revision` (la revisión antes del commit).
