@@ -119,7 +119,7 @@ const num = (k, v, f = "usd", d) => `data-num="${k}" data-v="${v ?? ""}" data-f=
 function chispas(el, n = 16) {
   if (QUIETO.matches || !el?.isConnected) return;
   const r = el.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
-  const colores = ["#ff3355", "#ff2d78", "#a855f7", "#6366f1", "#ffffff"];
+  const colores = ["var(--acento)", "var(--acento-2)", "#ffd08a", "var(--apoyo)", "var(--fuerte)"];   // los de la marca (app.css :root)
   for (let i = 0; i < n; i++) {
     const s = document.createElement("i");
     s.className = "chispa";
@@ -355,6 +355,18 @@ async function montaModulo(vista) {
   m.monta(el, CONTEXTO);
 }
 
+/* ------------------------------------------------------------------ claro u oscuro (tema.js) */
+// el botón de la barra de arriba va pasando por las tres: lo que diga el dispositivo, claro y oscuro
+const SIGUIENTE_TEMA = { sistema: "claro", claro: "oscuro", oscuro: "sistema" };
+function pintaTema() {
+  const b = $("#temaBtn"); if (!b || !window.TEMA) return;
+  const p = TEMA.pref(), txt = { sistema: "Como el dispositivo", claro: "Modo claro", oscuro: "Modo oscuro" }[p];
+  b.innerHTML = ico({ sistema: "sistema", claro: "sol", oscuro: "luna" }[p]);
+  b.title = `${txt} · cambiar a ${{ sistema: "claro", claro: "oscuro", oscuro: "como el dispositivo" }[p]}`;
+  b.setAttribute("aria-label", `Apariencia: ${txt.toLowerCase()}. Cambiar`);
+}
+document.addEventListener("fabrica:tema", pintaTema);
+
 /* ------------------------------------------------------------------ esqueleto y rutas */
 function pintaApp() {
   const enlaces = [["", "inicio", "Estudio"], ["videos", "film", "Tus vídeos"], ["gasto", "grafica", "Gasto"],
@@ -363,12 +375,14 @@ function pintaApp() {
     <header class="top">
       <a class="marca" href="#/"><span class="logo">${logo()}</span><span><b>${esc(MARCA)}</b><small>${esc(S.ini.lema)}</small></span></a>
       <nav class="nav">${enlaces.map(([r, i, t]) => `<a href="#/${r}" data-r="${r}">${ico(i)}${t}</a>`).join("")}</nav>
-      <div class="der"><span class="pulso" id="pulso"></span><span class="mini-cupo" id="miniCupo" title="Tu uso de Claude esta semana"></span></div>
+      <div class="der"><button type="button" class="tema-btn" id="temaBtn"></button><span class="pulso" id="pulso"></span><span class="mini-cupo" id="miniCupo" title="Tu uso de Claude esta semana"></span></div>
     </header>
     <main id="vista"></main>
     <nav class="nav-movil">${enlaces.filter((x) => !x[3]).map(([r, i, t]) => `<a href="#/${r}" data-r="${r}">${ico(i)}${t}</a>`).join("")}</nav>
     <div id="capaDetalle"></div><div id="capaBienvenida"></div>`;
   $("#miniCupo").onclick = () => (location.hash = "#/gasto");
+  $("#temaBtn").onclick = () => TEMA.pon(SIGUIENTE_TEMA[TEMA.pref()] || "sistema");
+  pintaTema();
   pintaTop();
   mideCabecera();
 }
@@ -1039,7 +1053,7 @@ function htmlClaude(compacto, sinCapacidad) {
   const cap = c.capacidad || {};
   const capHtml = Object.entries(cap).filter(([, n]) => n != null).map(([k, n]) => `<div><b class="num">${n}</b>más con ${esc(S.ini.modelos[k]?.nombre || k)}</div>`).join("");
   const viejo = c.ts && Date.now() / 1000 - c.ts > 1800 ? `<p class="faint" style="font-size:12px;margin:10px 0 0">Última lectura ${hace(c.ts)}${c.error ? ` · ${esc(c.error)}` : ""}</p>` : "";
-  return cab + barras + `<div class="leyenda"><span><i style="background:var(--grad)"></i>Fábrica</span><span><i style="background:rgba(62,166,255,.7)"></i>Otros usos</span></div>`
+  return cab + barras + `<div class="leyenda"><span><i style="background:var(--grad)"></i>Fábrica</span><span><i style="background:rgb(var(--azul-rgb) / .7)"></i>Otros usos</span></div>`
     + (capHtml && !sinCapacidad ? `<div class="capacidad">${capHtml}</div>` : "") + viejo
     + (compacto ? "" : `<p class="faint" style="font-size:12.5px;margin:14px 0 0">1 % semanal ≈ ${usd(c.plan.usd_punto)}${(c.barras.find((b) => b.clave === "fable") || {}).usd_punto ? ` · 1 % de Fable ≈ ${usd(c.barras.find((b) => b.clave === "fable").usd_punto)}` : ""}</p>`);
 }
@@ -1398,7 +1412,7 @@ function pintaEstadoGrande(d) {
   if (an) {
     if (!an.firstChild) {
       an.innerHTML = `<svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="gradAnillo" x1="0" y1="0" x2="1" y2="1">
-        <stop offset="0" stop-color="#ff0033"/><stop offset=".55" stop-color="#ff2d78"/><stop offset="1" stop-color="#a855f7"/></linearGradient></defs>
+        <stop offset="0" style="stop-color:#ffbe3d"/><stop offset=".45" style="stop-color:var(--acento)"/><stop offset="1" style="stop-color:var(--acento-2)"/></linearGradient></defs>
         <circle class="pista" cx="32" cy="32" r="27"/><circle class="arco" cx="32" cy="32" r="27"/></svg><b class="num"></b>`;
     }
     const p = d.estado === "terminado" ? 100 : d.estado === "borrador" || d.pct == null ? 0 : Math.max(0, Math.min(100, d.pct));
@@ -1688,7 +1702,7 @@ function htmlCartesiaGrande() {
       .map(([k, p]) => `<option value="${k}" ${c.plan === k ? "selected" : ""}>${esc(p.nombre)} · ${usd(p.precio, 0)}/mes</option>`).join("")}</select></div>
     ${c.creditos ? `<div class="barra-uso" style="margin-top:0"><div class="cab"><b>${entero(c.creditos)} créditos al mes</b><span class="num">${pct(c.pct, 1)}</span></div>
       <div class="carril">${carrilCartesia(c)}</div><div class="pie"><span>${entero(c.usados)} de tus vídeos${total ? ` · ${entero(c.otros)} de otros usos` : ""}</span><span>Últimos 30 días</span></div></div>
-      <div class="leyenda"><span><i style="background:var(--grad)"></i>Fábrica</span>${total ? `<span><i style="background:rgba(62,166,255,.7)"></i>Otros usos</span>` : ""}</div>
+      <div class="leyenda"><span><i style="background:var(--grad)"></i>Fábrica</span>${total ? `<span><i style="background:rgb(var(--azul-rgb) / .7)"></i>Otros usos</span>` : ""}</div>
       <p class="faint" style="font-size:12.5px;margin:12px 0 0">Quedan ≈ ${entero(c.videos_restantes)} voces.
       ${total ? "" : c.admin_error ? `<span class="warn">${esc(c.admin_error)}</span>` : ""}</p>`
       : `<p class="muted">Pon tu plan en <a href="#/ajustes">Ajustes</a>.</p>`}`;

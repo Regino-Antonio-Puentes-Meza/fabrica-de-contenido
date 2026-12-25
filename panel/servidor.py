@@ -117,7 +117,7 @@ def codigo() -> str:
         return v.read_text(encoding="utf-8").strip()
     # las vistas en módulos y sus librerías cuentan también: cambiar cualquiera recarga las pantallas abiertas
     modulos = max((mtime(f) for d in ("vistas", "vendor") for f in (WEB / d).glob("*.mjs")), default=0)
-    return "-".join(str(int(mtime(WEB / f))) for f in ("index.html", "app.js", "app.css")) + f"-{int(modulos)}"
+    return "-".join(str(int(mtime(WEB / f))) for f in ("index.html", "app.js", "app.css", "tema.js")) + f"-{int(modulos)}"
 
 
 def inicio() -> dict:

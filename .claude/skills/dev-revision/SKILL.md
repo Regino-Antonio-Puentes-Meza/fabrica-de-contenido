@@ -41,6 +41,10 @@ La fábrica tiene vídeos hechos y paneles instalados. Un cambio no puede romper
   las nuevas, con Preact + htm en `panel/web/vistas/<x>.mjs` (ver `vistas/base.mjs`), registradas en `MODULOS` de
   `app.js`. Las librerías, solo en `panel/web/vendor/` y solo con `python panel/librerias.py` (nada de CDN: la política de
   seguridad lo bloquea, y está bien que lo bloquee).
+- **Los colores, solo con los tokens** de `:root` en `panel/web/app.css`, con su valor en los dos modos (el oscuro y el
+  `[data-tema="claro"]`): nunca un `#hex` o un `rgba(...)` suelto en una regla (salvo sombras, máscaras y lo que va sobre el
+  negro del vídeo). Un color nuevo es un token nuevo, en los dos bloques. `prueba_estilos` lo comprueba. La identidad es
+  ámbar y tinta, propia: nada que imite a otra marca.
 - **Una sola fuente para cada cosa**: las reglas de una red, en su fichero de `herramientas/plataformas/`; lo que se
   configura, en `panel/esquema.py` (el formulario y la ayuda salen de ahí); los formatos y sus cifras, en
   `herramientas/formatos.py`; la ayuda cita en vez de copiar (`{{fichero § título}}`). Si te ves escribiendo lo mismo en
