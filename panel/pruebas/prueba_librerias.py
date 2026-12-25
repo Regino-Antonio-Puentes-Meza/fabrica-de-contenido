@@ -36,7 +36,10 @@ comprueba("las librerías son las apuntadas en VERSIONES.json", not librerias.co
 apunte = json.loads(librerias.APUNTE.read_text(encoding="utf-8"))
 comprueba("están Preact y htm, con su versión y la huella del registro",
           set(apunte["paquetes"]) == {"preact", "htm"} and all(i["integridad"].startswith("sha512-") for i in apunte["paquetes"].values()))
-comprueba("con su licencia al lado", all((librerias.VENDOR / f"LICENCIA-{p}.txt").is_file() for p in apunte["paquetes"]))
+comprueba("cada fichero lleva su licencia entera al principio, y ya no hay ficheros LICENCIA aparte",
+          all((librerias.VENDOR / f).read_text(encoding="utf-8").startswith(f"/*! {p} ") and "Permission is hereby granted" in
+              (librerias.VENDOR / f).read_text(encoding="utf-8") or "Apache License" in (librerias.VENDOR / f).read_text(encoding="utf-8")
+              for p, i in apunte["paquetes"].items() for f in i["ficheros"]) and not list(librerias.VENDOR.glob("LICENCIA-*")))
 for f in sorted(librerias.VENDOR.glob("*.mjs")):
     t = f.read_text(encoding="utf-8")
     comprueba(f"{f.name}: sin imports por nombre de paquete ni mapa de fuentes",
@@ -109,7 +112,7 @@ try:
                   and cab.get("Cache-Control") == "no-cache" and len(cuerpo) > 100, (c, cab.get("Content-Type"), cab.get("Cache-Control")))
     c, _, cuerpo = pide("/vendor/preact.mjs")
     comprueba("y es el fichero commiteado, byte a byte", cuerpo == (librerias.VENDOR / "preact.mjs").read_bytes())
-    for ruta in ("/vendor/../servidor.py", "/vendor/%2e%2e/servidor.py", "/vendor/VERSIONES.json", "/vendor/LICENCIA-htm.txt",
+    for ruta in ("/vendor/../servidor.py", "/vendor/%2e%2e/servidor.py", "/vendor/VERSIONES.json", "/vendor/htm.txt",
                  "/vistas/nada.mjs", "/vistas/sub/base.mjs", "/vendor/Preact.mjs"):
         c, _, cuerpo = pide(ruta)                   # sin sesión, lo que no es un estático pide entrar (401); con ella, no existe
         comprueba(f"{ruta}: no se sirve", c in (401, 404) and b"import" not in cuerpo and b"Apache" not in cuerpo, c)

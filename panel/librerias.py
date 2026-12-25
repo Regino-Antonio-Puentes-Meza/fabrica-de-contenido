@@ -14,6 +14,10 @@ Lo baja del registro de npm (registry.npmjs.org), comprueba la huella sha512 que
 los ficheros que hacen falta (sin descomprimir nada en disco), cambia el `import "preact"` de los hooks por la ruta del
 fichero de al lado (el navegador no sabe qué es "preact" sin un import map, y un import map en línea lo prohíbe la política
 de seguridad), quita la referencia al mapa de fuentes y apunta versiones y huellas en panel/web/vendor/VERSIONES.json.
+
+**La licencia va dentro de cada fichero**, en un comentario al principio (`/*! … */`), con su texto entero: Preact es MIT y
+htm Apache 2.0, y las dos piden que el aviso vaya con cada copia. Así no hacen falta ficheros LICENCIA aparte. Ese
+comentario no se quita a mano: `comprueba()` mira que esté.
 Después: correr las pruebas (panel/pruebas/prueba_librerias.py y las del navegador) y commitear vendor/ entero.
 """
 from __future__ import annotations
@@ -78,6 +82,12 @@ def _mayor(v: str) -> int:
     return int(v.split(".")[0])
 
 
+def _con_licencia(texto: str, paquete: str, version: str, licencia: str) -> str:
+    """El fichero con su licencia delante, entera, en un comentario que no quitan los minificadores (/*! … */)."""
+    cuerpo = licencia.strip().replace("*/", "* /")
+    return f"/*! {paquete} {version}. Su licencia, que va con el código (así lo pide):\n\n{cuerpo}\n*/\n{texto}"
+
+
 def _limpia(texto: str) -> str:
     """Imports desnudos → ruta relativa; fuera el comentario del mapa de fuentes (el panel no sirve los .map)."""
     for desnudo, ruta in IMPORTS.items():
@@ -98,8 +108,10 @@ def comprueba() -> list[str]:
                 fallos.append(f"falta {nombre} ({paquete})")
             elif _huella(f.read_bytes()) != huella:
                 fallos.append(f"{nombre} no es el de {paquete} {info['version']}: lo ha cambiado alguien a mano")
-            elif re.search(r"""\bfrom\s*["'](?![./])""", f.read_text(encoding="utf-8")):
+            elif re.search(r"""\bfrom\s*["'](?![./])""", f.read_text(encoding="utf-8").split("*/", 1)[-1]):
                 fallos.append(f"{nombre} importa algo por nombre de paquete: el navegador no sabría de dónde")
+            elif not f.read_text(encoding="utf-8").startswith(f"/*! {paquete} {info['version']}. Su licencia"):
+                fallos.append(f"{nombre} ha perdido su licencia del principio: sin ella no se puede repartir")
     return fallos
 
 
@@ -130,9 +142,11 @@ def baja(paquete: str, version: str) -> dict:
             dentro = _modulo_es(ficha, entrada)
             if dentro not in nombres:
                 raise SystemExit(f"{paquete} {version} dice que trae {dentro} y no viene: hay que mirarlo a mano")
-            salida[fuera] = _limpia(t.extractfile(dentro).read().decode("utf-8")).encode("utf-8")
-        if LICENCIA in nombres:
-            licencia = t.extractfile(LICENCIA).read().decode("utf-8")
+            salida[fuera] = _limpia(t.extractfile(dentro).read().decode("utf-8"))
+        if LICENCIA not in nombres:
+            raise SystemExit(f"{paquete} {version} no trae su LICENSE: sin ella no se puede repartir; hay que mirarlo a mano")
+        licencia = t.extractfile(LICENCIA).read().decode("utf-8")
+    salida = {k: _con_licencia(v, paquete, version, licencia).encode("utf-8") for k, v in salida.items()}
     return {"version": version, "integridad": integridad, "salida": salida, "licencia": licencia}
 
 
@@ -161,8 +175,7 @@ def actualizar(pedidas: list[str], mayor_libre: bool) -> int:
     for p, b in nuevas.items():
         for nombre, datos in b["salida"].items():
             (VENDOR / nombre).write_bytes(datos)
-        if b["licencia"]:
-            (VENDOR / f"LICENCIA-{p}.txt").write_text(b["licencia"], encoding="utf-8")
+        (VENDOR / f"LICENCIA-{p}.txt").unlink(missing_ok=True)   # las de antes: ahora va dentro de cada fichero
         paquetes[p] = {"version": b["version"], "integridad": b["integridad"],
                        "ficheros": {n: _huella(d) for n, d in b["salida"].items()}}
         antes = actuales.get(p)

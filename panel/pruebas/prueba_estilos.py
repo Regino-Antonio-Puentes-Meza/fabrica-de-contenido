@@ -63,8 +63,9 @@ comprueba("y el símbolo del sprite usa el color del texto sobre el acento (curr
 comprueba("los iconos de la app están (192, 512, Apple, el recortable y el de las notificaciones)",
           all((WEB / f).is_file() and (WEB / f).stat().st_size > 500 for f in
               ("icono-192.png", "icono-512.png", "icono-apple.png", "icono-mascara-512.png", "insignia.png")))
-for f in ("vendor/LICENCIA-preact.txt", "vendor/LICENCIA-htm.txt"):
-    comprueba(f"{f} sigue (la licencia de lo que se usa no se quita)", (WEB / f).is_file())
+for f, que in (("vendor/preact.mjs", "Permission is hereby granted"), ("vendor/hooks.mjs", "Permission is hereby granted"),
+               ("vendor/htm.mjs", "Apache License")):
+    comprueba(f"{f} lleva su licencia dentro (la de lo que se usa no se quita)", que in (WEB / f).read_text(encoding="utf-8")[:12000])
 
 print("\n" + ("TODO BIEN" if not fallos else f"{len(fallos)} FALLOS: " + "; ".join(fallos)))
 sys.exit(1 if fallos else 0)

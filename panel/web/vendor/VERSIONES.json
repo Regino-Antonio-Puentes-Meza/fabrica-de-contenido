@@ -5,15 +5,15 @@
       "version": "11.3.0",
       "integridad": "sha512-wVrk8JgYg6prRFvdGssPI+ZDFNKc5sAlihtovQ/9ZiLYgqctQMGCzlXuPUeYuAO7WwjTPLhvsrD+xMrHZqdKfg==",
       "ficheros": {
-        "preact.mjs": "3185ac4cdac8f2ac8088b68098519f43f52a11ab0e306ee5205fd4c5f61f40b3",
-        "hooks.mjs": "616c0a405a225ecdccd09657c08bb740203787411f52169a3a042cf120b7b52c"
+        "preact.mjs": "c5ff7dd0f4c93fb8284f89c997b7b3e8cc6f3378213b8943b2fa4b15e759593e",
+        "hooks.mjs": "896a8ad40babf5288fbb1a1f83644bce7fcf180728f22e3e6bd40b1f8d5de612"
       }
     },
     "htm": {
       "version": "3.1.1",
       "integridad": "sha512-983Vyg8NwUE7JkZ6NmOqpCZ+sh1bKv2iYTlUkzlWmA5JD2acKoxd4KVxbMmxX/85mtfdnDmTFoNKcg5DGAvxNQ==",
       "ficheros": {
-        "htm.mjs": "ab33dd3f38059b9be4d5f5350128eefb2356639c4e0bbe9d9e8b3ba75847e9e4"
+        "htm.mjs": "211f0056b2a5410351a24a1f66c8214e779c992d8f97d97332d05d1778be540e"
       }
     }
   }
