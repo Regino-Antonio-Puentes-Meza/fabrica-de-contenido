@@ -1,4 +1,4 @@
-# La fábrica de shorts
+# La fábrica de contenido
 
 Un sistema que hace shorts animados narrados (personajes 2D en un mundo 3D de dibujos, unos 60 s) a partir de una idea, un
 enlace o solo un nicho. El cerebro corre aquí (y cabrá en una VPS sin tarjeta); el render pesado va a máquinas alquiladas.

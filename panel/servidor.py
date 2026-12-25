@@ -1,4 +1,4 @@
-"""La Fábrica de YouTube: el panel web de la fábrica de shorts. Sin dependencias: solo la biblioteca de Python.
+"""El panel web de la Fábrica de Contenido. Sin dependencias: solo la biblioteca de Python.
 
     python panel/servidor.py                       en este ordenador: http://127.0.0.1:8420
     python panel/servidor.py --host 0.0.0.0        para entrar desde otra máquina (detrás de HTTPS, en la VPS)
@@ -124,7 +124,7 @@ def inicio() -> dict:
 # ------------------------------------------------------------------------------------------------ HTTP
 
 class Panel(BaseHTTPRequestHandler):
-    server_version = "FabricaYouTube"
+    server_version = "FabricaDeContenido"
     sys_version = ""
     protocol_version = "HTTP/1.1"
 
@@ -556,7 +556,7 @@ def miniatura(v: Path) -> Path | None:
 
 def main() -> int:
     global ESCUCHA_FUERA
-    a = argparse.ArgumentParser(description="La Fábrica de YouTube, el panel de la fábrica de shorts")
+    a = argparse.ArgumentParser(description="El panel de la Fábrica de Contenido")
     a.add_argument("--host", default=os.environ.get("NOCTURNO_HOST", "127.0.0.1"))
     a.add_argument("--puerto", type=int, default=int(os.environ.get("NOCTURNO_PUERTO", "8420")))
     a.add_argument("--datos", help="la carpeta de datos del panel (por defecto panel/datos)")

@@ -1,8 +1,8 @@
 {
   "id": "/",
-  "name": "Fábrica de YouTube",
+  "name": "Fábrica de Contenido",
   "short_name": "Fábrica",
-  "description": "Shorts con IA mientras duermes",
+  "description": "Vídeos cortos con IA mientras duermes",
   "lang": "es",
   "dir": "ltr",
   "start_url": "/",

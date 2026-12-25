@@ -29,7 +29,7 @@ function sincronizar(dir) {
     cpSync(join(RAIZ, p), d, { recursive: true });
   }
   writeFileSync(join(destino, 'LEEME.txt'),
-    'COPIA del motor de la fábrica de shorts. No se edita aquí: se regenera con\n' +
+    'COPIA del motor de la fábrica de contenido. No se edita aquí: se regenera con\n' +
     '  node <motor>/herramientas/corto.mjs sincronizar <este proyecto>\n');
 }
 

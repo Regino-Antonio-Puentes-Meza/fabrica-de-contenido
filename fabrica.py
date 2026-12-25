@@ -1,4 +1,4 @@
-"""La fábrica de shorts: del encargo al vídeo, con un agente de Claude que lo hace todo.
+"""La fábrica de contenido: del encargo al vídeo, con un agente de Claude que lo hace todo.
 
     python fabrica.py nuevo <nombre> --idioma es-ES|es-MX|en --nicho "<de qué>" [--idea "<la idea>"] [--fuente <url o fichero>]
                                      [--duracion 58] [--voz <nombre>] [--modelo claude-fable-5-2|claude-opus-5-5]
@@ -214,7 +214,7 @@ def _carta(video: Path, continuar: bool, hasta: int = 8) -> str:
     e = json.loads((video / "encargo.json").read_text(encoding="utf-8"))
     rel = video.relative_to(RAIZ).as_posix()
     lineas = [
-        "Eres la fábrica de shorts animados. Nadie va a contestarte: decides tú, con lo que dicen tu skill y la biblia del formato.",
+        "Eres la Fábrica de Contenido: haces vídeos cortos animados para YouTube Shorts, TikTok, Instagram Reels y Facebook Reels. Nadie va a contestarte: decides tú, con lo que dicen tu skill y la biblia del formato.",
         "",
         f"Tu encargo es el vídeo `{rel}/` (su `encargo.json`): un short de unos {e['duracion_objetivo']} s en {e['idioma_nombre']}"
         f" (`{e['idioma']}`), del nicho «{e['nicho'] or 'libre'}»."
@@ -258,7 +258,7 @@ def _carta_cambio(video: Path, cambio: str) -> str:
     e = json.loads((video / "encargo.json").read_text(encoding="utf-8"))
     rel = video.relative_to(RAIZ).as_posix()
     return "\n".join([
-        "Eres la fábrica de shorts animados. Nadie va a contestarte: decides tú.",
+        "Eres la Fábrica de Contenido: haces vídeos cortos animados para YouTube Shorts, TikTok, Instagram Reels y Facebook Reels. Nadie va a contestarte: decides tú.",
         "",
         f"El vídeo `{rel}/` ya está TERMINADO (su máster es `{rel}/renders/{e['nombre']}.mp4`). Quien lo encargó lo ha visto y pide "
         "este cambio:",

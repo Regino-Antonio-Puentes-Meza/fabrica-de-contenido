@@ -1,4 +1,4 @@
-# Fábrica de YouTube
+# Fábrica de Contenido
 
 Shorts animados con IA mientras duermes. Escribes una idea (o eliges un nicho y te la propone), y la fábrica investiga la
 historia, escribe el guion, pone la voz, monta las escenas 3D, elige música y efectos y te deja el vídeo vertical de menos

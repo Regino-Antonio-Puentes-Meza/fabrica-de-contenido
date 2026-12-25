@@ -1,4 +1,4 @@
-"""La Fábrica de YouTube (el panel de la fábrica de shorts): lo común a todo el panel (rutas, ajustes, procesos y ficheros).
+"""El panel de la Fábrica de Contenido: lo común a todo el panel (rutas, ajustes, procesos y ficheros).
 
 El panel no hace vídeos: los hace `fabrica.py` (el agente de Claude con su skill, el motor y las herramientas). El panel los
 encarga, los sigue, enseña lo que cuestan y guarda las cuentas. Todo lo suyo vive en `panel/datos/` (o NOCTURNO_DATOS), fuera
@@ -16,12 +16,12 @@ import threading
 import time
 from pathlib import Path
 
-MARCA = "Fábrica de YouTube"           # se llamó Nocturno hasta el 20-11-2026
-LEMA = "Shorts con IA mientras duermes"
+MARCA = "Fábrica de Contenido"           # se llamó Nocturno hasta el 20-11-2026
+LEMA = "Vídeos cortos con IA mientras duermes"
 VERSION = "0.1.0"
 
 PANEL = Path(__file__).resolve().parent
-RAIZ = PANEL.parent                                   # la fábrica (fabrica-shorts/)
+RAIZ = PANEL.parent                                   # la fábrica (la carpeta del repositorio)
 VIDEOS = RAIZ / "videos"
 HERRAMIENTAS = RAIZ / "herramientas"
 WEB = PANEL / "web"

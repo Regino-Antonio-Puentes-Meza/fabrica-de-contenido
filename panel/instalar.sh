@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =============================================================================
-#  La Fábrica de YouTube: el estudio de shorts que trabaja mientras duermes. Instalador para una VPS con Ubuntu 24.04.
+#  La Fábrica de Contenido: el estudio de shorts que trabaja mientras duermes. Instalador para una VPS con Ubuntu 24.04.
 #
 #  Se pega UNA línea en la consola del servidor (como root) y deja el panel montado, con HTTPS y su contraseña:
 #
@@ -80,7 +80,7 @@ exec > >(tee -a "$REGISTRO") 2>&1
 # needrestart (el que avisa de qué servicios reiniciar tras apt) no pinta nada aquí: llenaba la pantalla de avisos
 export DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a NEEDRESTART_SUSPEND=1
 
-printf '\n%s  La Fábrica de YouTube%s · el estudio de shorts que trabaja mientras duermes\n' "$B" "$N"
+printf '\n%s  La Fábrica de Contenido%s · el estudio de shorts que trabaja mientras duermes\n' "$B" "$N"
 
 # -------------------------------------------------------------------------------------------------------- 1
 paso "Comprobando la máquina"
@@ -275,7 +275,7 @@ bien "$LLAVE"
 paso "El servicio"
 cat > /etc/systemd/system/fabrica-youtube.service <<EOF
 [Unit]
-Description=La Fábrica de YouTube, el panel de la fábrica de shorts
+Description=El panel de la Fábrica de Contenido
 After=network-online.target
 Wants=network-online.target
 

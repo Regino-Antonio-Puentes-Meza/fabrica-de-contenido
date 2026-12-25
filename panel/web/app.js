@@ -1,11 +1,11 @@
 "use strict";
-/* La Fábrica de YouTube — el panel de la fábrica de shorts. Sin dependencias ni compilación: lo que se escribe es lo que se sirve. */
+/* El panel de la Fábrica de Contenido. Sin dependencias ni compilación: lo que se escribe es lo que se sirve. */
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const ico = (n, c = "") => `<svg class="i ${c}" aria-hidden="true"><use href="#i-${n}"/></svg>`;
-let MARCA = "Fábrica de YouTube";          // la manda el servidor (nucleo.MARCA)
+let MARCA = "Fábrica de Contenido";          // la manda el servidor (nucleo.MARCA)
 const logo = () => `<svg viewBox="0 0 32 32" aria-hidden="true"><use href="#i-logo"/></svg>`;
 
 const S = {
@@ -239,7 +239,7 @@ function puerta(contenido) {
   if (S.es) { S.es.close(); S.es = null; }
   clearInterval(S.detTimer);
   $("#raiz").innerHTML = `<div class="puerta"><div class="caja tarjeta"><div class="logo-grande">${logo()}</div>
-    <h1>${esc(MARCA)}</h1><p>Shorts con IA mientras duermes</p>${contenido}</div></div>`;
+    <h1>${esc(MARCA)}</h1><p>Vídeos cortos con IA mientras duermes</p>${contenido}</div></div>`;
 }
 
 // La primera vez (aún no hay contraseña): entrar por la dirección de siempre lleva aquí, a crearla
@@ -1879,7 +1879,7 @@ function htmlDiagrama() {
     <div class="txt"><b>${t}</b><span class="herr">${herr}</span></div></li>`;
   return `<div class="diagrama"><ol class="cadena">
       ${FLUJO.map(([i, t, ms], k) => nodo(i, t, ms.map((m) => marca(m)).join(""), k)).join("")}
-      ${nodo("play", "Tu short", ["youtubeshorts", "tiktok", "instagram"].map((m) => marca(m, false)).join(""), FLUJO.length, "fin")}
+      ${nodo("play", "Tu vídeo", ["youtubeshorts", "tiktok", "instagram", "facebook"].map((m) => marca(m, false)).join(""), FLUJO.length, "fin")}
     </ol>
     <div class="base">${marca("hostinger", false)}<span>Todo corre en tu servidor</span></div></div>`;
 }
@@ -1927,7 +1927,7 @@ async function pintaPaso() {
   const el = $("#pasoCont"), p = PASOS[S.paso], I = S.ini;
   const n = (i) => `<div class="paso-num">Paso ${i} de 3</div>`;
   if (p === "inicio") {
-    el.innerHTML = `<h2>Bienvenido a la ${esc(MARCA)}</h2><p class="lead">Tú pones la idea. La IA hace el short.</p>${htmlDiagrama()}`;
+    el.innerHTML = `<h2>Bienvenido a la ${esc(MARCA)}</h2><p class="lead">Tú pones la idea. La IA hace el vídeo.</p>${htmlDiagrama()}`;
     pie(false, "Empezar");
   } else if (p === "claude") {
     const c = I.claude || {};

@@ -1,4 +1,4 @@
-# El motor de la fábrica de shorts · referencia
+# El motor de la fábrica de contenido · referencia
 
 Un corto es un proyecto de HyperFrames con tres cosas tuyas: `historia.js` (el reparto y los planos), `platos/<nombre>.js` (un
 plató por fichero) y `palabras.json` (la marca de tiempo de cada palabra de la voz). El motor (`motor/`, una copia congelada)

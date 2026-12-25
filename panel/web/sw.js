@@ -1,4 +1,4 @@
-// La Fábrica de YouTube en segundo plano. Hace una sola cosa: cuando el servidor da un toque (un vídeo ha terminado, un
+// La Fábrica de Contenido en segundo plano. Hace una sola cosa: cuando el servidor da un toque (un vídeo ha terminado, un
 // guion espera, algo ha fallado), le pide lo que hay que avisar y lo enseña como notificación, aunque el panel esté cerrado.
 // No guarda páginas ni se mete en las peticiones: el panel siempre se carga del servidor.
 self.addEventListener("install", () => self.skipWaiting());
@@ -16,7 +16,7 @@ self.addEventListener("push", (e) => e.waitUntil((async () => {
       if (r.ok) avisos = (await r.json()).avisos || [];
     }
   } catch { /* sin red: se avisa igual, sin detalle */ }
-  if (!avisos.length) avisos = [{ titulo: "Fábrica de YouTube", texto: "Hay novedades en tus vídeos", video: "" }];
+  if (!avisos.length) avisos = [{ titulo: "Fábrica de Contenido", texto: "Hay novedades en tus vídeos", video: "" }];
   await Promise.all(avisos.map((a) => self.registration.showNotification(a.titulo, {
     body: a.texto, tag: a.video || "fabrica", renotify: !a.repetido, silent: !!a.repetido,
     icon: "/icono-192.png", badge: "/insignia.png", lang: "es", data: { ir: a.video ? "#/v/" + a.video : "#/videos" } })));

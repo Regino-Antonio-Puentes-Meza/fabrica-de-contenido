@@ -1,4 +1,4 @@
-"""Las manos de la fábrica de shorts: máquinas de vast.ai por minutos que renderizan lo que el cerebro (una VPS sin tarjeta)
+"""Las manos de la fábrica de contenido: máquinas de vast.ai por minutos que renderizan lo que el cerebro (una VPS sin tarjeta)
 no puede. Hecho orden de consola: aquí no hay servicio, cada orden alquila o reutiliza, trabaja y se va.
 
     python manos.py render <carpeta del vídeo> [--previa] [--workers N]   el render de <carpeta>/escena en una máquina alquilada;
