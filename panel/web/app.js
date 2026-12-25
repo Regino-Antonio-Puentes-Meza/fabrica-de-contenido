@@ -283,6 +283,8 @@ async function entra() {
   S.borrador.modelo = S.borrador.modelo || p.modelo;
   S.borrador.voz = S.borrador.voz || (p.voces || {})[S.borrador.idioma] || "";
   S.borrador.seguido = !p.revisar;
+  // si el modelo del perfil no entra en el plan de la cuenta (Fable con Pro), el Estudio empieza con el primero que sí
+  if (S.borrador.modelo && fueraDelPlan(S.borrador.modelo)) S.borrador.modelo = Object.keys(S.ini.modelos).find((k) => !fueraDelPlan(k)) || S.borrador.modelo;
   if (location.search) history.replaceState(null, "", "/" + location.hash);
   pintaApp();
   conecta();
@@ -486,7 +488,7 @@ function faltan() {
 const perfilDe = (id) => (S.ini.perfiles || []).find((x) => x.id === id) || (S.ini.perfiles || [])[0] || null;
 function eligePerfil(id) {
   const pf = perfilDe(id); if (!pf) return;
-  Object.assign(S.borrador, { perfil: pf.id, idioma: pf.idioma, modelo: pf.modelo, voz: pf.voz });
+  Object.assign(S.borrador, { perfil: pf.id, idioma: pf.idioma, modelo: fueraDelPlan(pf.modelo) ? S.borrador.modelo : pf.modelo, voz: pf.voz });
   recuerda({ perfil: pf.id });
   pintaCompositor(); pintaLateral(); pintaTop();
 }
@@ -738,11 +740,13 @@ function textoGasto(k) {
   const capTxt = cap == null ? "" : cap === 0 ? " · no cabe ahora" : ` · caben ${cap}`;
   return `≈ ${usd(t.usd)} · ${pct(t.video, t.video < 10 ? 1 : 0)} ${m.cupo === "fable" ? "de Fable" : "semanal"}${capTxt}`;
 }
+// un modelo que no entra en el plan de la cuenta conectada (Fable con Pro: nucleo.modelo_en_plan); sin plan conocido, entra
+const fueraDelPlan = (k) => { const pl = S.ini.claude?.plan; return !!(pl?.detectado && (S.ini.modelos[k]?.no_en_planes || []).includes(pl.clave)); };
 function htmlModelo(k, m) {
-  const fable = m.cupo === "fable";
-  return `<button type="button" class="modelo luz ${S.borrador.modelo === k ? "si" : ""}" data-m="${k}" aria-pressed="${S.borrador.modelo === k}">
-    <b>${esc(m.nombre)} <span class="chip ${fable ? "fable" : "opus"}">${fable ? "Máxima calidad" : "Rinde más"}</span></b>
-    <span class="lema">${esc(m.lema)}</span><span class="gasto" data-g="${k}">${textoGasto(k)}</span></button>`;
+  const fable = m.cupo === "fable", fuera = fueraDelPlan(k);
+  return `<button type="button" class="modelo luz ${S.borrador.modelo === k ? "si" : ""} ${fuera ? "fuera" : ""}" data-m="${k}" aria-pressed="${S.borrador.modelo === k}" ${fuera ? "disabled" : ""}>
+    <b>${esc(m.nombre)} <span class="chip ${fable ? "fable" : "opus"}">${fuera ? "No entra en tu plan" : fable ? "Máxima calidad" : "Rinde más"}</span></b>
+    <span class="lema">${fuera ? `Tu plan ${esc(S.ini.claude.plan.nombre)} no lo incluye: solo pagando aparte con créditos de uso` : esc(m.lema)}</span><span class="gasto" data-g="${k}">${fuera ? "" : textoGasto(k)}</span></button>`;
 }
 function actualizaModelos() { $$("[data-g]").forEach((el) => (el.textContent = textoGasto(el.dataset.g))); actualizaEstimacion(); }
 const nombreVoz = (v) => String(v || "").replace(/(^|[-\s])(\p{L})/gu, (m, a, b) => a.replace("-", " ") + b.toUpperCase());

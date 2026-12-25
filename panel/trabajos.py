@@ -19,7 +19,7 @@ import threading
 import time
 from pathlib import Path
 
-from nucleo import (AJUSTES, DATOS, HERRAMIENTAS, MODELOS, PYTHON, RAIZ, VIDEOS, WINDOWS, corre, escribe_json, lee_json, lineas_json,
+from nucleo import (modelo_en_plan, AJUSTES, DATOS, HERRAMIENTAS, MODELOS, PYTHON, RAIZ, VIDEOS, WINDOWS, corre, escribe_json, lee_json, lineas_json,
                     mata_arbol, slug, vivo)
 
 REDES = re.compile(r"(youtube\.com|youtu\.be|tiktok\.com|instagram\.com|facebook\.com|fb\.watch)", re.I)
@@ -155,6 +155,8 @@ class Trabajos:
             modelo = idea.get("modelo") or (perfil["costes"]["modelo"] if perfil else AJUSTES.get("produccion", "modelo"))
             if modelo not in MODELOS:
                 raise ErrorTrabajo("Ese modelo no está disponible")
+            if (motivo := modelo_en_plan(modelo, self._plan_claude())):
+                raise ErrorTrabajo(motivo)
             url = URL.search(texto)
             fuente = url.group(0).rstrip(".,);") if url else ""
             if fuente and REDES.search(fuente):
@@ -286,10 +288,23 @@ class Trabajos:
         n = max(1, min(maquina, por_cupo))
         return {"n": n, "maquina": maquina, "cupo": por_cupo, "por": "cupo" if por_cupo < maquina else "maquina"}
 
+    def _plan_claude(self) -> str | None:
+        """La clave del plan de la cuenta de Claude conectada (pro, max_5x…), o None si no se sabe."""
+        try:
+            from costes import plan_actual
+            c = self.cuentas.carpeta_claude()
+            p = plan_actual(c) if c else {}
+            return p.get("clave") if p.get("detectado") else None
+        except Exception:
+            return None
+
     def lanza(self, n: str, hasta: int, retomar: str | None = None) -> int:
         cuenta = self.cuentas.carpeta_claude()
         if not cuenta:
             raise ErrorTrabajo("Conecta una cuenta de Claude antes de generar (Ajustes → Cuentas).")
+        motivo = modelo_en_plan((lee_json(VIDEOS / n / "encargo.json", {}) or {}).get("modelo") or "", self._plan_claude())
+        if motivo:
+            raise ErrorTrabajo(motivo)
         p = AJUSTES.get("produccion")
         args = [PYTHON, RAIZ / "fabrica.py", "lanzar", n, "--hasta", str(hasta), "--cuenta", str(cuenta),
                 "--tope-cupo", str(p.get("tope_cupo") or 92), "--max-min", str(p.get("max_min") or 300)]

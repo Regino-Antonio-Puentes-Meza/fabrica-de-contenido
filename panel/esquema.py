@@ -81,7 +81,9 @@ CAMPOS = [
     # -- modelo y costes
     {"ruta": "costes.modelo", "seccion": "costes", "tipo": "elige", "opciones": "modelos", "titulo": "Modelo",
      "defecto": "claude-opus-5-5", "ayuda": "Opus 5.5 hace muchos más vídeos con el mismo plan; Fable 5.2 da la mejor calidad "
-                                            "medida y gasta su propio cupo. El vídeo entero, subagentes incluidos, se hace con él."},
+                                            "medida y gasta su propio cupo, pero solo entra en los planes Max (con Pro, solo "
+                                            "pagando aparte con créditos de uso: el panel no deja encargar con él). El vídeo "
+                                            "entero, subagentes incluidos, se hace con el modelo elegido."},
     {"ruta": "costes.tope_vast", "seccion": "costes", "tipo": "numero", "titulo": "Lo más que gasta un vídeo en máquinas",
      "unidad": "$", "min": 0, "max": 50, "defecto": 0, "ayuda": "Las máquinas alquiladas de vast.ai que hacen las fotos y el "
      "render. Un vídeo normal gasta céntimos. Si se llega, el vídeo se para y te avisa para que lo subas. 0: sin tope propio "
@@ -106,7 +108,7 @@ def _catalogos() -> dict[str, dict]:
     import ideas
     return {
         "idiomas": {k: {"nombre": i["nombre"]} for k, i in IDIOMAS.items()},
-        "modelos": {k: {"nombre": m["nombre"], "lema": m["lema"]} for k, m in MODELOS.items()},
+        "modelos": {k: {"nombre": m["nombre"], "lema": m["lema"], "no_en_planes": m.get("no_en_planes") or []} for k, m in MODELOS.items()},
         "nichos": {k: {"nombre": f"{n[1]} {n[0]}", "lema": n[2]} for k, n in ideas.NICHOS.items()},
         "contenidos": {k: {"nombre": c["nombre"], "lema": c["lema"]} for k, c in formatos.CONTENIDOS.items()},
         "tonos": {k: {"nombre": t["nombre"], "lema": t["carta"]} for k, t in formatos.TONOS.items()},

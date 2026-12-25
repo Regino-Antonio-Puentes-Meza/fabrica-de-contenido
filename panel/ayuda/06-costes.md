@@ -4,7 +4,9 @@ Lo que cuesta un vídeo, en tres partes. La pantalla [Gasto](#/gasto) enseña lo
 
 ## Claude: el cupo
 
-Cada vídeo gasta del cupo de tu plan de Claude: Opus 5.5 del semanal general; Fable 5.2, de su propio cupo. El **tope del
+Cada vídeo gasta del cupo de tu plan de Claude: Opus 5.5 del semanal general; Fable 5.2, de su propio cupo. **Fable solo
+entra en los planes Max**: con Pro solo se puede usar pagando aparte con créditos de uso, así que el panel lo desactiva y no
+deja encargar ni lanzar un vídeo con él mientras la cuenta conectada sea Pro. El **tope del
 cupo** (en [Configuración](#/configuracion) → Modelo y costes, o en [Ajustes](#/ajustes)) es hasta dónde puede llegar la
 fábrica: por encima, ningún vídeo empieza y el que va espera. Si se llega a un límite de Claude (las 5 horas o el
 semanal), el vídeo **no se pierde**: se queda en espera y sigue solo cuando vuelve el uso.

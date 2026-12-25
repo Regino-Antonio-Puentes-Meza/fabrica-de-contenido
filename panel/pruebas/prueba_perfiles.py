@@ -233,6 +233,53 @@ comprueba("las categorías van por turnos (una, la otra, la una…)", len(cats) 
           and cats[0] != cats[1] and cats[0] == cats[2] and cats[1] == cats[3], cats)
 comprueba("cada uno con el modo del perfil (guion) y su perfil", set(g.get("modos") or []) == {"guion"} and len(set(g.get("perfil") or [])) == 1, g)
 comprueba("los próximos turnos, los lunes a las 09:00", g.get("prox") == ["2027-01-04 09:00", "2027-01-11 09:00", "2027-01-18 09:00"], g.get("prox"))
+# -- Fable no entra en el plan Pro (con Pro, solo pagando aparte): con una cuenta Pro no se encarga ni se lanza con él
+plan = r"""
+import sys, json
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+import nucleo, trabajos
+carpeta = Path(sys.argv[2])
+class Cuentas:
+    def carpeta_claude(self): return carpeta
+t = trabajos.Trabajos(Cuentas(), None)
+salida = {}
+for tipo in ("pro", "max"):
+    (carpeta / ".credentials.json").write_text(json.dumps({"claudeAiOauth": {"subscriptionType": tipo, "rateLimitTier": "default_claude_max_5x" if tipo == "max" else ""}}))
+    salida[tipo] = t._plan_claude()
+    try:
+        if tipo == "pro":
+            t.crea([{"texto": "una idea", "modelo": "claude-fable-5-2", "idioma": "es-ES"}])
+        salida[tipo + "_crea"] = "creado"
+    except trabajos.ErrorTrabajo as e:
+        salida[tipo + "_crea"] = str(e)
+    if tipo == "pro":                      # un vídeo de la copia que ya llevaba Fable: no se lanza (y si se lanzara, en la copia)
+        v = nucleo.VIDEOS / "con-fable"; v.mkdir(parents=True, exist_ok=True)
+        (v / "encargo.json").write_text(json.dumps({"nombre": "con-fable", "modelo": "claude-fable-5-2"}))
+        try:
+            t.lanza("con-fable", 3); salida["pro_lanza"] = "lanzado"
+        except trabajos.ErrorTrabajo as e:
+            salida["pro_lanza"] = str(e)
+salida["fable_max"] = nucleo.modelo_en_plan("claude-fable-5-2", "max_5x")
+salida["opus_pro"] = nucleo.modelo_en_plan("claude-opus-5-5", "pro")
+salida["sin_plan"] = nucleo.modelo_en_plan("claude-fable-5-2", None)
+print(json.dumps(salida))
+"""
+dpl = Path(tempfile.mkdtemp(prefix="fabrica-plan-"))
+(dpl / "cuenta").mkdir()
+r = subprocess.run([sys.executable, "-c", plan, str(R / "panel"), str(dpl / "cuenta")], env={**ENV, "NOCTURNO_DATOS": str(dpl / "datos")},
+                   capture_output=True, text=True, encoding="utf-8", timeout=120)
+try:
+    pl = json.loads(r.stdout.strip().splitlines()[-1])
+except (ValueError, IndexError):
+    pl = {"error": r.stderr[-800:]}
+comprueba("el plan de la cuenta se lee de su sesión (pro, max_5x)", pl.get("pro") == "pro" and pl.get("max") == "max_5x", pl)
+comprueba("con Pro, un vídeo con Fable no se encarga, y dice por qué y qué hacer", "no entra en el plan Pro" in str(pl.get("pro_crea"))
+          and "Opus 5.5" in str(pl.get("pro_crea")), pl)
+comprueba("ni se lanza uno que ya lo llevara (antes de gastar nada)", "no entra en el plan Pro" in str(pl.get("pro_lanza")), pl)
+comprueba("con Max, Fable sí; con Pro, Opus sí; sin plan conocido, no se bloquea", pl.get("fable_max") == "" and pl.get("opus_pro") == ""
+          and pl.get("sin_plan") == "", pl)
+shutil.rmtree(dpl, ignore_errors=True)
 shutil.rmtree(T, ignore_errors=True)
 
 print("\n" + ("TODO BIEN" if not fallos else f"{len(fallos)} FALLOS: " + "; ".join(fallos)))

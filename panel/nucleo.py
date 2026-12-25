@@ -45,11 +45,25 @@ for _d in ("miniaturas", "papelera", "registros"):
 # ------------------------------------------------------------------------------------------------ catálogos
 
 MODELOS = {
+    # Fable no entra en el plan Pro: ahí solo se usa pagando aparte con créditos de uso (support.claude.com, «Claude Fable
+    # models on your plan», 25-12-2026; la oferta de lanzamiento para Pro acabó el 16-11-2026). Con Pro, un vídeo con Fable
+    # chocaría con su límite y esperaría un cupo que no llega: el panel no lo deja encargar ni lanzar (modelo_en_plan)
     "claude-fable-5-2": {"nombre": "Fable 5.2", "cupo": "fable", "lema": "La mejor calidad que hemos medido",
-                         "detalle": "Gasta su propio cupo (el de Fable), aparte del semanal."},
+                         "detalle": "Gasta su propio cupo (el de Fable), aparte del semanal.", "no_en_planes": ["pro"]},
     "claude-opus-5-5": {"nombre": "Opus 5.5", "cupo": "semanal", "lema": "Muchos más vídeos con el mismo plan",
                         "detalle": "Gasta del cupo semanal general."},
 }
+
+
+def modelo_en_plan(modelo: str, plan: str | None) -> str:
+    """'' si ese modelo entra en ese plan de Claude (la clave de PLANES_CLAUDE); si no, por qué. Sin plan conocido, ''."""
+    m = MODELOS.get(modelo) or {}
+    if plan and plan in (m.get("no_en_planes") or []):
+        return (f"{m.get('nombre', modelo)} no entra en el plan {PLANES_CLAUDE.get(plan, {}).get('nombre', plan)} de Claude "
+                "(solo se puede usar pagando aparte con créditos de uso). Elige Opus 5.5, o usa una cuenta Max.")
+    return ""
+
+
 # todos los idiomas y acentos: los de herramientas/idiomas.py (el panel enseña su bandera y su nombre)
 sys.path.insert(0, str(HERRAMIENTAS))
 import idiomas as _idiomas  # noqa: E402

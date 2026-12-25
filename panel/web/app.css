@@ -1669,3 +1669,5 @@ select.entrada.mini { background-position: right 8px center; background-size: 14
   .ayuda { grid-template-columns: 1fr; }
   .ayuda-indice { position: static; max-height: none; }
 }
+/* un modelo que no entra en el plan de la cuenta (Fable con Pro) */
+.modelo.fuera { opacity: .55; cursor: not-allowed; }

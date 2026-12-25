@@ -49,4 +49,5 @@ tipos de contenido (explicación, anuncio, presentación o a medida). El cerebro
 - **Dos modelos, a elegir por perfil o por vídeo** en el panel: Opus 5.5 (por defecto: rinde más con el mismo plan) y Fable 5.2 (la
   mejor calidad medida). El modelo va en el `encargo.json` (`fabrica.py nuevo --modelo`) y el vídeo entero se
   hace con él, subagentes incluidos; nunca con modelos más pequeños. Fable gasta su propio cupo (la mitad del semanal); Opus,
-  el semanal general (`herramientas/cupo.py`).
+  el semanal general (`herramientas/cupo.py`). **Fable solo entra en los planes Max**: con Pro solo se usa pagando aparte con
+  créditos de uso, y el panel no deja encargar ni lanzar con él (`nucleo.modelo_en_plan`).

@@ -156,7 +156,14 @@ function Campo({ c, p, esq, ctx, cambia, error }) {
   let ctl;
   if (c.tipo === "texto") ctl = html`<input id=${id} class="entrada" value=${v ?? ""} maxlength=${c.max_largo} onInput=${(e) => cambia(c.ruta, e.target.value)} />`;
   else if (c.tipo === "largo") ctl = html`<textarea id=${id} class="entrada" rows="4" maxlength=${c.max_largo} onInput=${(e) => cambia(c.ruta, e.target.value)}>${v ?? ""}</textarea>`;
-  else if (c.tipo === "elige") ctl = html`<select id=${id} class="entrada" onChange=${(e) => cambia(c.ruta, e.target.value)}>${opciones.map(([k, o]) => html`<option value=${k} selected=${k === v}>${o.nombre}</option>`)}</select>`;
+  else if (c.tipo === "elige") {
+    // un modelo que no entra en el plan de la cuenta conectada (Fable con Pro): se puede guardar (el plan puede cambiar),
+    // pero se avisa, y el panel no deja encargar con él mientras tanto
+    const plan = c.opciones === "modelos" ? ctx?.estado().ini?.claude?.plan : null;
+    const fuera = (k) => !!(plan?.detectado && (esq.catalogos.modelos[k]?.no_en_planes || []).includes(plan.clave));
+    ctl = html`<select id=${id} class="entrada" onChange=${(e) => cambia(c.ruta, e.target.value)}>${opciones.map(([k, o]) => html`<option value=${k} selected=${k === v}>${o.nombre}${fuera(k) ? " (no entra en tu plan)" : ""}</option>`)}</select>
+      ${fuera(v) ? html`<p class="conf-error">Tu plan ${plan.nombre} de Claude no incluye ${esq.catalogos.modelos[v].nombre}: solo pagando aparte con créditos de uso. Con este modelo, el panel no deja encargar vídeos de este perfil.</p>` : ""}`;
+  }
   else if (c.tipo === "voz") {
     const idioma = toma(p, "canal.idioma"), voces = ctx.estado().ini?.voces?.[idioma] || [];
     ctl = html`<select id=${id} class="entrada" onChange=${(e) => cambia(c.ruta, e.target.value)}>
