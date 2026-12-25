@@ -1,0 +1,5 @@
+# Siempre finales de línea de Linux: el instalador y las recetas corren en Ubuntu aunque se edite en Windows
+* text=auto eol=lf
+*.cmd text eol=crlf
+*.png binary
+*.woff2 binary
