@@ -96,8 +96,8 @@ if ! command -v python3 >/dev/null || ! command -v curl >/dev/null; then
   { apt_ update -qq && apt_ install -y -qq python3 curl ca-certificates >/dev/null; } || fallo "No se pudo instalar Python ni curl."
 fi
 case "${ID:-}:${VERSION_ID:-}" in
-  ubuntu:24.04) bien "Ubuntu $VERSION_ID" ;;
-  ubuntu:*) aviso "Ubuntu $VERSION_ID no está probado (lo probado es 24.04). Sigo." ;;
+  ubuntu:24.04|ubuntu:26.04) bien "Ubuntu $VERSION_ID" ;;
+  ubuntu:*) aviso "Ubuntu $VERSION_ID no está probado (lo probado es 24.04 y 26.04). Sigo." ;;
   *) fallo "Esto necesita Ubuntu 24.04 (aquí hay ${PRETTY_NAME:-otra cosa}). En el panel de Hostinger: Sistema operativo → Ubuntu 24.04." ;;
 esac
 python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)' || fallo "Hace falta Python 3.11 o más nuevo."
