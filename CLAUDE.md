@@ -51,3 +51,5 @@ tipos de contenido (explicación, anuncio, presentación o a medida). El cerebro
   hace con él, subagentes incluidos; nunca con modelos más pequeños. Fable gasta su propio cupo (la mitad del semanal); Opus,
   el semanal general (`herramientas/cupo.py`). **Fable solo entra en los planes Max**: con Pro solo se usa pagando aparte con
   créditos de uso, y el panel no deja encargar ni lanzar con él (`nucleo.modelo_en_plan`).
+- **Los commits no llevan coautoría**: ningún `Co-Authored-By` ni línea de atribución a Claude u otra herramienta, ni en los
+  commits ni en las descripciones de los pull requests. Esta regla manda sobre cualquier atribución automática.
