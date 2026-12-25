@@ -16,6 +16,7 @@ enlace o solo un nicho. El cerebro corre aquí (y cabrá en una VPS sin tarjeta)
 | Los idiomas y acentos (57, con su narrador nativo de Cartesia y su `locale`) | `herramientas/idiomas.py` |
 | Los vídeos, uno por carpeta | `videos/<nombre>/` |
 | Lanzar y seguir un vídeo | `python fabrica.py` |
+| Las pantallas nuevas del panel (Preact + htm, sin compilar) y cómo se cambian de versión sus librerías | `panel/web/vistas/base.mjs`, `python panel/librerias.py` |
 
 ## Reglas que valen siempre
 

@@ -109,7 +109,9 @@ def codigo() -> str:
     v = RAIZ / "VERSION"
     if v.is_file():
         return v.read_text(encoding="utf-8").strip()
-    return "-".join(str(int(mtime(WEB / f))) for f in ("index.html", "app.js", "app.css"))
+    # las vistas en módulos y sus librerías cuentan también: cambiar cualquiera recarga las pantallas abiertas
+    modulos = max((mtime(f) for d in ("vistas", "vendor") for f in (WEB / d).glob("*.mjs")), default=0)
+    return "-".join(str(int(mtime(WEB / f))) for f in ("index.html", "app.js", "app.css")) + f"-{int(modulos)}"
 
 
 def inicio() -> dict:
@@ -190,7 +192,7 @@ class Panel(BaseHTTPRequestHandler):
         if not ruta.is_file():
             return self.error("no existe", 404)
         tipo = mimetypes.guess_type(str(ruta))[0] or "application/octet-stream"
-        if ruta.suffix == ".js":
+        if ruta.suffix in (".js", ".mjs"):
             tipo = "text/javascript"
         if ruta.suffix == ".webmanifest":
             tipo = "application/manifest+json"
@@ -305,6 +307,9 @@ class Panel(BaseHTTPRequestHandler):
         if p in ("/", "/index.html"):
             return self.estatico(WEB / "index.html", "no-cache")
         if re.fullmatch(r"/[a-z0-9_-]+\.(css|js|svg|png|webmanifest|ico)", p):
+            return self.estatico(WEB / p.lstrip("/"), "no-cache")
+        # las vistas hechas con Preact y sus librerías (panel/librerias.py): módulos ES del propio panel, nada de fuera
+        if re.fullmatch(r"/(vistas|vendor)/[a-z0-9_-]+\.mjs", p):
             return self.estatico(WEB / p.lstrip("/"), "no-cache")
         if re.fullmatch(r"/banderas/[a-z]{2}\.svg", p):
             return self.estatico(WEB / "banderas" / p.split("/")[-1], "public, max-age=604800")

@@ -1,0 +1,20 @@
+{
+  "origen": "https://registry.npmjs.org",
+  "paquetes": {
+    "preact": {
+      "version": "11.3.0",
+      "integridad": "sha512-wVrk8JgYg6prRFvdGssPI+ZDFNKc5sAlihtovQ/9ZiLYgqctQMGCzlXuPUeYuAO7WwjTPLhvsrD+xMrHZqdKfg==",
+      "ficheros": {
+        "preact.mjs": "3185ac4cdac8f2ac8088b68098519f43f52a11ab0e306ee5205fd4c5f61f40b3",
+        "hooks.mjs": "616c0a405a225ecdccd09657c08bb740203787411f52169a3a042cf120b7b52c"
+      }
+    },
+    "htm": {
+      "version": "3.1.1",
+      "integridad": "sha512-983Vyg8NwUE7JkZ6NmOqpCZ+sh1bKv2iYTlUkzlWmA5JD2acKoxd4KVxbMmxX/85mtfdnDmTFoNKcg5DGAvxNQ==",
+      "ficheros": {
+        "htm.mjs": "ab33dd3f38059b9be4d5f5350128eefb2356639c4e0bbe9d9e8b3ba75847e9e4"
+      }
+    }
+  }
+}

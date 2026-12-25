@@ -1,5 +1,6 @@
 "use strict";
-/* El panel de la Fábrica de Contenido. Sin dependencias ni compilación: lo que se escribe es lo que se sirve. */
+/* El panel de la Fábrica de Contenido. Sin compilación: lo que se escribe es lo que se sirve. Las pantallas de siempre están
+   aquí; las nuevas, en vistas/ con Preact (ver MODULOS más abajo y vistas/base.mjs). */
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -309,9 +310,46 @@ function nuevaVersion() {
   document.addEventListener("visibilitychange", () => { if (document.hidden) location.reload(); });
 }
 
+/* ------------------------------------------------------------------ vistas en módulos (Preact) */
+// Las vistas nuevas no se escriben aquí: cada una es un fichero de vistas/ hecho con Preact (vistas/base.mjs dice cómo) y
+// una línea en MODULOS: «ruta: { titulo, icono (del sprite de index.html), modulo (vistas/<modulo>.mjs) }». Sale en la
+// navegación antes de Ajustes, se carga la primera vez que se entra y se desmonta al irse a otra pestaña.
+const MODULOS = {};
+const OYENTES = new Set();
+const CONTEXTO = {
+  api, tostada, esc,
+  estado: () => S,
+  alCambiar: (fn) => { OYENTES.add(fn); return () => OYENTES.delete(fn); },
+};
+let montado = null;                                   // { m, el }: la vista en módulo que está en pantalla
+function avisaModulos(que) {
+  OYENTES.forEach((fn) => { try { fn(que); } catch (e) { console.error(e); } });
+}
+function desmontaModulo() {
+  if (!montado) return;
+  try { montado.m.desmonta?.(montado.el); } catch (e) { console.error(e); }
+  montado = null;
+}
+async function montaModulo(vista) {
+  const el = $("#vista");
+  el.className = "app ancho modulo";
+  el.innerHTML = `<section><p class="nota">Cargando…</p></section>`;
+  let m;
+  try { m = await import(`/vistas/${MODULOS[vista].modulo}.mjs`); } catch (e) {
+    console.error(e);
+    if (S.vista === vista) el.innerHTML = `<section><p class="nota">No se ha podido cargar esta pantalla. Recarga la página.</p></section>`;
+    return;
+  }
+  if (S.vista !== vista) return;                      // se fue a otra pestaña mientras cargaba
+  el.innerHTML = "";
+  montado = { m, el };
+  m.monta(el, CONTEXTO);
+}
+
 /* ------------------------------------------------------------------ esqueleto y rutas */
 function pintaApp() {
-  const enlaces = [["", "inicio", "Estudio"], ["videos", "film", "Tus vídeos"], ["gasto", "grafica", "Gasto"], ["ajustes", "ajustes", "Ajustes"]];
+  const enlaces = [["", "inicio", "Estudio"], ["videos", "film", "Tus vídeos"], ["gasto", "grafica", "Gasto"],
+    ...Object.entries(MODULOS).map(([r, m]) => [r, m.icono, m.titulo]), ["ajustes", "ajustes", "Ajustes"]];
   $("#raiz").innerHTML = `
     <header class="top">
       <a class="marca" href="#/"><span class="logo">${logo()}</span><span><b>${esc(MARCA)}</b><small>${esc(S.ini.lema)}</small></span></a>
@@ -335,7 +373,8 @@ function ruta() {
   if (S.recargar) return location.reload();          // hay código nuevo: la pantalla a la que se va ya sale con él
   const [r, arg] = location.hash.replace(/^#\/?/, "").split("/");
   // la ficha de un vídeo se abre encima de la pestaña en la que se estuviera (y al cerrarla se vuelve a ella)
-  const vista = r === "gasto" ? "gasto" : r === "ajustes" ? "ajustes" : r === "videos" ? "videos" : r === "v" ? (S.vista || "estudio") : "estudio";
+  const vista = r === "gasto" ? "gasto" : r === "ajustes" ? "ajustes" : r === "videos" ? "videos" : r === "v" ? (S.vista || "estudio")
+    : Object.hasOwn(MODULOS, r) ? r : "estudio";
   $$(".nav a, .nav-movil a").forEach((a) => a.classList.toggle("activo", a.dataset.r === (vista === "estudio" ? "" : vista)));
   indicador($(".nav"), "a.activo", "nav");
   if (S.vista !== vista) {
@@ -343,7 +382,9 @@ function ruta() {
     S.vista = vista;
     const pinta = () => {
       if (S.vista !== vista) return;
-      if (vista === "estudio") vistaEstudio(); else if (vista === "videos") vistaVideos(); else if (vista === "gasto") vistaGasto(); else vistaAjustes();
+      desmontaModulo();
+      if (MODULOS[vista]) montaModulo(vista);
+      else if (vista === "estudio") vistaEstudio(); else if (vista === "videos") vistaVideos(); else if (vista === "gasto") vistaGasto(); else vistaAjustes();
       window.scrollTo({ top: 0 });
     };
     if (antes && document.startViewTransition && !QUIETO.matches) document.startViewTransition(pinta); else pinta();
@@ -374,8 +415,8 @@ function conecta() {
   if (S.es) S.es.close();
   const es = new EventSource("/api/eventos");
   S.es = es;
-  es.addEventListener("videos", (e) => { S.videos = JSON.parse(e.data); alVideos(); });
-  es.addEventListener("costes", (e) => { S.costes = JSON.parse(e.data); alCostes(); });
+  es.addEventListener("videos", (e) => { S.videos = JSON.parse(e.data); alVideos(); avisaModulos("videos"); });
+  es.addEventListener("costes", (e) => { S.costes = JSON.parse(e.data); alCostes(); avisaModulos("costes"); });
   es.addEventListener("aviso", (e) => {
     const a = JSON.parse(e.data);
     const v = S.videos.find((x) => x.nombre === a.video);
