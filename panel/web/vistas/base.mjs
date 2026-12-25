@@ -5,7 +5,8 @@
 //     export const { monta, desmonta } = vista(Configuracion);
 //
 // y una línea en MODULOS de app.js (ruta, título, icono). app.js la carga cuando se va a su ruta y la desmonta al salir.
-// `ctx` es lo que app.js le presta: api() (con la cabecera y la sesión ya puestas), tostada(), esc(), estado() (el S de
+// `ctx` es lo que app.js le presta: api() (con la cabecera y la sesión ya puestas), aviso(texto, tono) (una tostada con un
+// texto cualquiera; tostada() recibe HTML), refresca() (vuelve a pedir /api/inicio), esc(), estado() (el S de
 // app.js, solo para leer) y alCambiar(fn) (llama a fn("videos") o fn("costes") cuando el servidor manda novedades de eso;
 // devuelve la función que deja de oír).
 // Las librerías van en ../vendor/ (python panel/librerias.py las cambia de versión): ninguna vista importa de otro sitio.

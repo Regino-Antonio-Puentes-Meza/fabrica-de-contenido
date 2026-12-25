@@ -12,7 +12,7 @@ const logo = () => `<svg viewBox="0 0 32 32" aria-hidden="true"><use href="#i-lo
 const S = {
   ini: null, videos: [], costes: null, vista: null, filtro: "todos", abierto: null, detalle: null, pestana: "progreso",
   pestanaPedida: null, detTimer: null, es: null, conectado: true, paso: 0, guionSucio: false, cuentasLocales: null, login: null,
-  borrador: { ideas: [""], nichos: ["sorpresa"], ids: [1], idioma: null, modelo: null, voz: "", seguido: true },
+  borrador: { ideas: [""], nichos: ["sorpresa"], ids: [1], idioma: null, modelo: null, voz: "", seguido: true, perfil: "" },
   ideaSeq: 1, pensando: {}, relojIdeas: null,
   ideasHechas: [], indic: {}, lateralPrimera: true, dir: null,
 };
@@ -276,7 +276,9 @@ async function entra() {
   if (S.ini.marca) MARCA = S.ini.marca;
   S.videos = S.ini.videos; S.costes = S.ini.costes;
   const p = S.ini.ajustes.produccion;
-  // lo último que se eligió se queda (idioma, su voz, modelo y si se revisa el guion)
+  // el perfil (el último con el que se encargó) pone el idioma, su voz y el modelo; lo demás, lo último que se eligió
+  const pf = perfilDe(S.borrador.perfil || p.perfil);
+  if (pf && !S.borrador.perfil) Object.assign(S.borrador, { perfil: pf.id, idioma: pf.idioma, modelo: pf.modelo, voz: pf.voz });
   S.borrador.idioma = S.borrador.idioma || p.idioma;
   S.borrador.modelo = S.borrador.modelo || p.modelo;
   S.borrador.voz = S.borrador.voz || (p.voces || {})[S.borrador.idioma] || "";
@@ -314,10 +316,14 @@ function nuevaVersion() {
 // Las vistas nuevas no se escriben aquí: cada una es un fichero de vistas/ hecho con Preact (vistas/base.mjs dice cómo) y
 // una línea en MODULOS: «ruta: { titulo, icono (del sprite de index.html), modulo (vistas/<modulo>.mjs) }». Sale en la
 // navegación antes de Ajustes, se carga la primera vez que se entra y se desmonta al irse a otra pestaña.
-const MODULOS = {};
+const MODULOS = {
+  configuracion: { titulo: "Configuración", icono: "capas", modulo: "configuracion" },
+};
 const OYENTES = new Set();
 const CONTEXTO = {
   api, tostada, esc,
+  aviso: (texto, tono = "info") => tostada(esc(texto), tono),     // un texto cualquiera (tostada() recibe HTML)
+  refresca,                                                    // vuelve a pedir /api/inicio (los perfiles del Estudio, por ejemplo)
   estado: () => S,
   alCambiar: (fn) => { OYENTES.add(fn); return () => OYENTES.delete(fn); },
 };
@@ -475,6 +481,21 @@ function faltan() {
   return [!o.claude && "Claude", !o.cartesia && "Cartesia", !o.vast && "Vast.ai"].filter(Boolean);
 }
 
+// un perfil de canal por su id (o el primero, el principal): lo que el Estudio sabe de él (servidor.resumen_perfil)
+const perfilDe = (id) => (S.ini.perfiles || []).find((x) => x.id === id) || (S.ini.perfiles || [])[0] || null;
+function eligePerfil(id) {
+  const pf = perfilDe(id); if (!pf) return;
+  Object.assign(S.borrador, { perfil: pf.id, idioma: pf.idioma, modelo: pf.modelo, voz: pf.voz });
+  recuerda({ perfil: pf.id });
+  pintaCompositor(); pintaLateral(); pintaTop();
+}
+function htmlPerfil() {
+  const lista = S.ini.perfiles || [];
+  if (lista.length < 2) return "";
+  return `<select class="entrada sel-perfil" id="perfil" aria-label="Perfil del canal" title="El perfil pone el idioma, la voz, el modelo, el formato y las plataformas">
+    ${lista.map((x) => `<option value="${esc(x.id)}" ${x.id === S.borrador.perfil ? "selected" : ""}>${esc(x.nombre)}</option>`).join("")}</select>`;
+}
+
 function pintaCompositor() {
   const b = S.borrador, I = S.ini;
   // cada idea lleva un número propio que no cambia aunque se añadan o se quiten otras: por él se sabe cuál está pensando
@@ -483,6 +504,7 @@ function pintaCompositor() {
     <h2>¿Qué vídeo hacemos hoy?</h2>
     <div class="ideas" id="ideas">${b.ideas.map(htmlIdea).join("")}</div>
     <div class="comp-barra">
+      ${htmlPerfil()}
       <div class="sel-idioma" id="selIdioma"><button type="button" class="idioma-btn" id="idiomaBtn" aria-haspopup="listbox" aria-expanded="false" title="Idioma del vídeo">${htmlIdiomaBtn(b.idioma)}</button></div>
       <button type="button" class="mas-btn" id="masBtn" aria-expanded="${S.masAbierto ? "true" : "false"}" aria-controls="masCont" title="Modelo, voz y revisión del guion">${ico("ajustes")}<span id="resumenMas"></span>${ico("abajo")}</button>
       <button class="btn fant peq" id="otraIdea">${ico("mas")}Otra idea</button>
@@ -505,7 +527,8 @@ function pintaCompositor() {
     if (t.matches("textarea[data-i]")) { b.ideas[+t.dataset.i] = t.value; ajustaAlto(t); $("#pista" + t.dataset.i).innerHTML = pistaIdea(t.value); actualizaEstimacion(); }
   };
   comp.onchange = (e) => {
-    if (e.target.id === "voz") { b.voz = e.target.value; recuerda({ voces: { [b.idioma]: b.voz } }); resumenMas(); }
+    if (e.target.id === "perfil") eligePerfil(e.target.value);
+    if (e.target.id === "voz") { b.voz = e.target.value; resumenMas(); }
     if (e.target.id === "revisar") { b.seguido = !e.target.checked; recuerda({ revisar: e.target.checked }); actualizaEstimacion(); resumenMas(); }
   };
   comp.onclick = (e) => {
@@ -518,7 +541,7 @@ function pintaCompositor() {
     else if (t.id === "idiomaBtn") { $(".menu-idiomas") ? cierraIdiomas() : abreIdiomas(); }
     else if (t.id === "masBtn") { S.masAbierto = !S.masAbierto; $("#masCont").hidden = !S.masAbierto; t.setAttribute("aria-expanded", S.masAbierto); }
     else if (t.dataset.idi) eligeIdioma(t.dataset.idi);
-    else if (t.dataset.m) { b.modelo = t.dataset.m; $$("#modelos .modelo").forEach((x) => x.classList.toggle("si", x === t)); recuerda({ modelo: b.modelo }); actualizaEstimacion(); resumenMas();
+    else if (t.dataset.m) { b.modelo = t.dataset.m; $$("#modelos .modelo").forEach((x) => x.classList.toggle("si", x === t)); actualizaEstimacion(); resumenMas();
       S.modeloVisto = null; pintaLateral(); pintaTop(); }
     else if (t.id === "generar") generar();
   };
@@ -529,7 +552,8 @@ function pintaCompositor() {
 function resumenMas() {
   const b = S.borrador, el = $("#resumenMas"); if (!el) return;
   const voz = b.voz || (S.ini.voces?.[b.idioma] || [])[0] || "";
-  el.textContent = `${S.ini.modelos[b.modelo]?.nombre || ""}${voz ? " · " + nombreVoz(voz) : ""} · ${b.seguido ? "directo" : "con revisión"}`;
+  const pf = perfilDe(b.perfil), forma = pf && pf.formato?.clave !== "vertical" ? " · " + ({ horizontal: "16:9", cuadrado: "1:1", retrato: "4:5", libre: `${pf.formato.ancho}×${pf.formato.alto}` }[pf.formato.clave] || "") : "";
+  el.textContent = `${S.ini.modelos[b.modelo]?.nombre || ""}${voz ? " · " + nombreVoz(voz) : ""}${forma} · ${b.seguido ? "directo" : "con revisión"}`;
 }
 // se guarda lo que se elige, para la próxima vez
 let _recuerda = null, _pendiente = {};
@@ -602,8 +626,8 @@ function cierraIdiomas() { $$(".menu-idiomas").forEach((m) => m.remove()); $("#i
 document.addEventListener("click", (e) => { if (!e.target.closest(".menu-idiomas, #idiomaBtn")) cierraIdiomas(); });
 function eligeIdioma(k) {
   const b = S.borrador;
-  b.idioma = k; b.voz = (S.ini.ajustes.produccion.voces || {})[k] || "";
-  recuerda({ idioma: k });
+  const pf = perfilDe(b.perfil);
+  b.idioma = k; b.voz = pf && pf.idioma === k ? pf.voz : "";      // la voz del perfil, si es su acento; si no, la de la casa
   cierraIdiomas();
   const bt = $("#idiomaBtn"); if (!bt) return;
   bt.innerHTML = htmlIdiomaBtn(k);
@@ -758,7 +782,7 @@ function actualizaEstimacion() {
 }
 async function generar() {
   const b = S.borrador;
-  const ideas = b.ideas.map((t, i) => [t.trim(), b.nichos[i]]).filter(([t]) => t).map(([texto, n]) => ({ texto, idioma: b.idioma, modelo: b.modelo,
+  const ideas = b.ideas.map((t, i) => [t.trim(), b.nichos[i]]).filter(([t]) => t).map(([texto, n]) => ({ texto, perfil: b.perfil, idioma: b.idioma, modelo: b.modelo,
     nicho: n && n !== "sorpresa" ? nicho(n).nombre : "", voz: b.voz, modo: b.seguido ? "todo" : "guion" }));
   const g = $("#generar");
   g.disabled = true; g.innerHTML = `<span class="giro"></span>Creando…`; $("#errComp").textContent = "";
@@ -1216,6 +1240,7 @@ function pintaDetalle() {
         <div class="det-fijo">
           <div class="resumen-det"><div class="anillo" id="detAnillo"></div><div class="res-txt"><div id="detCab"></div><div id="detAhora"></div></div></div>
           <div id="detAvisos"></div>
+          <div id="detTope"></div>
           <div class="medidas"><div class="pasos-bar" id="detPasos"></div><div class="coste-det" id="detCoste"></div></div>
         </div>
         <div class="pestanas" id="detPest" role="tablist"></div>
@@ -1225,9 +1250,30 @@ function pintaDetalle() {
   }
   pintaReproductor(d);
   pintaEstadoGrande(d);
+  pintaTope(d);
   pintaPasos(d);
   pon($("#detCoste"), htmlCosteDet(d));
   pintaPestanas();
+}
+
+// El tope de gasto en máquinas del vídeo no dejó seguir (manos.py lo apunta en tope-vast.json): se sube aquí y sigue solo
+function pintaTope(d) {
+  const el = $("#detTope"); if (!el) return;
+  const t = d.tope_vast_alcanzado;
+  const clave = t ? `${t.fecha}|${t.tope}` : "";
+  if (el.dataset.clave === clave) return;                 // no se repinta mientras se escribe el tope nuevo
+  el.dataset.clave = clave;
+  if (!t) { el.innerHTML = ""; return; }
+  const sugerido = Math.ceil((t.gastado + t.pide) * 1.25 * 4) / 4;
+  el.innerHTML = `<div class="aviso-tope" role="alert">${ico("moneda")}<div><b>Ha llegado a su tope de gasto en máquinas (${t.tope.toFixed(2)} $)</b>
+      <span>Lleva unos ${t.gastado.toFixed(2)} $ y lo siguiente podría costar ${t.pide.toFixed(2)} $. Se ha parado ahí, sin gastar más.</span>
+      <div class="fila"><div class="con-unidad"><input class="entrada num" id="topeNuevo" type="number" min="${(t.tope + 0.25).toFixed(2)}" max="50" step="0.25" value="${sugerido.toFixed(2)}" aria-label="Tope nuevo"><span>$</span></div>
+        <button class="btn prim peq" id="subeTope">Subir el tope y seguir</button></div><div class="err" id="topeErr"></div></div></div>`;
+  $("#subeTope").onclick = async () => {
+    const b = $("#subeTope"); b.disabled = true; $("#topeErr").textContent = "";
+    try { await api(`/api/videos/${encodeURIComponent(d.nombre)}/tope`, { tope: Number($("#topeNuevo").value) }); tostada("Tope subido: el vídeo sigue", "run"); await cargaDetalle(false); }
+    catch (e) { $("#topeErr").textContent = e.message; b.disabled = false; }
+  };
 }
 
 /* Los controles del vídeo de la ficha, propios. En el móvil el vídeo mide poco más de cien píxeles de ancho y los del
@@ -1307,6 +1353,10 @@ function pintaReproductor(d) {
       medio.innerHTML = `<div class="pantalla"><div class="vacia"><div>${ico(d.estado === "revision" ? "mic" : "chispa")}<b>${esc(recorta(d.titulo, 90))}</b>
         <span style="font-size:13px" id="repTxt"></span></div></div></div>`;
     }
+    // la forma del vídeo, la de su encargo (los de antes, vertical)
+    const f = d.encargo?.formato, ancha = f && f.ancho && f.alto && f.ancho >= f.alto;
+    $$(".pantalla", medio).forEach((x) => { if (f?.ancho && f?.alto) x.style.aspectRatio = `${f.ancho} / ${f.alto}`; x.classList.toggle("ancha", !!ancha); });
+    rep.classList.toggle("ancho", !!ancha);
   }
   // debajo: las descargas (cuando ya hay vídeo), qué son las fotos y las fuentes de la historia
   const pie = src ? `<div class="rep-acc"><a class="btn peq" href="${esc(src)}?descargar=1">${ico("descargar")}Descargar MP4</a>
@@ -1654,7 +1704,6 @@ function pintaTablaGasto() {
 function vistaAjustes() {
   const a = S.ini.ajustes, I = S.ini, cl = I.claude || {};
   $("#vista").className = "app ancho ajustes";
-  const opt = (obj, sel) => Object.entries(obj).map(([k, v]) => `<option value="${k}" ${k === sel ? "selected" : ""}>${esc(v.nombre || v)}</option>`).join("");
   $("#vista").innerHTML = `<section>
     <h1 class="grande" style="margin-bottom:22px">Ajustes</h1>
     <div class="tarjeta pad bloque entra" style="--i:0"><div class="titulo-sec"><h2>Cuentas</h2></div>
@@ -1676,8 +1725,7 @@ function vistaAjustes() {
       ${htmlALaVez()}
       <div class="ajuste"><div class="txt"><b>Seguir solo cuando vuelva el cupo</b></div>
         <div class="ctl"><label class="interruptor"><input type="checkbox" data-aj="produccion.reanudar_solo" ${a.produccion.reanudar_solo ? "checked" : ""}><span></span></label></div></div>
-      <div class="ajuste"><div class="txt"><b>Modelo por defecto</b></div><div class="ctl"><select class="entrada" data-aj="produccion.modelo" style="width:auto">${opt(I.modelos, a.produccion.modelo)}</select></div></div>
-      <div class="ajuste"><div class="txt"><b>Idioma por defecto</b></div><div class="ctl"><select class="entrada" data-aj="produccion.idioma" style="width:auto">${opt(I.idiomas, a.produccion.idioma)}</select></div></div>
+      <div class="ajuste"><div class="txt"><b>Idioma, voz, modelo, formato y plataformas</b><span>Van con cada perfil de canal</span></div><div class="ctl"><a class="btn peq" href="#/configuracion">Configuración</a></div></div>
       <div class="ajuste"><div class="txt"><b>Saldo bajo en Vast.ai</b><span>Avisa por debajo de</span></div>
         <div class="ctl"><div class="con-unidad"><input class="entrada num" data-aj="vast.aviso_saldo" type="number" min="0" step="0.5" value="${a.vast.aviso_saldo}" aria-label="Saldo mínimo"><span>$</span></div></div></div>
     </div>

@@ -1548,3 +1548,87 @@ select.entrada.mini { background-position: right 8px center; background-size: 14
   .comp-barra .estim { flex: 1 1 150px; min-width: 0; max-width: none; }
   .comp-barra #generar { margin-left: auto; }
 }
+
+/* ---------- Configuración (vistas/configuracion.mjs): los perfiles a la izquierda, el editor a la derecha ---------- */
+.conf-cab { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 18px; }
+.conf-cab p { margin: 4px 0 0; max-width: 70ch; }
+.conf-rejilla { display: grid; grid-template-columns: minmax(220px, 280px) minmax(0, 1fr); gap: 18px; align-items: start; }
+.conf-perfiles { display: flex; flex-direction: column; gap: 8px; position: sticky; top: calc(var(--alto-top, 64px) + 12px); }
+.conf-perfil { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; text-align: left; padding: 10px 12px; border-radius: var(--r2);
+  border: 1px solid var(--line); background: var(--s2); cursor: pointer; }
+.conf-perfil:hover { border-color: var(--line2); }
+.conf-perfil.si { border-color: rgba(255,51,85,.55); box-shadow: 0 0 0 3px rgba(255,51,85,.12); }
+.conf-perfil.archivado { opacity: .6; }
+.conf-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.chip.peq { padding: 1px 7px; font-size: 11px; }
+.chip.si { color: #ffd0d8; background: rgba(255,51,85,.12); border-color: rgba(255,51,85,.3); }
+.conf-archivados { font-size: 13px; color: var(--muted); display: flex; gap: 6px; align-items: center; margin-top: 4px; }
+.conf-acciones { display: flex; gap: 6px; }
+.conf-lema { margin: -8px 0 10px; font-size: 13.5px; }
+.pestanas button.con-error { color: var(--red); }
+.pestanas button.con-error::after { content: " •"; }
+.conf-campo { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 8px 20px; padding: 14px 0; border-top: 1px solid var(--line); align-items: start; }
+.conf-campo.ancho { grid-template-columns: 1fr; }
+.conf-campo .txt { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.conf-campo .txt p { flex-basis: 100%; margin: 2px 0 0; font-size: 13px; }
+.conf-campo .ctl { min-width: 0; }
+.conf-campo.mal .entrada { border-color: rgba(255,92,92,.7); }
+.conf-error { color: var(--red); font-size: 13px; margin: 6px 0 0; }
+.conf-ayuda { width: 20px; height: 20px; border-radius: 50%; border: 1px solid var(--line2); background: transparent; color: var(--muted); font-size: 12px; font-weight: 800;
+  cursor: pointer; line-height: 1; padding: 0; }
+.conf-ayuda[aria-expanded="true"] { color: var(--text); border-color: var(--amber); }
+.conf-varios { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip-elige { display: inline-flex; align-items: center; gap: 6px; padding: 6px 11px; border-radius: 999px; border: 1px solid var(--line2); background: var(--s2);
+  font-size: 13px; cursor: pointer; user-select: none; }
+.chip-elige input { position: absolute; opacity: 0; pointer-events: none; }
+.chip-elige.si { border-color: rgba(255,51,85,.55); background: rgba(255,51,85,.12); color: #ffe1e6; }
+.chip-elige:has(input:focus-visible) { outline: 2px solid var(--amber); outline-offset: 2px; }
+.conf-etiquetas { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.conf-etiquetas .chip button { border: 0; background: transparent; color: inherit; cursor: pointer; padding: 0 0 0 2px; font-size: 14px; }
+.conf-etiquetas .entrada { flex: 1 1 180px; width: auto; }
+.conf-formas { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin-bottom: 8px; }
+.conf-forma { display: flex; flex-direction: column; gap: 6px; padding: 12px; border-radius: var(--r2); border: 1px solid var(--line); background: var(--s2); text-align: left; cursor: pointer; }
+.conf-forma .caja { height: 74px; display: flex; align-items: center; justify-content: center; }
+.conf-forma .caja span { display: block; max-width: 100%; max-height: 100%; border-radius: 6px; border: 2px solid var(--line2); background: rgba(255,255,255,.04); }
+.conf-forma small { color: var(--muted); font-size: 12px; line-height: 1.35; }
+.conf-forma.si { border-color: rgba(255,51,85,.55); box-shadow: 0 0 0 3px rgba(255,51,85,.12); }
+.conf-forma.si .caja span { border-color: var(--amber); background: rgba(255,51,85,.1); }
+.conf-forma.bloqueado { opacity: .5; }
+.conf-plataformas { display: flex; flex-direction: column; gap: 10px; }
+.conf-plat { border: 1px solid var(--line); border-radius: var(--r2); padding: 12px 14px; background: var(--s2); }
+.conf-plat.si { border-color: var(--line2); }
+.conf-plat > p { margin: 4px 0 0; font-size: 13px; }
+.conf-plat-cab { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; cursor: pointer; }
+.conf-plat-cab img { border-radius: 6px; }
+.conf-plat .conf-campo:first-of-type { margin-top: 8px; }
+.conf-global { margin-top: 8px; }
+.conf-global input[type="range"] { width: min(320px, 100%); vertical-align: middle; accent-color: var(--amber); }
+.conf-turnos h3 { font-size: 15px; margin: 16px 0 6px; }
+.conf-turnos ul { margin: 0; padding-left: 18px; }
+.conf-turnos li { margin: 3px 0; }
+.conf-turnos li::first-letter { text-transform: uppercase; }
+.conf-barra { position: sticky; bottom: 12px; display: flex; align-items: center; justify-content: flex-end; gap: 10px; margin-top: 18px; padding: 10px 12px;
+  border-radius: var(--r2); border: 1px solid var(--line); background: rgba(24,24,24,.94); backdrop-filter: blur(8px); }
+.conf-barra > span { margin-right: auto; font-size: 13px; }
+.conf-barra.sucio { border-color: rgba(255,51,85,.45); }
+@media (max-width: 860px) {
+  .conf-rejilla { grid-template-columns: 1fr; }
+  .conf-perfiles { position: static; }
+  .conf-campo { grid-template-columns: 1fr; }
+  .conf-cab { flex-direction: column; }
+  .conf-barra { bottom: calc(var(--nav) + 10px); }
+}
+/* el perfil del canal, en el compositor del Estudio (solo si hay más de uno) */
+.comp-barra .sel-perfil { width: auto; max-width: 190px; padding: 9px 12px; font-weight: 700; font-size: 14px; }
+/* el aviso del tope de gasto de un vídeo, en su ficha */
+.aviso-tope { display: flex; gap: 12px; padding: 12px 14px; margin: 10px 0; border-radius: var(--r2); border: 1px solid rgba(255,200,61,.35); background: rgba(255,200,61,.08); }
+.aviso-tope > svg.i { color: var(--yellow); margin-top: 2px; }
+.aviso-tope b { display: block; }
+.aviso-tope span { font-size: 13.5px; color: var(--muted); }
+.aviso-tope .fila { display: flex; gap: 8px; align-items: center; margin-top: 8px; flex-wrap: wrap; }
+.aviso-tope .con-unidad .entrada { width: 110px; }
+/* un vídeo horizontal o cuadrado en la ficha: a lo ancho de su columna, no a la altura */
+.reproductor .pantalla.ancha { height: auto !important; width: 100% !important; max-height: none; }
+.reproductor.ancho #repMedio { flex: none; min-height: 0; align-items: flex-start; }
+.cajon .cuerpo:has(> .reproductor.ancho) { --col: 440px; }
+@media (max-width: 860px) { .cajon .cuerpo:has(> .reproductor.ancho) { --col: 100%; } }

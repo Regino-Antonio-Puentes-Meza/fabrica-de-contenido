@@ -33,6 +33,7 @@ from urllib.parse import urlparse
 
 from nucleo import DATOS, IDIOMAS, MODELOS, VIDEOS, cola, escribe_json, lee_json, lineas_json, mtime
 import publicacion  # de herramientas/ (nucleo la pone en el camino)
+import formatos as _formatos  # también de herramientas/
 
 # los pasos que ve la pantalla: clave, nombre, qué hace
 PASOS = [
@@ -1054,7 +1055,12 @@ class Estados:
             ("descripcion", (v / "renders" / "descripcion.txt").is_file())) if ok}
         hojas = sorted((v / "renders" / "hojas").glob("*.jpg")) if (v / "renders" / "hojas").is_dir() else []
         r.update({
-            "encargo": {k: e.get(k) for k in ("idea", "nicho", "fuente_url", "idioma", "modelo", "voz", "duracion_max", "creado")},
+            "encargo": {**{k: e.get(k) for k in ("idea", "nicho", "fuente_url", "idioma", "modelo", "voz", "duracion_max", "creado",
+                                                 "plataformas", "contenido", "tono", "perfil", "tope_vast")},
+                        # el tamaño, también el de un encargo de antes (formatos.py: sin formato, 1080x1920)
+                        "formato": {k: _formatos.reglas(e)[k] for k in ("formato", "ancho", "alto", "nombre")}},
+            # el tope de gasto del vídeo no dejó alquilar una máquina (manos.py): se enseña para subirlo y seguir
+            "tope_vast_alcanzado": lee_json(v / "tope-vast.json", None),
             "guion": texto("guion.txt", 8000), "fuentes": fuentes[:14],
             "verificacion": m.group(0).strip("#*- ")[:300] if m else "",
             "voz_info": lee_json(v / "voz" / "voz.json", {}) or {}, "criticas": criticas,

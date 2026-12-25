@@ -44,12 +44,17 @@ import empuje  # noqa: E402
 from costes import Costes  # noqa: E402
 from trabajos import ErrorTrabajo, Trabajos, maquina  # noqa: E402
 from videos import Estados, foto_de, ultima_foto  # noqa: E402
+import esquema  # noqa: E402
+from perfiles import ErrorPerfil, Perfiles, Programador, proximos  # noqa: E402
 
 CUENTAS = Cuentas()
 COSTES = Costes(CUENTAS)
 TRABAJOS = Trabajos(CUENTAS, COSTES)
 ESTADOS = Estados(TRABAJOS, COSTES)
 TRABAJOS.estados = ESTADOS
+PERFILES = Perfiles()
+TRABAJOS.perfiles = PERFILES
+TRABAJOS.programador = Programador(PERFILES, TRABAJOS.crea)
 COSTES.estados = ESTADOS
 GALLETA = "nocturno"
 _CACHE_LISTA = {"t": 0.0, "v": []}
@@ -120,7 +125,45 @@ def inicio() -> dict:
             "planes_claude": PLANES_CLAUDE, "planes_cartesia": PLANES_CARTESIA, "ajustes": AJUSTES.d, "voces": voces(),
             "claves": estado_claves(), "claude": CUENTAS.estado_claude(), "videos": v, "costes": COSTES.resumen(v),
             "onboarding": onboarding(), "avisos": TRABAJOS.avisos[-10:], "ahora": time.time(), "nichos": generador.lista(), "sonidos": sonidos(),
-            "a_la_vez": {m: TRABAJOS.a_la_vez(m) for m in MODELOS}, "maquina": maquina(), "tiempos": ESTADOS.tiempos(), "empuje": empuje.clave_publica()}
+            "a_la_vez": {m: TRABAJOS.a_la_vez(m) for m in MODELOS}, "maquina": maquina(), "tiempos": ESTADOS.tiempos(), "empuje": empuje.clave_publica(),
+            "perfiles": [resumen_perfil(p) for p in PERFILES.lista()]}
+
+
+def ajustes_malos(cambios: dict) -> str:
+    """Qué está mal en unos cambios de ajustes ( si nada): lo que se guarda tiene que ser del tipo y el rango que se usa."""
+    prod, vast = cambios.get("produccion") or {}, cambios.get("vast") or {}
+    num = lambda x: isinstance(x, (int, float)) and not isinstance(x, bool)          # noqa: E731
+    if "tope_cupo" in prod and not (num(prod["tope_cupo"]) and 40 <= prod["tope_cupo"] <= 100):
+        return "El tope del cupo va del 40 al 100 %"
+    if "max_min" in prod and not (num(prod["max_min"]) and 10 <= prod["max_min"] <= 1440):
+        return "El tiempo máximo de un vídeo va de 10 a 1440 minutos"
+    if "modelo" in prod and prod["modelo"] not in MODELOS:
+        return "Ese modelo no está disponible"
+    if "idioma" in prod and prod["idioma"] not in IDIOMAS:
+        return "Ese idioma no está disponible"
+    for k in ("revisar", "reanudar_solo"):
+        if k in prod and not isinstance(prod[k], bool):
+            return "Ese ajuste es sí o no"
+    if "voces" in prod and not (isinstance(prod["voces"], dict) and all(isinstance(v, str) for v in prod["voces"].values())):
+        return "Las voces no valen"
+    if "perfil" in prod and not (isinstance(prod["perfil"], str) and len(prod["perfil"]) <= 48):
+        return "Ese perfil no vale"
+    if "aviso_saldo" in vast and not (num(vast["aviso_saldo"]) and 0 <= vast["aviso_saldo"] <= 1000):
+        return "El aviso de saldo va de 0 a 1000 $"
+    return ""
+
+
+def resumen_perfil(p: dict) -> dict:
+    """Lo que el Estudio necesita de un perfil para encargar con él (el perfil entero, en /api/perfiles)."""
+    return {"id": p["id"], "nombre": p["nombre"], "idioma": p["canal"]["idioma"], "voz": p["canal"]["voz"], "nicho": p["canal"]["nicho"],
+            "modelo": p["costes"]["modelo"], "formato": p["formato"], "plataformas": p["plataformas"]["activas"],
+            "contenido": p["contenido"]["tipo"], "programacion": p["programacion"]["activa"]}
+
+
+def perfiles_y_turnos() -> dict:
+    todos = PERFILES.lista(con_archivados=True)
+    return {"perfiles": todos, "programacion": {p["id"]: {"proximos": proximos(p), "hechos": dict(sorted(
+        (TRABAJOS.programador.estado(p["id"]).get("hechos") or {}).items())[-10:])} for p in todos}}
 
 
 # ------------------------------------------------------------------------------------------------ HTTP
@@ -341,6 +384,10 @@ class Panel(BaseHTTPRequestHandler):
                 for x in v]})
         if p == "/api/claude/cuentas":
             return self.json({"cuentas": CUENTAS.cuentas_locales(), "actual": CUENTAS.estado_claude()})
+        if p == "/api/config/esquema":
+            return self.json(esquema.esquema())
+        if p == "/api/perfiles":
+            return self.json(perfiles_y_turnos())
         m = re.fullmatch(r"/api/videos/([a-z0-9-]+)", p)
         if m:
             d = ESTADOS.detalle(m.group(1))
@@ -441,12 +488,20 @@ class Panel(BaseHTTPRequestHandler):
             ideas = d.get("ideas") or []
             if not ideas or not isinstance(ideas, list) or len(ideas) > 30:
                 return self.error("Escribe al menos una idea")
+            # solo lo que puede elegir quien encarga (lo demás, como `programado`, lo pone el panel)
+            ideas = [{k: v for k, v in i.items() if k in ("texto", "perfil", "idioma", "modelo", "voz", "nicho", "modo")
+                      and isinstance(v, str)} for i in ideas if isinstance(i, dict)]
             nombres = TRABAJOS.crea(ideas)
             _CACHE_LISTA["t"] = 0
             return self.json({"ok": True, "nombres": nombres})
         m = re.fullmatch(r"/api/videos/([a-z0-9-]+)/accion", p)
         if m:
             r = TRABAJOS.accion(m.group(1), str(d.get("accion") or ""))
+            _CACHE_LISTA["t"] = 0
+            return self.json(r)
+        m = re.fullmatch(r"/api/videos/([a-z0-9-]+)/tope", p)
+        if m:
+            r = TRABAJOS.sube_tope(m.group(1), d.get("tope"))
             _CACHE_LISTA["t"] = 0
             return self.json(r)
         m = re.fullmatch(r"/api/videos/([a-z0-9-]+)/feedback", p)
@@ -478,9 +533,32 @@ class Panel(BaseHTTPRequestHandler):
             cambios = d.get("cambios") or {}
             permitidas = {"claude", "cartesia", "vast", "vps", "produccion", "onboarding"}
             cambios = {k: v for k, v in cambios.items() if k in permitidas and isinstance(v, dict)}
+            malo = ajustes_malos(cambios)
+            if malo:
+                return self.error(malo)
             AJUSTES.cambia(cambios)
             # el tope del cupo cambia cuántos caben a la vez: Ajustes rehace sus números con esto
             return self.json({"ok": True, "ajustes": AJUSTES.d, "a_la_vez": {m: TRABAJOS.a_la_vez(m) for m in MODELOS}})
+        if p == "/api/perfiles" or re.fullmatch(r"/api/perfiles/[a-z0-9-]+", p):
+            try:
+                pid = p.rsplit("/", 1)[1] if p != "/api/perfiles" else None
+                perfil = PERFILES.guarda(pid, d.get("perfil") if isinstance(d.get("perfil"), dict) else {})
+            except ErrorPerfil as e:
+                return self.json({"ok": False, "error": str(e), "errores": e.errores}, 400)
+            return self.json({"ok": True, "perfil": perfil, **perfiles_y_turnos()})
+        m = re.fullmatch(r"/api/perfiles/([a-z0-9-]+)/accion", p)
+        if m:
+            accion = str(d.get("accion") or "")
+            try:
+                if accion == "duplicar":
+                    perfil = PERFILES.duplica(m.group(1))
+                elif accion in ("archivar", "restaurar"):
+                    perfil = PERFILES.archiva(m.group(1), accion == "archivar")
+                else:
+                    return self.error("Acción desconocida")
+            except ErrorPerfil as e:
+                return self.error(str(e))
+            return self.json({"ok": True, "perfil": perfil, **perfiles_y_turnos()})
         if p == "/api/claves":
             nombre, valor = str(d.get("nombre") or ""), str(d.get("valor") or "").strip()
             if nombre not in SERVICIOS:

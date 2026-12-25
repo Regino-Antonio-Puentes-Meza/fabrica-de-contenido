@@ -96,6 +96,8 @@ class Trabajos:
         self.cuentas = cuentas
         self.costes = costes
         self.estados = None                       # videos.Estados (inyectado)
+        self.perfiles = None                      # perfiles.Perfiles (inyectado: sin él, como antes de los perfiles)
+        self.programador = None                   # perfiles.Programador (inyectado)
         self.ruta = DATOS / "trabajos.json"
         self.d: dict = lee_json(self.ruta, {}) or {}
         self._cerrojo = threading.RLock()
@@ -133,13 +135,24 @@ class Trabajos:
 
     # -- crear --
     def crea(self, ideas: list[dict]) -> list[str]:
+        """Una idea: {texto (la idea o un enlace), perfil, idioma, modelo, voz, nicho, modo}. Lo que no traiga lo pone su perfil
+        (perfiles.py; sin perfil, el principal). Una idea sin texto vale si hay nicho (en la idea o en el perfil): el agente
+        busca la historia dentro de él (así encarga la programación)."""
+        import perfiles as _perfiles
         nombres = []
         for idea in ideas:
             texto = (idea.get("texto") or "").strip()
-            if not texto:
+            perfil = None
+            if self.perfiles is not None:
+                try:
+                    perfil = self.perfiles.lee(idea["perfil"]) if idea.get("perfil") else self.perfiles.por_defecto()
+                except _perfiles.ErrorPerfil as e:
+                    raise ErrorTrabajo(str(e))
+            nicho = (idea.get("nicho") or "").strip() or (perfil["canal"]["nicho"] if perfil else "")
+            if not texto and not nicho:
                 continue
-            idioma = idea.get("idioma") or AJUSTES.get("produccion", "idioma")
-            modelo = idea.get("modelo") or AJUSTES.get("produccion", "modelo")
+            idioma = idea.get("idioma") or (perfil["canal"]["idioma"] if perfil else AJUSTES.get("produccion", "idioma"))
+            modelo = idea.get("modelo") or (perfil["costes"]["modelo"] if perfil else AJUSTES.get("produccion", "modelo"))
             if modelo not in MODELOS:
                 raise ErrorTrabajo("Ese modelo no está disponible")
             url = URL.search(texto)
@@ -148,22 +161,35 @@ class Trabajos:
                 raise ErrorTrabajo("Los vídeos de YouTube, TikTok, Instagram o Facebook no se pueden usar como fuente: los servidores no "
                                    "pueden descargarlos. Pega un artículo, la transcripción o la idea con tus palabras.")
             idea_txt = URL.sub("", texto).strip() if fuente else texto
-            base = slug(idea_txt or fuente.split("//", 1)[-1])
+            base = slug(idea_txt or fuente.split("//", 1)[-1] or nicho)
             nombre = f"{base}-{secrets.token_hex(2)}"
-            args = [PYTHON, RAIZ / "fabrica.py", "nuevo", nombre, "--idioma", idioma, "--modelo", modelo]
+            fichero_perfil = None
+            if perfil:
+                args = [PYTHON, RAIZ / "fabrica.py", "nuevo", nombre,
+                        *_perfiles.args_de(perfil, {**idea, "idioma": idioma, "modelo": modelo, "nicho": nicho})]
+                fichero_perfil = DATOS / f"perfil-{nombre}.json"
+                escribe_json(fichero_perfil, _perfiles.instantanea(perfil))
+                args += ["--perfil", fichero_perfil]
+            else:                                      # sin perfiles (un panel de antes, una prueba): como siempre
+                args = [PYTHON, RAIZ / "fabrica.py", "nuevo", nombre, "--idioma", idioma, "--modelo", modelo]
+                if nicho:
+                    args += ["--nicho", nicho[:200]]
+                if (idea.get("voz") or "").strip():
+                    args += ["--voz", idea["voz"].strip()]
             if idea_txt:
                 args += ["--idea", idea_txt[:1500]]
             if fuente:
                 args += ["--fuente", fuente]
-            if (idea.get("nicho") or "").strip():
-                args += ["--nicho", idea["nicho"].strip()[:200]]
-            if (idea.get("voz") or "").strip():
-                args += ["--voz", idea["voz"].strip()]
-            r = corre(args, timeout=180)
+            try:
+                r = corre(args, timeout=180)
+            finally:
+                if fichero_perfil:
+                    fichero_perfil.unlink(missing_ok=True)
             if r.returncode != 0 or not (VIDEOS / nombre / "encargo.json").is_file():
                 raise ErrorTrabajo("No se pudo crear el vídeo: " + (r.stderr or r.stdout)[-300:])
             modo = idea.get("modo") or "guion"
-            self._pon(nombre, estado="nuevo", creado=time.time(), modo=modo)
+            self._pon(nombre, estado="nuevo", creado=time.time(), modo=modo,
+                      perfil=perfil["id"] if perfil else None, programado=idea.get("programado"))
             if modo in ("guion", "todo"):
                 self.encola(nombre, 3 if modo == "guion" else 8)
             nombres.append(nombre)
@@ -290,6 +316,12 @@ class Trabajos:
                     self.paso()
                 except Exception as e:
                     print("trabajos:", e)
+                try:                                  # fuera del cerrojo: encargar llama a fabrica.py y tarda
+                    if self.programador is not None:
+                        for n in self.programador.paso():
+                            self._aviso(n, "Encargado por la programación de su perfil", "info")
+                except Exception as e:
+                    print("programación:", e)
                 time.sleep(5)
         threading.Thread(target=gira, name="trabajos", daemon=True).start()
 
@@ -472,6 +504,25 @@ class Trabajos:
             self._aviso(n, *textos[e], movil=True)
 
     # -- acciones --
+    def sube_tope(self, n: str, tope) -> dict:
+        """Sube el tope de gasto en máquinas de un vídeo (el que manos.py no dejó pasar) y lo pone a seguir si estaba parado.
+        Es lo único del encargo que el panel cambia después de crearlo, y solo cuando lo pide quien lo encargó."""
+        ruta = VIDEOS / n / "encargo.json"
+        e = lee_json(ruta)
+        if not isinstance(e, dict):
+            raise ErrorTrabajo("Ese vídeo no existe")
+        if isinstance(tope, bool) or not isinstance(tope, (int, float)) or not 0 < tope <= 50:
+            raise ErrorTrabajo("El tope va de 0 a 50 $")
+        if tope <= float(e.get("tope_vast") or 0):
+            raise ErrorTrabajo(f"Tiene que ser más que el de ahora ({float(e.get('tope_vast') or 0):g} $)")
+        e["tope_vast"] = round(float(tope), 2)
+        escribe_json(ruta, e)
+        (VIDEOS / n / "tope-vast.json").unlink(missing_ok=True)
+        t = self.de(n)
+        if not t.get("pid_vivo") and t.get("estado") != "en_cola":
+            self.accion(n, "reanudar")
+        return {"ok": True, "tope_vast": e["tope_vast"]}
+
     def accion(self, n: str, que: str) -> dict:
         if not (VIDEOS / n / "encargo.json").is_file():
             raise ErrorTrabajo("Ese vídeo no existe")
