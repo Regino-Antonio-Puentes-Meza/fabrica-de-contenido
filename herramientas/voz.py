@@ -5,6 +5,8 @@
                                       [--duracion-max 59.5]   el tope del vídeo; por defecto, el de su encargo.json (0: sin tope)
     python voz.py <carpeta del vídeo> --pps 3.8              solo volver a apretar (no gasta crédito)
     python voz.py <carpeta del vídeo> --idioma es-MX --voces rey=laura,reina=ramon     un guion con varios personajes (abajo)
+    python voz.py <carpeta del vídeo> --idioma es-MX --voz laura,ramon,alonso          lo mismo sin nombrar personajes: una voz por
+                                                            cada uno, por orden de aparición (con un guion de un solo narrador, vale la 1.ª)
     python voz.py voces [--idioma es-ES]                    las voces de la casa para cada idioma
     python voz.py catalogo es-MX [palabra] [--genero f|m|n] [--cuantas 15] [--actualizar]
                                                             todas las voces de Cartesia de un idioma o acento (es, es-MX, en-GB...),
@@ -255,7 +257,7 @@ def _voz_de(idioma: str, pedida: str | None) -> tuple[str, str]:
         if voz_id == pedida:
             return nombre, voz_id
     if not re.fullmatch(r"[0-9a-fA-F-]{32,40}", pedida):      # no es un id: ¿el nombre de una voz del catálogo (laura, ximena…)?
-        for v in idiomas.buscar(idioma):
+        for v in idiomas.buscar(idioma.split("-")[0]):      # las del idioma entero: el panel ofrece también las de otros acentos
             if idiomas._nombre(v) == pedida.lower():
                 return pedida.lower(), v["id"]
     return pedida, pedida               # un id del catálogo
@@ -298,13 +300,16 @@ def _pares(valor: str | None) -> dict[str, str]:
     return salida
 
 
-def asigna_voces(idioma: str, personajes: list[str], pedidas: dict[str, str], previas: dict[str, str]) -> dict[str, tuple[str, str]]:
-    """{personaje: (nombre, id)}. Las pedidas (o las de la vez anterior) mandan; al resto se le da una voz de la casa que
-    no use otro (si hay más personajes que voces, se repiten)."""
+def asigna_voces(idioma: str, personajes: list[str], pedidas: dict[str, str], previas: dict[str, str],
+                 grupo: list[str] | None = None) -> dict[str, tuple[str, str]]:
+    """{personaje: (nombre, id)}. Manda lo que se pide: `--voces personaje=voz` y, para los que no se nombran, la lista de
+    `--voz a,b,c` por orden de aparición; después, la voz de la vez anterior; al resto se le da una voz de la casa que no
+    use otro (si hay más personajes que voces, se repiten)."""
     casa = list((VOCES.get(idioma) or idiomas.voces_de(idioma) or VOCES["en"]).items())
     voces: dict[str, tuple[str, str]] = {}
+    del_grupo = iter(grupo or [])
     for p in personajes:
-        pedida = pedidas.get(p) or previas.get(p)
+        pedida = pedidas.get(p) or (next(del_grupo, None) if grupo else None) or previas.get(p)
         if pedida:
             voces[p] = _voz_de(idioma, pedida)
     usadas = {i for _, i in voces.values()}
@@ -418,7 +423,7 @@ def main() -> None:
     voces: dict[str, tuple[str, str]] = {}
     if turnos:
         voces = asigna_voces(idioma, list(dict.fromkeys(t["personaje"] for t in turnos)), _pares(_arg("--voces")),
-                             ficha.get("voces") or {})
+                             ficha.get("voces") or {}, [x.strip() for x in (_arg("--voz") or "").split(",") if x.strip()])
         nombre, voz_id = " + ".join(f"{p}: {n}" for p, (n, _) in voces.items()), "dialogo"
         texto = " ".join(t["texto"] for t in turnos)
         pcm, palabras, llamadas = ensambla(turnos, voces, idioma, dvoz, "--rehacer" in sys.argv)
@@ -426,7 +431,7 @@ def main() -> None:
         crudas.write_text(json.dumps(palabras, ensure_ascii=False, indent=1), encoding="utf-8")
         pedir = llamadas > 0
     else:
-        nombre, voz_id = _voz_de(idioma, _arg("--voz", ficha.get("voz_id")))
+        nombre, voz_id = _voz_de(idioma, (_arg("--voz") or "").split(",")[0].strip() or ficha.get("voz_id"))   # con varias, la primera
         texto = " ".join(linea.strip() for linea in crudo.splitlines() if linea.strip())
         pedir = ("--rehacer" in sys.argv or not cruda.exists() or not crudas.exists() or ficha.get("voz_id") != voz_id
                  or ficha.get("texto") != texto)

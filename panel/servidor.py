@@ -75,20 +75,37 @@ def lista() -> list[dict]:
 _VOCES: tuple[float, dict] = (0.0, {})
 
 
-def voces() -> dict:
-    """Los narradores de cada acento: los de la casa (voz.py) y, en los demás, los del catálogo de Cartesia (guardado una
-    semana; sin clave de Cartesia, ninguno, y el vídeo coge la de la casa cuando la haya)."""
+def voces_todas() -> dict:
+    """{"voces": {acento: [nombres]}, "info": {acento: {nombre: {g: F|M|N, n: nativa}}}, "aviso": str}. Las voces de cada acento:
+    las de la casa (voz.py) y las del catálogo de Cartesia (guardado una semana), de cualquier género. Sin clave o sin red no
+    hay catálogo: `aviso` dice por qué, y se vuelve a intentar a los 20 s (con catálogo, a los 10 min)."""
     global _VOCES
-    if time.time() - _VOCES[0] < 600:
+    ahora = time.time()
+    if _VOCES[1] and ahora - _VOCES[0] < (600 if _VOCES[1]["voces"].get("es-ES") and not _VOCES[1]["aviso"] else 20):
         return _VOCES[1]
     try:
         import voz
         import idiomas
-        d = {idi: list((voz.VOCES.get(idi) or idiomas.voces_de(idi)).keys()) for idi in IDIOMAS}
-        _VOCES = (time.time(), d)
+        nombres, info = {}, {}
+        hay_catalogo = bool(idiomas.catalogo())          # una vez, antes del bucle: sin clave o sin red falla una sola vez
+        for idi in IDIOMAS:
+            casa = list((voz.VOCES.get(idi) or {}).keys())
+            extra = idiomas.lista_panel(idi) if hay_catalogo else []
+            nombres[idi] = casa + [e["nombre"] for e in extra if e["nombre"] not in casa]
+            info[idi] = {**{n: {"g": "M", "n": True} for n in casa}, **{e["nombre"]: {"g": e["genero"], "n": e["nativa"]} for e in extra if e["nombre"] not in casa}}
+        aviso = ""
+        if not hay_catalogo:
+            aviso = ("No se pudo leer el catálogo de Cartesia" + (f": {idiomas.ULTIMO_ERROR}" if idiomas.ULTIMO_ERROR else "")
+                     + ". Comprueba la clave en Ajustes; mientras, se usa la voz de la casa.")
+        d = {"voces": nombres, "info": info, "aviso": aviso}
+        _VOCES = (ahora, d)
         return d
-    except Exception:
-        return {idi: [] for idi in IDIOMAS}
+    except Exception as e:
+        return {"voces": {idi: [] for idi in IDIOMAS}, "info": {}, "aviso": f"No se pudo leer las voces: {str(e)[:120]}"}
+
+
+def voces() -> dict:
+    return voces_todas()["voces"]
 
 
 def sonidos() -> str | None:
@@ -123,7 +140,7 @@ def codigo() -> str:
 def inicio() -> dict:
     v = lista()
     return {"marca": MARCA, "lema": LEMA, "version": VERSION, "codigo": codigo(), "pc_dueno": PC_DUENO, "modelos": MODELOS, "idiomas": IDIOMAS,
-            "planes_claude": PLANES_CLAUDE, "planes_cartesia": PLANES_CARTESIA, "ajustes": AJUSTES.d, "voces": voces(),
+            "planes_claude": PLANES_CLAUDE, "planes_cartesia": PLANES_CARTESIA, "ajustes": AJUSTES.d, "voces": voces(), "voces_info": voces_todas()["info"], "voces_aviso": voces_todas()["aviso"],
             "claves": estado_claves(), "claude": CUENTAS.estado_claude(), "videos": v, "costes": COSTES.resumen(v),
             "onboarding": onboarding(), "avisos": TRABAJOS.avisos[-10:], "ahora": time.time(), "nichos": generador.lista(), "sonidos": sonidos(),
             "a_la_vez": {m: TRABAJOS.a_la_vez(m) for m in MODELOS}, "maquina": maquina(), "tiempos": ESTADOS.tiempos(), "empuje": empuje.clave_publica(),

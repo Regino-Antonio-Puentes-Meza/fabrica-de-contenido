@@ -107,10 +107,18 @@ UNA_SEMANA = 7 * 86400
 NARRADOR = re.compile(r"narrat|story|document|explain|confident|energetic|engag|warm|deep|clear|friendly|casual|conversational", re.I)
 
 
+ULTIMO_ERROR = ""           # por qué no se pudo pedir el catálogo la última vez (para decírselo a quien lo usa, no tragárselo)
+_FALLO = 0.0                # cuándo falló: no se vuelve a llamar a Cartesia hasta pasados 20 s (el panel pide las voces de 57 acentos)
+
+
 def catalogo(forzar: bool = False) -> list[dict]:
     """El catálogo de voces de Cartesia (todas sus páginas), guardado una semana. Sin clave o sin red, el que haya."""
+    global ULTIMO_ERROR, _FALLO
     if not forzar and CATALOGO.is_file() and time.time() - CATALOGO.stat().st_mtime < UNA_SEMANA:
         return json.loads(CATALOGO.read_text(encoding="utf-8"))
+    if not forzar and time.time() - _FALLO < 20:
+        return []
+    ULTIMO_ERROR = ""
     try:
         from claves import clave
         cab = {"X-Api-Key": clave("CARTESIA_API_KEY"), "Cartesia-Version": "2026-08-14", "User-Agent": "fabrica-shorts/0.1"}
@@ -124,10 +132,14 @@ def catalogo(forzar: bool = False) -> list[dict]:
             if not isinstance(d, dict) or not d.get("has_more") or not lote:
                 break
             cursor = lote[-1]["id"]
+        if not todas:                       # un catálogo vacío no se guarda una semana: sería quedarse sin voces sin saber por qué
+            ULTIMO_ERROR, _FALLO = "Cartesia no devolvió ninguna voz", time.time()
+            return []
         CATALOGO.parent.mkdir(parents=True, exist_ok=True)
         CATALOGO.write_text(json.dumps(todas, ensure_ascii=False), encoding="utf-8")
         return todas
-    except Exception:
+    except Exception as e:
+        ULTIMO_ERROR, _FALLO = str(e)[:200] or e.__class__.__name__, time.time()
         return json.loads(CATALOGO.read_text(encoding="utf-8")) if CATALOGO.is_file() else []
 
 
@@ -200,6 +212,25 @@ def buscar(codigo: str, genero: str = "", palabra: str = "", forzar: bool = Fals
             continue
         salida.append(v)
     return sorted(salida, key=lambda v: (-puntua(v, codigo), v.get("name") or ""))
+
+
+def lista_panel(codigo: str, cuantas: int = 40) -> list[dict]:
+    """Las voces que el panel ofrece para un acento, de cualquier género: [{nombre, genero, nativa}]. Primero las del acento
+    (las que mejor sirven para dialogar delante) y, si son pocas, las de su idioma: una voz de Cartesia habla cualquier acento
+    de su idioma (el `locale` de la petición lo pone), aunque no sea nativa de él. Con `es-DO` solo había voces del español
+    de otros países, y la lista salía vacía."""
+    salida, vistos = [], set()
+    for cod in (codigo, codigo.split("-")[0]):
+        for v in buscar(cod):
+            n = _nombre(v)
+            if n in vistos:
+                continue
+            vistos.add(n)
+            salida.append({"nombre": n, "genero": {"feminine": "F", "masculine": "M", "gender_neutral": "N"}.get(v.get("gender"), "?"),
+                           "nativa": _del_acento(v, codigo) == 2})
+        if len(salida) >= 8:                # con suficientes del acento no hace falta ir al idioma entero
+            break
+    return salida[:cuantas]
 
 
 if __name__ == "__main__":

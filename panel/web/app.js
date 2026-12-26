@@ -530,7 +530,7 @@ function pintaCompositor() {
     </div>
     <div class="mas-cont" id="masCont" ${S.masAbierto ? "" : "hidden"}>
       <div class="rejilla">
-        <div class="campo"><label for="voz">Voz</label><select class="entrada" id="voz">${opcionesVoz(b.idioma, b.voz)}</select></div>
+        <div class="campo"><label id="vozEt">Voz</label><div class="voces" id="voz" role="group" aria-labelledby="vozEt">${chipsVoz(b.idioma, b.voz)}</div><small class="faint" id="vozAyuda">${ayudaVoz(b.idioma, b.voz)}</small></div>
         <label class="ajuste-rev"><span class="interruptor"><input type="checkbox" id="revisar" ${b.seguido ? "" : "checked"}><span></span></span>
           <span class="txt"><b>Revisar el guion antes del vídeo</b><small>Para leerlo y cambiarlo antes</small></span></label>
       </div>
@@ -545,7 +545,12 @@ function pintaCompositor() {
   };
   comp.onchange = (e) => {
     if (e.target.id === "perfil") eligePerfil(e.target.value);
-    if (e.target.id === "voz") { b.voz = e.target.value; resumenMas(); }
+    if (e.target.matches("#voz input")) {       // una voz o varias: el orden en que se eligen es el de los personajes
+      const l = (b.voz || "").split(",").filter(Boolean), n = e.target.value;
+      b.voz = (e.target.checked ? [...l.filter((x) => x !== n), n] : l.filter((x) => x !== n)).join(",");
+      $("#voz").innerHTML = chipsVoz(b.idioma, b.voz); $("#vozAyuda").textContent = ayudaVoz(b.idioma, b.voz);
+      $(`#voz input[value="${n}"]`)?.focus(); resumenMas();
+    }
     if (e.target.id === "revisar") { b.seguido = !e.target.checked; recuerda({ revisar: e.target.checked }); actualizaEstimacion(); resumenMas(); }
   };
   comp.onclick = (e) => {
@@ -568,9 +573,9 @@ function pintaCompositor() {
 // lo elegido, en una línea junto a «Más opciones», para verlo sin abrirlo
 function resumenMas() {
   const b = S.borrador, el = $("#resumenMas"); if (!el) return;
-  const voz = b.voz || (S.ini.voces?.[b.idioma] || [])[0] || "";
+  const voz = (b.voz || "").split(",").filter(Boolean).map(nombreVoz).join(" + ") || nombreVoz((S.ini.voces?.[b.idioma] || [])[0] || "");
   const pf = perfilDe(b.perfil), forma = pf && pf.formato?.clave !== "vertical" ? " · " + ({ horizontal: "16:9", cuadrado: "1:1", retrato: "4:5", libre: `${pf.formato.ancho}×${pf.formato.alto}` }[pf.formato.clave] || "") : "";
-  el.textContent = `${S.ini.modelos[b.modelo]?.nombre || ""}${voz ? " · " + nombreVoz(voz) : ""}${forma} · ${b.seguido ? "directo" : "con revisión"}`;
+  el.textContent = `${S.ini.modelos[b.modelo]?.nombre || ""}${voz ? " · " + voz : ""}${forma} · ${b.seguido ? "directo" : "con revisión"}`;
 }
 // se guarda lo que se elige, para la próxima vez
 let _recuerda = null, _pendiente = {};
@@ -649,7 +654,7 @@ function eligeIdioma(k) {
   const bt = $("#idiomaBtn"); if (!bt) return;
   bt.innerHTML = htmlIdiomaBtn(k);
   bt.animate([{ transform: "scale(.94)" }, { transform: "scale(1.04)" }, { transform: "none" }], { duration: 340, easing: "cubic-bezier(.3,1.4,.5,1)" });
-  $("#voz").innerHTML = opcionesVoz(k, b.voz);
+  $("#voz").innerHTML = chipsVoz(k, b.voz); $("#vozAyuda").textContent = ayudaVoz(k, b.voz);
   resumenMas();
 }
 
@@ -764,11 +769,22 @@ function htmlModelo(k, m) {
 }
 function actualizaModelos() { $$("[data-g]").forEach((el) => (el.textContent = textoGasto(el.dataset.g))); actualizaEstimacion(); }
 const nombreVoz = (v) => String(v || "").replace(/(^|[-\s])(\p{L})/gu, (m, a, b) => a.replace("-", " ") + b.toUpperCase());
-// las voces del acento, por su nombre; la primera es la que sale si no se elige otra
-function opcionesVoz(idioma, sel) {
-  const vs = S.ini.voces?.[idioma] || [];
-  if (!vs.length) return `<option value="">Automática</option>`;
-  return vs.map((v, i) => `<option value="${i ? esc(v) : ""}" ${v === sel || (!sel && !i) ? "selected" : ""}>${esc(nombreVoz(v))}</option>`).join("");
+// las voces del acento (las de la casa y las del catálogo de Cartesia), para elegir una o varias; sin elegir, la de la casa.
+// `sel` es la lista separada por comas, en el orden en que se eligieron (el orden de los personajes de un diálogo)
+const GENERO = { F: "femenina", M: "masculina", N: "neutra" };
+function chipsVoz(idioma, sel) {
+  const vs = S.ini.voces?.[idioma] || [], info = S.ini.voces_info?.[idioma] || {}, elegidas = String(sel || "").split(",").filter(Boolean);
+  if (!vs.length) return `<span class="faint">Automática</span>`;
+  return vs.map((v) => {
+    const k = elegidas.indexOf(v), g = info[v]?.g;
+    return `<label class="chip-elige ${k >= 0 ? "si" : ""}" title="${esc(nombreVoz(v))}${g ? " · " + (GENERO[g] || "") : ""}${info[v]?.n ? " · acento nativo" : ""}"><input type="checkbox" value="${esc(v)}" ${k >= 0 ? "checked" : ""}>${k >= 0 ? `<b class="voz-n">${k + 1}</b>` : ""}${esc(nombreVoz(v))}${g ? ` <small>${g}</small>` : ""}</label>`;
+  }).join("");
+}
+function ayudaVoz(idioma, sel) {
+  const n = String(sel || "").split(",").filter(Boolean).length;
+  if (!(S.ini.voces?.[idioma] || []).length) return S.ini.voces_aviso || "Sin voces para este acento: se usará la de la casa.";
+  return n === 0 ? "Automática: la de la casa. Elige una para el narrador, o varias para un diálogo."
+    : n === 1 ? "Una voz: un solo narrador." : `${n} voces: una por personaje, en el orden en que aparecen en el guion.`;
 }
 function usdPunto(cupo) {
   const b = (S.costes?.claude?.barras || []).find((x) => x.clave === cupo);

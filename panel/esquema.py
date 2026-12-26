@@ -174,7 +174,7 @@ def json_copia(x):
 # ------------------------------------------------------------------------------------------------ validar
 
 HASHTAG = re.compile(r"^[^\s#.,;:!?¡¿/()\-]+$")
-VOZ = re.compile(r"^[a-z0-9][a-z0-9 _.-]{0,59}$", re.I)
+VOZ = re.compile(r"^[a-z0-9][a-z0-9 _.,-]{0,199}$", re.I)       # una voz, o varias separadas por comas (el diálogo)
 HORA = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 
 

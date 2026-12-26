@@ -46,6 +46,25 @@ comprueba("si hay más personajes que voces, se repiten sin romper", len(v5) == 
 v2 = voz.asigna_voces("es-MX", ["rey"], {}, {"rey": voz.VOCES["es-MX"]["mateo"]})
 comprueba("se recuerda la voz de la vez anterior (voz.json)", v2["rey"][0] == "mateo", v2)
 
+vg = voz.asigna_voces("es-MX", ["a", "b", "c"], {"b": "santiago"}, {"a": "x"}, ["alonso", "mateo"])
+comprueba("--voz a,b,c: las del grupo, por orden de aparición, a quienes no se nombran (y lo pedido no gasta una)",
+          (vg["a"][0], vg["b"][0], vg["c"][0]) == ("alonso", "santiago", "mateo"), vg)
+vg2 = voz.asigna_voces("es-MX", ["a", "b"], {}, {"a": voz.VOCES["es-MX"]["matias"]}, None)
+comprueba("sin grupo, la de la vez anterior sigue", vg2["a"][0] == "matias", vg2)
+
+# el acento sin voces nativas (es-DO): antes la lista salía vacía y el panel solo ofrecía «Automática»
+import idiomas  # noqa: E402
+ficha = lambda i, n, g, loc, nat, t: {"id": i, "name": n, "gender": g, "tagline": t, "description": "", "language": loc[:2],
+                                       "accents": [{"locale": loc, "is_native": nat}]}
+idiomas.CATALOGO.parent.mkdir(parents=True, exist_ok=True)
+idiomas.CATALOGO.write_text(json.dumps([ficha("1", "Ximena", "feminine", "es-MX", True, "Calm"), ficha("2", "Dario", "masculine", "es-ES", True, "x"),
+                                        ficha("3", "Laura", "feminine", "es-MX", True, "Warm conversational"),
+                                        ficha("4", "Ray", "masculine", "en-US", True, "x")]), encoding="utf-8")
+comprueba("es-DO ya no sale vacío: ofrece las voces del español, de cualquier género, y no las de otro idioma",
+          sorted(x["nombre"] for x in idiomas.lista_panel("es-DO")) == ["dario", "laura", "ximena"], idiomas.lista_panel("es-DO"))
+comprueba("cada una dice su género", {x["nombre"]: x["genero"] for x in idiomas.lista_panel("es-DO")} == {"laura": "F", "ximena": "F", "dario": "M"})
+comprueba("y --voces/--voz entienden el nombre de una de esas (laura) aunque no sea del acento", voz._voz_de("es-DO", "laura") == ("laura", "3"), voz._voz_de("es-DO", "laura"))
+
 # ---- 3. montar con Cartesia de mentira
 llamadas = []
 

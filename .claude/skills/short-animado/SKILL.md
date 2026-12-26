@@ -102,6 +102,8 @@ tramo de su guía); la última frase no es el remate; o el verificador dice «no
 python herramientas/voz.py V --idioma <el del encargo>        # la voz de la casa de ese acento (o --voz <nombre>: voz.py voces;
                                                              # fuera de es-ES, es-MX y en: python herramientas/idiomas.py voces <acento>)
 # con personajes ([REY] ...): --voces rey=laura,reina=ramon   (buscar: python herramientas/voz.py catalogo es-MX --genero f)
+# si el encargo trae varias voces (`voz`: «laura,ramon», las que el dueño marcó en el panel, por orden), pásalas tal cual con
+# --voz laura,ramon: la 1.ª es la del primer personaje que habla, la 2.ª la del segundo… (un solo narrador usa la 1.ª)
 # deja V/voz/turnos.json: el `habla` de cada personaje, para pegarlo en sus `actores` (los tramos de palabras ya vienen hechos)
 ```
 
