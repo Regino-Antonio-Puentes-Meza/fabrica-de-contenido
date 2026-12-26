@@ -159,6 +159,49 @@ def voces_de(codigo: str, cuantas: int = 4) -> dict[str, str]:
     return salida
 
 
+
+# Lo que dice la ficha de una voz que suena a persona y no a locutor de centralita: para el diálogo entre personajes
+NATURAL = re.compile(r"conversation|natural|express|emotiv|emotion|casual|friendly|warm|charact|storytell|animated|lively|playful|authentic|human|relatable|engag|energetic|vibrant", re.I)
+CENTRALITA = re.compile(r"assistant|support|customer|ivr|agent|attendant|concierge|navigator|operator|receptionist|announc|formal|robotic|professional|corporate", re.I)
+GENEROS = {"f": "feminine", "m": "masculine", "n": "gender_neutral", "feminine": "feminine", "masculine": "masculine",
+           "gender_neutral": "gender_neutral"}
+
+
+def _del_acento(v: dict, codigo: str) -> int:
+    """2 si el acento (es-MX) es nativo de la voz, 1 si lo admite, 0 si no. Sin guion (es, en), vale el idioma y el nativo no cuenta."""
+    if "-" not in codigo:
+        langs = {(a.get("locale") or "").split("-")[0] for a in v.get("accents") or []} | {v.get("language") or ""}
+        return 1 if codigo in langs else 0
+    mejor = 0
+    for a in v.get("accents") or []:
+        if (a.get("locale") or "").replace("_", "-") == codigo:
+            mejor = max(mejor, 2 if a.get("is_native") else 1)
+    return mejor
+
+
+def puntua(v: dict, codigo: str) -> int:
+    """Cuánto sirve una voz para dialogar en ese acento: nativa, y de ficha natural y expresiva, no de asistente."""
+    ficha = f"{v.get('name') or ''} {v.get('tagline') or ''} {v.get('description') or ''}"
+    return (3 * (_del_acento(v, codigo) == 2) + 2 * len(set(m.lower() for m in NATURAL.findall(ficha)))
+            - 2 * len(set(m.lower() for m in CENTRALITA.findall(ficha))))
+
+
+def buscar(codigo: str, genero: str = "", palabra: str = "", forzar: bool = False) -> list[dict]:
+    """Las voces del catálogo que hablan ese idioma o acento, filtradas por género (f, m, n) y por una palabra de su ficha;
+    primero las que mejor sirven para dialogar."""
+    g = GENEROS.get(genero.lower(), "") if genero else ""
+    if genero and not g:
+        raise ValueError("--genero: f (femenina), m (masculina) o n (neutra)")
+    salida = []
+    for v in catalogo(forzar):
+        if not _del_acento(v, codigo) or (g and v.get("gender") != g):
+            continue
+        if palabra and palabra.lower() not in f"{v.get('name')} {v.get('tagline') or ''} {v.get('description') or ''}".lower():
+            continue
+        salida.append(v)
+    return sorted(salida, key=lambda v: (-puntua(v, codigo), v.get("name") or ""))
+
+
 if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8")
     if len(sys.argv) > 2 and sys.argv[1] == "voces":

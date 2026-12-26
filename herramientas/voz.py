@@ -5,7 +5,9 @@
                                       [--duracion-max 59.5]   el tope del vídeo; por defecto, el de su encargo.json (0: sin tope)
     python voz.py <carpeta del vídeo> --pps 3.8              solo volver a apretar (no gasta crédito)
     python voz.py voces [--idioma es-ES]                    las voces de la casa para cada idioma
-    python voz.py catalogo es-MX [palabra]                  buscar otra en el catálogo de Cartesia (masculinas de ese acento)
+    python voz.py catalogo es-MX [palabra] [--genero f|m|n] [--cuantas 15] [--actualizar]
+                                                            todas las voces de Cartesia de un idioma o acento (es, es-MX, en-GB...),
+                                                            las mejores para dialogar primero; el catálogo se guarda una semana
 
 Lee `<carpeta>/guion.txt` (lo que se dice, tal cual; las cifras, mejor en letra) y escribe en `<carpeta>/voz/`:
   voz-cartesia.wav, palabras-cartesia.json   lo que devolvió Cartesia, sin tocar (apretar otra vez no la vuelve a llamar)
@@ -239,29 +241,20 @@ def _voz_de(idioma: str, pedida: str | None) -> tuple[str, str]:
     return pedida, pedida               # un id del catálogo
 
 
-def catalogo(idioma: str, palabra: str = "") -> None:
-    cab = {k: v for k, v in _cabeceras().items() if k != "Content-Type"}
-    todas, cursor = [], None
-    for _ in range(30):
-        url = f"{API}/voices?limit=100" + (f"&starting_after={cursor}" if cursor else "")
-        with urllib.request.urlopen(urllib.request.Request(url, headers=cab), timeout=40) as r:
-            d = json.loads(r.read())
-        lote = d.get("data") if isinstance(d, dict) else d
-        todas += lote or []
-        if not isinstance(d, dict) or not d.get("has_more") or not lote:
-            break
-        cursor = lote[-1]["id"]
-    for v in todas:
-        acentos = [a.get("locale") for a in (v.get("accents") or [])]
-        if v.get("gender") != "masculine" or v.get("language") != idioma.split("-")[0]:
-            continue
-        if idioma != "en" and idioma not in acentos:
-            continue
-        if idioma == "en" and (v.get("country") or "US").upper() != "US":
-            continue
-        texto = f"{v.get('name')} {v.get('description') or ''}"
-        if palabra.lower() in texto.lower():
-            print(f"{v['id']}  {v.get('name')}: {(v.get('description') or '')[:130]}")
+def catalogo(idioma: str, palabra: str = "", genero: str = "", cuantas: int = 15, actualizar: bool = False) -> None:
+    """Las voces del catálogo de Cartesia de un idioma o acento, las que mejor sirven para dialogar primero."""
+    voces = idiomas.buscar(idioma, genero, palabra, actualizar)
+    if not voces:
+        print(f"Ninguna voz de {idioma}" + (" con esos filtros" if genero or palabra else "") +
+              " (sin clave o sin red solo hay el catálogo guardado: --actualizar lo vuelve a pedir).")
+        return
+    for v in voces[:cuantas]:
+        nativa = "nativa" if idiomas._del_acento(v, idioma) == 2 else "admite el acento"
+        sexo = {"feminine": "F", "masculine": "M", "gender_neutral": "N"}.get(v.get("gender"), "?")
+        ficha = (v.get("tagline") or v.get("description") or "")[:110]
+        print(f"{v['id']}  {sexo}  {v.get('name')} ({nativa}, {idiomas.puntua(v, idioma):+d}): {ficha}")
+    if len(voces) > cuantas:
+        print(f"... y {len(voces) - cuantas} más (--cuantas {len(voces)} para verlas todas)")
 
 
 def main() -> None:
@@ -277,7 +270,14 @@ def main() -> None:
                 print(f"{idi}: " + ", ".join(f"{n}{' (por defecto)' if i == 0 else ''}" for i, n in enumerate(casa)))
         return
     if sys.argv[1] == "catalogo":
-        catalogo(sys.argv[2], sys.argv[3] if len(sys.argv) > 3 else "")
+        pos = [x for x in sys.argv[2:] if not x.startswith("--") and x not in (_arg("--genero"), _arg("--cuantas"))]
+        if not pos:
+            sys.exit("python voz.py catalogo <acento> [palabra] [--genero f|m|n] [--cuantas 15] [--actualizar]")
+        try:
+            catalogo(pos[0], pos[1] if len(pos) > 1 else "", _arg("--genero") or "", int(_arg("--cuantas") or 15),
+                     "--actualizar" in sys.argv)
+        except ValueError as e:
+            sys.exit(str(e))
         return
     video = Path(sys.argv[1]).resolve()
     guion = video / "guion.txt"
