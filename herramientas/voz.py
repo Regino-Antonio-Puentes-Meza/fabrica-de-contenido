@@ -4,10 +4,25 @@
                                      (los acentos: python idiomas.py; los de fuera de la casa usan su `locale` de Cartesia)
                                       [--duracion-max 59.5]   el tope del vídeo; por defecto, el de su encargo.json (0: sin tope)
     python voz.py <carpeta del vídeo> --pps 3.8              solo volver a apretar (no gasta crédito)
+    python voz.py <carpeta del vídeo> --idioma es-MX --voces rey=laura,reina=ramon     un guion con varios personajes (abajo)
     python voz.py voces [--idioma es-ES]                    las voces de la casa para cada idioma
     python voz.py catalogo es-MX [palabra] [--genero f|m|n] [--cuantas 15] [--actualizar]
                                                             todas las voces de Cartesia de un idioma o acento (es, es-MX, en-GB...),
                                                             las mejores para dialogar primero; el catálogo se guarda una semana
+
+**Varios personajes** (diálogo). Si el guion lleva etiquetas al principio de línea, cada personaje habla con su voz:
+
+    [NARRADOR] Aquel día el rey perdió la corona.
+    [REY] ¿Quién la ha cogido?
+    [REINA] Tú mismo, anoche.
+    Y no se acordaba.            <- sin etiqueta: sigue hablando el último (aquí, la reina)
+
+Cada intervención es una llamada a Cartesia con la voz de su personaje (se guarda en voz/turnos/ y solo se vuelve a pedir la
+que cambie). `--voces personaje=voz,...` elige las voces: un nombre de las de la casa (`voz.py voces`), el de una voz del
+catálogo (`voz.py catalogo`) o un id; se recuerdan en voz.json. A quien no se le diga, se le da una distinta de las de la casa.
+Se juntan con un hueco corto (las pausas se recortan igual que siempre) y se escribe voz/turnos.json con quién habla en qué
+palabras: su `habla` es lo que va en `actores: { rey: { habla: [...] } }` del plano (motor/API.md). Sin etiquetas, todo va
+como siempre, con una sola voz.
 
 Lee `<carpeta>/guion.txt` (lo que se dice, tal cual; las cifras, mejor en letra) y escribe en `<carpeta>/voz/`:
   voz-cartesia.wav, palabras-cartesia.json   lo que devolvió Cartesia, sin tocar (apretar otra vez no la vuelve a llamar)
@@ -33,6 +48,7 @@ from __future__ import annotations
 
 import array
 import base64
+import hashlib
 import json
 import re
 import subprocess
@@ -238,7 +254,113 @@ def _voz_de(idioma: str, pedida: str | None) -> tuple[str, str]:
     for nombre, voz_id in casa.items():      # el id de una voz de la casa (lo que guarda voz.json): su nombre
         if voz_id == pedida:
             return nombre, voz_id
+    if not re.fullmatch(r"[0-9a-fA-F-]{32,40}", pedida):      # no es un id: ¿el nombre de una voz del catálogo (laura, ximena…)?
+        for v in idiomas.buscar(idioma):
+            if idiomas._nombre(v) == pedida.lower():
+                return pedida.lower(), v["id"]
     return pedida, pedida               # un id del catálogo
+
+
+# ------------------------------------------------------------------------------------------------ varios personajes
+
+ETIQUETA = re.compile(r"^\s*\[([^\[\]]{1,40})\]\s*(.*)$")
+HUECO_TURNO = 0.15          # segundos de silencio entre dos intervenciones (las pausas largas se recortan después, como siempre)
+
+
+def turnos_de(guion: str) -> list[dict]:
+    """Las intervenciones de un guion con `[PERSONAJE] texto`: [{personaje, texto}]. Sin ninguna etiqueta, [] (una sola voz).
+    Una línea sin etiqueta sigue con el último que habló (o con `narrador`, si va antes de todas)."""
+    lineas = [x.strip() for x in guion.splitlines() if x.strip()]
+    if not any(ETIQUETA.match(x) for x in lineas):
+        return []
+    turnos, quien = [], "narrador"
+    for x in lineas:
+        m = ETIQUETA.match(x)
+        if m:
+            quien, x = m.group(1).strip().lower(), m.group(2).strip()
+        if not x:
+            continue
+        if turnos and turnos[-1]["personaje"] == quien:
+            turnos[-1]["texto"] += " " + x
+        else:
+            turnos.append({"personaje": quien, "texto": x})
+    return turnos
+
+
+def _pares(valor: str | None) -> dict[str, str]:
+    """`rey=laura,reina=ramon` -> {'rey': 'laura', 'reina': 'ramon'}"""
+    salida = {}
+    for par in (valor or "").split(","):
+        if "=" in par:
+            k, v = par.split("=", 1)
+            if k.strip() and v.strip():
+                salida[k.strip().lower()] = v.strip()
+    return salida
+
+
+def asigna_voces(idioma: str, personajes: list[str], pedidas: dict[str, str], previas: dict[str, str]) -> dict[str, tuple[str, str]]:
+    """{personaje: (nombre, id)}. Las pedidas (o las de la vez anterior) mandan; al resto se le da una voz de la casa que
+    no use otro (si hay más personajes que voces, se repiten)."""
+    casa = list((VOCES.get(idioma) or idiomas.voces_de(idioma) or VOCES["en"]).items())
+    voces: dict[str, tuple[str, str]] = {}
+    for p in personajes:
+        pedida = pedidas.get(p) or previas.get(p)
+        if pedida:
+            voces[p] = _voz_de(idioma, pedida)
+    usadas = {i for _, i in voces.values()}
+    for p in personajes:
+        if p not in voces:
+            voces[p] = next(((n, i) for n, i in casa if i not in usadas), casa[len(voces) % len(casa)])
+            usadas.add(voces[p][1])
+    return voces
+
+
+def ensambla(turnos: list[dict], voces: dict[str, tuple[str, str]], idioma: str, dvoz: Path, rehacer: bool) -> tuple[bytes, list[dict], int]:
+    """Una llamada a Cartesia por intervención (la que no cambió sale de voz/turnos/), todas unidas. Devuelve el audio, las
+    palabras con su tiempo (y en `turnos`, de qué palabra a qué palabra va cada una: `desde`, `hasta`) y cuántas llamadas hizo."""
+    carpeta = dvoz / "turnos"
+    carpeta.mkdir(exist_ok=True)
+    hueco = bytes(int(44100 * HUECO_TURNO) * 2)
+    pcm_total, palabras, t0, llamadas = b"", [], 0.0, 0
+    for n, t in enumerate(turnos):
+        _, voz_id = voces[t["personaje"]]
+        clave = hashlib.sha1(f"{idioma}|{voz_id}|{t['texto']}".encode("utf-8")).hexdigest()
+        wav, ficha = carpeta / f"{n:02d}.wav", carpeta / f"{n:02d}.json"
+        hecho = json.loads(ficha.read_text(encoding="utf-8")) if ficha.is_file() and wav.is_file() else {}
+        if rehacer or hecho.get("clave") != clave:
+            pcm, pal = locuta(t["texto"], voz_id, idioma)
+            _wav(wav, pcm)
+            ficha.write_text(json.dumps({"clave": clave, "palabras": pal}, ensure_ascii=False), encoding="utf-8")
+            llamadas += 1
+        else:
+            pal = hecho["palabras"]
+        with wave.open(str(wav), "rb") as w:
+            pcm = w.readframes(w.getnframes())
+        if n:
+            pcm_total += hueco
+            t0 += HUECO_TURNO
+        t["desde"] = len(palabras)
+        palabras += [{**p, "ini": p["ini"] + t0, "fin": p["fin"] + t0} for p in pal]
+        t["hasta"] = len(palabras) - 1
+        pcm_total += pcm
+        t0 += len(pcm) / 2 / 44100
+    for viejo in carpeta.glob("*"):                 # intervenciones de un guion anterior que ya no existen
+        if viejo.stem.isdigit() and int(viejo.stem) >= len(turnos):
+            viejo.unlink()
+    return pcm_total, palabras, llamadas
+
+
+def escribe_turnos(dvoz: Path, turnos: list[dict], voces: dict[str, tuple[str, str]], final: list[dict]) -> dict[str, list]:
+    """voz/turnos.json: quién dice qué y en qué palabras (`habla`, listo para pegar en `actores` del plano)."""
+    habla: dict[str, list] = {}
+    for t in turnos:
+        t["ini"], t["fin"] = final[t["desde"]]["ini"], final[t["hasta"]]["fin"]
+        t["habla"] = [f"p{t['desde']}", f"p{t['hasta']}f"]
+        habla.setdefault(t["personaje"], []).append(t["habla"])
+    datos = {"personajes": {p: {"voz": voces[p][0], "voz_id": voces[p][1], "habla": h} for p, h in habla.items()},
+             "turnos": turnos}
+    (dvoz / "turnos.json").write_text(json.dumps(datos, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    return habla
 
 
 def catalogo(idioma: str, palabra: str = "", genero: str = "", cuantas: int = 15, actualizar: bool = False) -> None:
@@ -290,15 +412,28 @@ def main() -> None:
     idioma = _arg("--idioma", ficha.get("idioma"))
     if idioma not in idiomas.IDIOMAS:
         sys.exit("falta --idioma: uno de los de `python herramientas/idiomas.py`")
-    nombre, voz_id = _voz_de(idioma, _arg("--voz", ficha.get("voz_id")))
-    texto = " ".join(linea.strip() for linea in guion.read_text(encoding="utf-8").splitlines() if linea.strip())
+    crudo = guion.read_text(encoding="utf-8")
+    turnos = turnos_de(crudo)
     cruda, crudas = dvoz / "voz-cartesia.wav", dvoz / "palabras-cartesia.json"
-    pedir = ("--rehacer" in sys.argv or not cruda.exists() or not crudas.exists() or ficha.get("voz_id") != voz_id
-             or ficha.get("texto") != texto)
-    if pedir:
-        pcm, palabras = locuta(texto, voz_id, idioma)
+    voces: dict[str, tuple[str, str]] = {}
+    if turnos:
+        voces = asigna_voces(idioma, list(dict.fromkeys(t["personaje"] for t in turnos)), _pares(_arg("--voces")),
+                             ficha.get("voces") or {})
+        nombre, voz_id = " + ".join(f"{p}: {n}" for p, (n, _) in voces.items()), "dialogo"
+        texto = " ".join(t["texto"] for t in turnos)
+        pcm, palabras, llamadas = ensambla(turnos, voces, idioma, dvoz, "--rehacer" in sys.argv)
         _wav(cruda, pcm)
         crudas.write_text(json.dumps(palabras, ensure_ascii=False, indent=1), encoding="utf-8")
+        pedir = llamadas > 0
+    else:
+        nombre, voz_id = _voz_de(idioma, _arg("--voz", ficha.get("voz_id")))
+        texto = " ".join(linea.strip() for linea in crudo.splitlines() if linea.strip())
+        pedir = ("--rehacer" in sys.argv or not cruda.exists() or not crudas.exists() or ficha.get("voz_id") != voz_id
+                 or ficha.get("texto") != texto)
+        if pedir:
+            pcm, palabras = locuta(texto, voz_id, idioma)
+            _wav(cruda, pcm)
+            crudas.write_text(json.dumps(palabras, ensure_ascii=False, indent=1), encoding="utf-8")
     palabras = json.loads(crudas.read_text(encoding="utf-8"))
     natural = _pps(palabras)
     objetivo = float(_arg("--pps", str(ficha.get("pps_objetivo") or PPS.get(idioma) or 0)))
@@ -326,6 +461,8 @@ def main() -> None:
     ficha = {"idioma": idioma, "voz": nombre, "voz_id": voz_id, "modelo": MODELO, "texto": texto, "palabras": len(final),
              "pps_natural": round(natural, 2), "pps_objetivo": objetivo, "atempo": factor, "pausa_max": pausa,
              "pps": round(_pps(final), 2), "duracion": final[-1]["fin"], "caracteres": len(texto)}
+    if turnos:
+        ficha |= {"voces": {p: i for p, (_, i) in voces.items()}, "intervenciones": len(turnos)}
     if tope:
         ficha |= {"tope": tope, "atempo_casa": casa, "acelerada": round(factor / casa, 3), "cabe": cabe}
     if not cabe:
@@ -343,6 +480,9 @@ def main() -> None:
               f"voz.wav ni palabras.json; la voz larga está en voz/voz-larga.wav.")
         sys.exit(3)
     (dvoz / "palabras.json").write_text(json.dumps(final, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    habla = escribe_turnos(dvoz, turnos, voces, final) if turnos else {}
+    if not turnos:
+        (dvoz / "turnos.json").unlink(missing_ok=True)
     if (video / "escena").is_dir():         # la escena lleva su copia: el motor la lee de su propia carpeta
         (video / "escena" / "palabras.json").write_text(json.dumps(final, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     ficha_ruta.write_text(json.dumps(ficha, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
@@ -356,6 +496,8 @@ def main() -> None:
     en_video = f" (el vídeo, {ficha['duracion'] + COLA:.2f} s)" if tope else ""
     print(f"{video.name}: voz {nombre}{' (pedida a Cartesia)' if pedir else ''} · {len(final)} palabras · "
           f"{natural:.2f} pal/s natural → x{factor} → {ficha['pps']} pal/s · dura {ficha['duracion']:.2f} s{en_video}{aviso}")
+    for p, tramos in habla.items():
+        print(f"  {p} ({voces[p][0]}): habla: {json.dumps(tramos)}")
 
 
 if __name__ == "__main__":

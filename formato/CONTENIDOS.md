@@ -85,3 +85,19 @@ Lo describe quien encarga en `contenido.descripcion`: de qué va, cómo se cuent
 descripción **manda** sobre esta guía y sobre la estructura de la historia de la biblia. Lo que no diga se decide con lo
 de arriba (lo que vale para todos) y con el tipo que más se le parezca. Si pide algo que rompe una regla de la casa (que
 algo sea verdad, no copiar), la regla de la casa gana, y se dice en el `INFORME.md`.
+
+## Varios personajes con voz propia
+
+Por defecto el vídeo lleva **un solo narrador** (§ 3 de la biblia). Si el encargo pide que los personajes hablen (un diálogo,
+una escena, una entrevista), cada uno tiene su voz:
+
+- En `guion.txt`, cada línea empieza por `[PERSONAJE]`, con el mismo nombre que el actor del plano (`[REY]` ↔ `rey`). La línea
+  sin etiqueta sigue con quien hablaba. Si hay narrador, es `[NARRADOR]`.
+- `python herramientas/voz.py V --idioma es-MX --voces rey=laura,reina=ramon` pide a Cartesia una intervención por voz, las junta y
+  escribe `voz/turnos.json`: de qué palabra a qué palabra habla cada personaje (`habla`), listo para el `actores` de los planos.
+  Las voces: las de la casa (`voz.py voces`) o cualquiera del catálogo (`voz.py catalogo es-MX --genero f`). Dos personajes que
+  se hablan, con voces que **se distingan de un vistazo** (género, edad o tono distintos); las de la casa son todas masculinas.
+- Las reglas de ritmo y de duración (59,5 s en las plataformas) valen igual: la voz junta es la que se aprieta. Las respuestas
+  rápidas, de una o dos palabras, dan el ritmo; el hueco entre dos intervenciones se recorta como cualquier pausa.
+- Solo habla en cada plano quien tiene la palabra: `habla: [...]` con sus tramos de `turnos.json`, y los demás, con la boca
+  cerrada (`mira` al que habla).
