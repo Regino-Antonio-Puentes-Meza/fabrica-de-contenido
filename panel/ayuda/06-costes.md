@@ -4,7 +4,9 @@ Lo que cuesta un vídeo, en tres partes. La pantalla [Gasto](#/gasto) enseña lo
 
 ## Claude: el cupo
 
-Cada vídeo gasta del cupo de tu plan de Claude: Opus 5.5 del semanal general; Fable 5.2, de su propio cupo. **Fable solo
+Cada vídeo gasta del cupo de tu plan de Claude: Opus 5.5 y Opus 5.6 del semanal general; Fable 5.2, de su propio cupo. El
+**esfuerzo del director** (bajo, medio o alto) cambia cuánto gasta: alto es lo de siempre; medio y bajo gastan menos y salen algo
+más simples. Lo que gasta cada nivel es una estimación hasta que haya vídeos terminados con él. **Fable solo
 entra en los planes Max**: con Pro solo se puede usar pagando aparte con créditos de uso, así que el panel lo desactiva y no
 deja encargar ni lanzar un vídeo con él mientras la cuenta conectada sea Pro. El **tope del
 cupo** (en [Configuración](#/configuracion) → Modelo y costes, o en [Ajustes](#/ajustes)) es hasta dónde puede llegar la

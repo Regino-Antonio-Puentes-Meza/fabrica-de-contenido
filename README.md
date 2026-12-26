@@ -39,6 +39,90 @@ El instalador lo dice al empezar y al terminar, según dónde lo instales:
 
 `fabrica enlace` vuelve a enseñar la dirección que corresponde.
 
+## Voces, diálogos, modelos y esfuerzo
+
+### Elegir la voz
+
+En el Estudio, **Más opciones → Voz** enseña las voces del catálogo de Cartesia para el acento elegido, de cualquier género
+(F, M o N), con las de la casa delante. Sin elegir ninguna, se usa la de la casa. Si el acento casi no tiene voces propias
+(la República Dominicana, por ejemplo), salen las del español en general: una voz de Cartesia habla cualquier acento de su
+idioma.
+
+- **Una voz**: un solo narrador.
+- **Varias** (marcándolas una tras otra): un diálogo. El número de cada voz es el orden de los personajes, por orden de
+  aparición en el guion.
+- Si no ves voces, debajo del selector aparece el motivo (casi siempre, la clave de Cartesia: ponla en Ajustes). Se reintenta
+  a los 20 segundos; con catálogo, la lista se guarda una semana.
+
+Desde la consola (en la carpeta de la fábrica; en la instalación de Ubuntu, `/opt/fabrica-de-contenido/app`):
+
+```bash
+python3 herramientas/voz.py catalogo es-MX                  # las mejores para dialogar primero
+python3 herramientas/voz.py catalogo es-MX --genero f       # solo femeninas (m: masculinas, n: neutras)
+python3 herramientas/voz.py catalogo es                     # todos los acentos del español
+python3 herramientas/voz.py catalogo en-GB --actualizar     # vuelve a pedir el catálogo a Cartesia
+```
+
+El orden se calcula con una puntuación sobre la ficha de cada voz (nativa del acento, «natural», «conversacional»,
+«expresiva», frente a «asistente», «atención al cliente»…). **No mide cómo suena**: escucha las finalistas en la Voice Library
+de Cartesia antes de decidir.
+
+### Varios personajes con voz propia
+
+El guion marca quién habla con `[PERSONAJE]` al principio de la línea (el mismo nombre que el actor del plano). Sin etiquetas,
+un solo narrador, como siempre.
+
+```
+[NARRADOR] Aquel día el rey perdió la corona.
+[REY] ¿Quién la ha cogido?
+[REINA] Tú mismo, anoche.
+```
+
+```bash
+python3 herramientas/voz.py videos/x --idioma es-MX --voces rey=alonso,reina=laura   # cada uno, su voz
+python3 herramientas/voz.py videos/x --idioma es-MX --voz laura,ramon,alonso         # sin nombrar: por orden de aparición
+```
+
+Cada intervención es una llamada a Cartesia con la voz de su personaje (se guardan en `voz/turnos/` y solo se vuelve a pedir
+la que cambie). Se escribe `voz/turnos.json` con el `habla` de cada personaje, listo para el `actores` de los planos.
+Detalle: `formato/CONTENIDOS.md` § Varios personajes.
+
+Lo que conviene saber:
+
+- Elegir varias voces solo tiene efecto si el guion lleva etiquetas. El agente solo lo escribe como diálogo si la idea pide que
+  los personajes hablen.
+- Las voces de la casa por defecto son todas masculinas: para una pareja con contraste, elige una femenina.
+- Cartesia no tiene un modo de diálogo en una sola petición; por eso es una llamada por intervención.
+
+### Modelo y esfuerzo
+
+En Más opciones se elige el **modelo** y el **esfuerzo del director** para ese vídeo, y en Configuración, el de cada perfil.
+
+| Modelo | Cupo que gasta |
+|---|---|
+| Opus 5.5 (por defecto) | el semanal general |
+| Opus 5.6 | el semanal general (el mismo que el 5.5) |
+| Fable 5.2 | el suyo, aparte; solo en planes Max |
+
+| Esfuerzo | Qué hace |
+|---|---|
+| Alto (por defecto) | Lo de siempre: razona más, mejor guion y mejores planos |
+| Medio | Equilibrado: gasta menos cupo |
+| Bajo | El que menos gasta; los vídeos salen algo más simples |
+
+El esfuerzo es el `--effort` del CLI de Claude y va en el `encargo.json` (`fabrica.py nuevo --esfuerzo low|medium|high`); los
+vídeos de antes, sin esfuerzo, siguen siendo «alto». **Lo que gasta cada nivel es una estimación** (medio ≈ tres cuartos de
+alto, bajo ≈ la mitad) hasta que haya vídeos terminados con ese nivel: entonces el panel usa la mediana real. Opus 5.6 parte
+de lo mismo que el 5.5 hasta medirse. Para añadir otro modelo: su ficha en `panel/nucleo.py` (`MODELOS`) y en `fabrica.py`.
+
+### Las gráficas del gasto
+
+[Gasto](#/gasto) tiene dos gráficas además de las cifras: **gasto por día** (últimos 30 días, apilado por Claude, Vast.ai y
+voz; cada vídeo cuenta el día de su última actividad) y **lo que cuesta un vídeo de media** según modelo y esfuerzo. Pasa el
+ratón (o enfoca con el teclado) por una columna o una fila para ver cada valor; **Ver como tabla** da los mismos números. Los
+colores son los de la paleta validada de la guía de visualización (Claude naranja, Vast.ai azul, voz aguamarina): el azul y el
+violeta de antes se confundían.
+
 ## Después
 
 | Orden (en la consola de la VPS) | Qué hace |

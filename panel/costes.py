@@ -20,7 +20,7 @@ import urllib.request
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from nucleo import (AJUSTES, DATOS, MODELOS, PLANES_CARTESIA, PLANES_CLAUDE, RAIZ, VIDEOS, apunta_linea, lee_json,
+from nucleo import (AJUSTES, DATOS, ESFUERZOS, MODELOS, PLANES_CARTESIA, PLANES_CLAUDE, RAIZ, VIDEOS, apunta_linea, lee_json,
                     lineas_json, mtime)
 
 URL_USO = "https://api.anthropic.com/api/oauth/usage"
@@ -32,10 +32,12 @@ RELACION_DEFECTO = {"fable": 100 / 469, "semanal": 0.030}
 # Lo que gasta un vídeo entero y su guion, si todavía no hay vídeos terminados con ese modelo (puntos de su cupo)
 # Opus: lo medido a medias el 20-11-2026 (unos 1,7 puntos del semanal por vídeo sin terminar) y lo que da el guion del vídeo
 # (un 25 % del plan Pro por vídeo = 2,5 puntos del semanal en el plan de 200 $). Se sustituye por lo medido en cuanto hay vídeos.
-GASTO_DEFECTO = {"claude-fable-5-2": {"video": 35.0, "guion": 4.0}, "claude-opus-5-5": {"video": 3.0, "guion": 0.4}}
+GASTO_DEFECTO = {"claude-fable-5-2": {"video": 35.0, "guion": 4.0}, "claude-opus-5-5": {"video": 3.0, "guion": 0.4},
+                 "claude-opus-5-6": {"video": 3.0, "guion": 0.4}}      # el 5.6, como el 5.5 hasta medirlo
 # Lo que cuesta un vídeo si aún no hay terminados con ese modelo (dólares de suscripción, del plan que sea):
 # Fable, la mediana de los tres primeros (8,5 a 9,7 $); Opus, lo que se ve en su prueba (unos 1,5 $).
-USD_VIDEO_DEFECTO = {"claude-fable-5-2": {"video": 8.8, "guion": 1.0}, "claude-opus-5-5": {"video": 1.5, "guion": 0.2}}
+USD_VIDEO_DEFECTO = {"claude-fable-5-2": {"video": 8.8, "guion": 1.0}, "claude-opus-5-5": {"video": 1.5, "guion": 0.2},
+                     "claude-opus-5-6": {"video": 1.5, "guion": 0.2}}
 MINUTOS_VIDEO_ENTERO = 60     # un vídeo con menos minutos apuntados tiene sesiones sin registrar (cortadas): no sirve de medida
 # Dólares de suscripción por dólar de «precio de API» (medido el 19 y 20-11-2026). Fable: 0,0533 y 0,0538 en dos cuentas.
 # Opus: unos 0,035 (la prueba del 20-11-2026: el semanal subió 6 puntos con unos 85 $ de API, sesiones cortadas incluidas).
@@ -492,6 +494,21 @@ class Costes:
             salida[modelo] = {"cupo": cupo, "usd": round(usd, 2), "usd_guion": round(usd_g, 2), "medido": len(enteros),
                               "video": round(usd / por_punto, 1) if por_punto else None,
                               "guion": round(usd_g / por_punto, 1) if por_punto else None}
+            # por nivel de esfuerzo: la mediana de los terminados con ese nivel; sin ninguno, lo de «alto» por el factor de la casa
+            alto = [v["coste"]["claude"] for v in videos if v.get("modelo") == modelo and v.get("estado") == "terminado"
+                    and (v.get("esfuerzo") or "high") == "high" and (v.get("coste") or {}).get("claude") and (v.get("minutos") or 0) >= MINUTOS_VIDEO_ENTERO]
+            base_alto = sorted(alto)[len(alto) // 2] if alto else base["video"]
+            niveles = {}
+            for nivel, e in ESFUERZOS.items():
+                med = sorted(v["coste"]["claude"] for v in videos if v.get("modelo") == modelo and v.get("estado") == "terminado"
+                             and (v.get("esfuerzo") or "high") == nivel and (v.get("coste") or {}).get("claude")
+                             and (v.get("minutos") or 0) >= MINUTOS_VIDEO_ENTERO)
+                u = med[len(med) // 2] if med else base_alto * e["factor"]
+                ug = u * base["guion"] / base["video"]
+                niveles[nivel] = {"usd": round(u, 2), "usd_guion": round(ug, 2), "medido": len(med),
+                                  "video": round(u / por_punto, 1) if por_punto else None,
+                                  "guion": round(ug / por_punto, 1) if por_punto else None}
+            salida[modelo]["esfuerzo"] = niveles
         return salida
 
     # -- el resumen para la pantalla --

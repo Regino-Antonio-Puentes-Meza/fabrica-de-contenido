@@ -133,6 +133,7 @@ class Perfiles:
         d["canal"]["idioma"] = idioma
         d["canal"]["voz"] = ((prod.get("voces") or {}).get(idioma) or "") if isinstance(prod.get("voces"), dict) else ""
         d["costes"]["modelo"] = prod.get("modelo") or d["costes"]["modelo"]
+        d["costes"]["esfuerzo"] = prod.get("esfuerzo") or d["costes"].get("esfuerzo") or "high"
         limpio, errores = esquema.valida(d)
         if errores:                                    # unos ajustes viejos raros: los defectos de la casa
             limpio, _ = esquema.valida(esquema.defectos())
@@ -151,7 +152,8 @@ def args_de(perfil: dict, idea: dict | None = None) -> list[str]:
     p = perfil
     idioma = idea.get("idioma") or p["canal"]["idioma"]
     voz = (idea.get("voz") or "").strip() if "voz" in idea else (p["canal"]["voz"] if idioma == p["canal"]["idioma"] else "")
-    args = ["--idioma", idioma, "--modelo", idea.get("modelo") or p["costes"]["modelo"]]
+    args = ["--idioma", idioma, "--modelo", idea.get("modelo") or p["costes"]["modelo"],
+            "--esfuerzo", idea.get("esfuerzo") or p["costes"].get("esfuerzo") or "high"]
     nicho = (idea.get("nicho") or "").strip() or p["canal"]["nicho"]
     if nicho:
         args += ["--nicho", nicho[:200]]

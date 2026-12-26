@@ -31,7 +31,7 @@ import time
 from pathlib import Path
 from urllib.parse import urlparse
 
-from nucleo import DATOS, IDIOMAS, MODELOS, VIDEOS, cola, escribe_json, lee_json, lineas_json, mtime
+from nucleo import DATOS, ESFUERZOS, IDIOMAS, MODELOS, VIDEOS, cola, escribe_json, lee_json, lineas_json, mtime
 import publicacion  # de herramientas/ (nucleo la pone en el camino)
 import formatos as _formatos  # también de herramientas/
 
@@ -754,6 +754,7 @@ class Estados:
             "nicho": e.get("nicho") or "", "idioma": e.get("idioma") or "", "idioma_txt": (IDIOMAS.get(e.get("idioma")) or {}).get("corto", ""),
             "bandera": (IDIOMAS.get(e.get("idioma")) or {}).get("bandera", ""),
             "modelo": modelo, "modelo_txt": (MODELOS.get(modelo) or {}).get("nombre", modelo),
+            "esfuerzo": e.get("esfuerzo") or "high", "esfuerzo_txt": (ESFUERZOS.get(e.get("esfuerzo") or "high") or {}).get("nombre", "Alto"),
             "creado": _creado(e, v), "estado": estado, "estado_txt": texto, "tono": tono, "acciones": ACCIONES.get(estado, []),
             "pct": pr["pct"], "eta_min": pr["eta"], "paso": pr["paso"], "paso_txt": pr["paso_txt"], "fase_desc": pr["parte_txt"],
             "pasos": pr["pasos"], "revisa": trabajo.get("modo") == "guion" or estado == "revision", "ocupado": bool(ocupado),

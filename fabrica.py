@@ -1,7 +1,8 @@
 """La fábrica de contenido: del encargo al vídeo, con un agente de Claude que lo hace todo.
 
     python fabrica.py nuevo <nombre> --idioma es-ES|es-MX|en --nicho "<de qué>" [--idea "<la idea>"] [--fuente <url o fichero>]
-                                     [--duracion 58] [--voz <nombre>] [--modelo claude-opus-5-5|claude-fable-5-2]   (Opus, si no se dice)
+                                     [--duracion 58] [--voz <nombre>] [--modelo claude-opus-5-5|claude-opus-5-6|claude-fable-5-2]   (Opus 5.5, si no se dice)
+                                     [--esfuerzo low|medium|high]   (alto, si no se dice)
                                      [--plataformas youtube,tiktok,instagram,facebook|ninguna]   dónde se publicará (las cuatro)
                                      [--formato vertical|horizontal|cuadrado|retrato|libre --ancho 1920 --alto 1080]
                                      [--duracion-max 59.5]   el tope (con plataformas, 59,5 como mucho: vertical y < 60 s)
@@ -73,7 +74,8 @@ MODELO = "claude-opus-5-5"
 MODELO_DE_ANTES = "claude-fable-5-2"
 # Los dos modelos de la fábrica (el dueño, 20-11-2026): el sistema con Fable no se desecha; quien lo use elige en el panel
 # entre Fable 5.2 y Opus 5.5. Fable gasta su propio cupo (la mitad del semanal) y Opus el semanal general (herramientas/cupo.py).
-MODELOS = {"claude-fable-5-2": "Fable 5.2", "claude-opus-5-5": "Opus 5.5"}
+MODELOS = {"claude-fable-5-2": "Fable 5.2", "claude-opus-5-5": "Opus 5.5", "claude-opus-5-6": "Opus 5.6"}
+ESFUERZOS = ("low", "medium", "high")        # el `--effort` de cada sesión; el de antes de poder elegirlo, high
 # solo en el PC del dueño (Windows): fuera, sería una ruta relativa a la carpeta en curso, y mirarla puede dar un error
 ROTACION = Path(r"C:\Servidor\cuentas-claude") if os.name == "nt" else Path("/nonexistent/cuentas-claude")
 import formatos  # noqa: E402
@@ -168,7 +170,7 @@ def nuevo() -> int:
                **medida,
                "contenido": {"tipo": contenido, "descripcion": descripcion},
                "tono": {"clave": tono, "nota": (_arg("--tono-nota") or "").strip()[:300]},
-               "voz": _arg("--voz") or "", "modelo": _arg("--modelo", MODELO) or MODELO,
+               "voz": _arg("--voz") or "", "modelo": _arg("--modelo", MODELO) or MODELO, "esfuerzo": _arg("--esfuerzo", "high") or "high",
                "plataformas": plataformas,
                "publicar": {k: v for k, v in (perfil.get("publicar") or {}).items() if k in plataformas and isinstance(v, dict)},
                "perfil": {k: perfil[k] for k in ("id", "nombre") if isinstance(perfil.get(k), str)},
@@ -177,6 +179,8 @@ def nuevo() -> int:
                "creado": datetime.now().strftime("%Y-%m-%d %H:%M")}
     if encargo["modelo"] not in MODELOS:
         sys.exit(f"--modelo: {', '.join(MODELOS)}")
+    if encargo["esfuerzo"] not in ESFUERZOS:
+        sys.exit(f"--esfuerzo: {', '.join(ESFUERZOS)}")
     video.mkdir(parents=True, exist_ok=True)
     (video / "encargo.json").write_text(json.dumps(encargo, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     if not _monta_escena(video):
@@ -569,7 +573,8 @@ def producir() -> int:
     modelo = _arg("--modelo", e_modelo or MODELO_DE_ANTES) or MODELO_DE_ANTES
     if e_modelo and modelo != e_modelo:
         print(f"    ojo: el encargo es de {e_modelo} y esta sesión va con {modelo}", flush=True)
-    esfuerzo = _arg("--esfuerzo", "high")
+    e_esfuerzo = json.loads((video / "encargo.json").read_text(encoding="utf-8")).get("esfuerzo")      # el del encargo; los de antes, high
+    esfuerzo = _arg("--esfuerzo", e_esfuerzo if e_esfuerzo in ESFUERZOS else "high")
     max_s = int(float(_arg("--max-min", "300") or 300) * 60)
     hasta = int(_arg("--hasta", "8") or 8)
     if hasta >= 5 and not (video / "escena" / "index.html").is_file() and not _monta_escena(video):

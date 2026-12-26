@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import re
 
-from nucleo import IDIOMAS, MODELOS
+from nucleo import ESFUERZOS, IDIOMAS, MODELOS
 
 import formatos
 import plataformas as _plataformas
@@ -84,6 +84,10 @@ CAMPOS = [
                                             "medida y gasta su propio cupo, pero solo entra en los planes Max (con Pro, solo "
                                             "pagando aparte con créditos de uso: el panel no deja encargar con él). El vídeo "
                                             "entero, subagentes incluidos, se hace con el modelo elegido."},
+    {"ruta": "costes.esfuerzo", "seccion": "costes", "tipo": "elige", "opciones": "esfuerzos", "titulo": "Esfuerzo",
+     "defecto": "high", "ayuda": "Cuánto razona el director en cada paso. Alto es lo de siempre y da el mejor guion y los mejores "
+                                 "planos; medio y bajo gastan menos cupo de tu plan (con medio, unos tres cuartos; con bajo, la mitad: "
+                                 "es una estimación hasta que haya vídeos medidos con ese nivel) y salen algo más simples."},
     {"ruta": "costes.tope_vast", "seccion": "costes", "tipo": "numero", "titulo": "Lo más que gasta un vídeo en máquinas",
      "unidad": "$", "min": 0, "max": 50, "defecto": 0, "ayuda": "Las máquinas alquiladas de vast.ai que hacen las fotos y el "
      "render. Un vídeo normal gasta céntimos. Si se llega, el vídeo se para y te avisa para que lo subas. 0: sin tope propio "
@@ -109,6 +113,7 @@ def _catalogos() -> dict[str, dict]:
     return {
         "idiomas": {k: {"nombre": i["nombre"]} for k, i in IDIOMAS.items()},
         "modelos": {k: {"nombre": m["nombre"], "lema": m["lema"], "no_en_planes": m.get("no_en_planes") or []} for k, m in MODELOS.items()},
+        "esfuerzos": {k: {"nombre": e["nombre"], "lema": e["lema"]} for k, e in ESFUERZOS.items()},
         "nichos": {k: {"nombre": f"{n[1]} {n[0]}", "lema": n[2]} for k, n in ideas.NICHOS.items()},
         "contenidos": {k: {"nombre": c["nombre"], "lema": c["lema"]} for k, c in formatos.CONTENIDOS.items()},
         "tonos": {k: {"nombre": t["nombre"], "lema": t["carta"]} for k, t in formatos.TONOS.items()},

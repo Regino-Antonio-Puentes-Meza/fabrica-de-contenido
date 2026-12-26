@@ -278,9 +278,10 @@ async function entra() {
   const p = S.ini.ajustes.produccion;
   // el perfil (el último con el que se encargó) pone el idioma, su voz y el modelo; lo demás, lo último que se eligió
   const pf = perfilDe(S.borrador.perfil || p.perfil);
-  if (pf && !S.borrador.perfil) Object.assign(S.borrador, { perfil: pf.id, idioma: pf.idioma, modelo: pf.modelo, voz: pf.voz });
+  if (pf && !S.borrador.perfil) Object.assign(S.borrador, { perfil: pf.id, idioma: pf.idioma, modelo: pf.modelo, esfuerzo: pf.esfuerzo, voz: pf.voz });
   S.borrador.idioma = S.borrador.idioma || p.idioma;
   S.borrador.modelo = S.borrador.modelo || p.modelo;
+  S.borrador.esfuerzo = S.borrador.esfuerzo || p.esfuerzo || "high";
   S.borrador.voz = S.borrador.voz || (p.voces || {})[S.borrador.idioma] || "";
   S.borrador.seguido = !p.revisar;
   // si el modelo del perfil no entra en el plan de la cuenta (Fable con Pro), el Estudio empieza con el primero que sí
@@ -502,7 +503,7 @@ function faltan() {
 const perfilDe = (id) => (S.ini.perfiles || []).find((x) => x.id === id) || (S.ini.perfiles || [])[0] || null;
 function eligePerfil(id) {
   const pf = perfilDe(id); if (!pf) return;
-  Object.assign(S.borrador, { perfil: pf.id, idioma: pf.idioma, modelo: fueraDelPlan(pf.modelo) ? S.borrador.modelo : pf.modelo, voz: pf.voz });
+  Object.assign(S.borrador, { perfil: pf.id, idioma: pf.idioma, modelo: fueraDelPlan(pf.modelo) ? S.borrador.modelo : pf.modelo, esfuerzo: pf.esfuerzo || S.borrador.esfuerzo, voz: pf.voz });
   recuerda({ perfil: pf.id });
   pintaCompositor(); pintaLateral(); pintaTop();
 }
@@ -535,6 +536,9 @@ function pintaCompositor() {
           <span class="txt"><b>Revisar el guion antes del vídeo</b><small>Para leerlo y cambiarlo antes</small></span></label>
       </div>
       <div class="modelos" id="modelos">${Object.entries(I.modelos).map(([k, m]) => htmlModelo(k, m)).join("")}</div>
+      <div class="campo esfuerzo-campo"><label id="esfEt">Esfuerzo del director</label>
+        <div class="segm" id="esfuerzos" role="group" aria-labelledby="esfEt">${Object.entries(I.esfuerzos || {}).map(([k, e]) => `<button type="button" data-e="${k}" class="${b.esfuerzo === k ? "si" : ""}" aria-pressed="${b.esfuerzo === k}" title="${esc(e.lema)}">${esc(e.nombre)}</button>`).join("")}</div>
+        <small class="faint" id="esfAyuda">${esc(ayudaEsfuerzo(b.esfuerzo, b.modelo))}</small></div>
     </div>
     <div class="err" id="errComp" role="alert"></div>`;
   const comp = $("#comp");
@@ -563,8 +567,13 @@ function pintaCompositor() {
     else if (t.id === "idiomaBtn") { $(".menu-idiomas") ? cierraIdiomas() : abreIdiomas(); }
     else if (t.id === "masBtn") { S.masAbierto = !S.masAbierto; $("#masCont").hidden = !S.masAbierto; t.setAttribute("aria-expanded", S.masAbierto); }
     else if (t.dataset.idi) eligeIdioma(t.dataset.idi);
-    else if (t.dataset.m) { b.modelo = t.dataset.m; $$("#modelos .modelo").forEach((x) => x.classList.toggle("si", x === t)); actualizaEstimacion(); resumenMas();
+    else if (t.dataset.m) { b.modelo = t.dataset.m; $$("#modelos .modelo").forEach((x) => x.classList.toggle("si", x === t)); $("#esfAyuda").textContent = ayudaEsfuerzo(b.esfuerzo, b.modelo); actualizaEstimacion(); resumenMas();
       S.modeloVisto = null; pintaLateral(); pintaTop(); }
+    else if (t.dataset.e) {
+      b.esfuerzo = t.dataset.e;
+      $$("#esfuerzos button").forEach((x) => { x.classList.toggle("si", x === t); x.setAttribute("aria-pressed", String(x === t)); });
+      $("#esfAyuda").textContent = ayudaEsfuerzo(b.esfuerzo, b.modelo); actualizaModelos();
+    }
     else if (t.id === "generar") generar();
   };
   $$("#ideas textarea").forEach(ajustaAlto);
@@ -575,7 +584,7 @@ function resumenMas() {
   const b = S.borrador, el = $("#resumenMas"); if (!el) return;
   const voz = (b.voz || "").split(",").filter(Boolean).map(nombreVoz).join(" + ") || nombreVoz((S.ini.voces?.[b.idioma] || [])[0] || "");
   const pf = perfilDe(b.perfil), forma = pf && pf.formato?.clave !== "vertical" ? " · " + ({ horizontal: "16:9", cuadrado: "1:1", retrato: "4:5", libre: `${pf.formato.ancho}×${pf.formato.alto}` }[pf.formato.clave] || "") : "";
-  el.textContent = `${S.ini.modelos[b.modelo]?.nombre || ""}${voz ? " · " + voz : ""}${forma} · ${b.seguido ? "directo" : "con revisión"}`;
+  el.textContent = `${S.ini.modelos[b.modelo]?.nombre || ""}${b.esfuerzo && b.esfuerzo !== "high" ? " · esfuerzo " + (S.ini.esfuerzos?.[b.esfuerzo]?.nombre || "").toLowerCase() : ""}${voz ? " · " + voz : ""}${forma} · ${b.seguido ? "directo" : "con revisión"}`;
 }
 // se guarda lo que se elige, para la próxima vez
 let _recuerda = null, _pendiente = {};
@@ -751,8 +760,15 @@ function pistaIdea(t) {
   try { d = new URL(u).hostname.replace("www.", ""); } catch { /* sin dominio */ }
   return `<span class="muted">${ico("enlace")} Leerá <b>${esc(d)}</b></span>`;
 }
+// lo que gasta un vídeo con ese modelo y ese nivel de esfuerzo: la mediana de los que se hicieron así, o la estimación de la casa
+const tipicoDe = (k, e) => { const t = S.costes?.tipico?.[k]; return t ? { ...t, ...(t.esfuerzo?.[e || "high"] || {}) } : t; };
+function ayudaEsfuerzo(e, k) {
+  const x = S.ini.esfuerzos?.[e || "high"]; if (!x) return "";
+  const medido = S.costes?.tipico?.[k]?.esfuerzo?.[e]?.medido;
+  return e === "high" ? x.lema : `${x.lema} · ≈ ${Math.round(x.factor * 100)} % de lo que gasta alto${medido ? ` (medido en ${medido} ${medido === 1 ? "vídeo" : "vídeos"})` : " (estimado)"}`;
+}
 function textoGasto(k) {
-  const m = S.ini.modelos[k], t = S.costes?.tipico?.[k], cap = S.costes?.claude?.capacidad?.[k];
+  const m = S.ini.modelos[k], t = tipicoDe(k, S.borrador.esfuerzo), cap = S.costes?.claude?.capacidad?.[k];
   if (!t) return "";
   if (t.video == null) return `≈ ${usd(t.usd)} por vídeo`;
   if (t.video > 100) return `≈ ${usd(t.usd)} · no cabe en tu plan`;
@@ -793,7 +809,7 @@ function usdPunto(cupo) {
 function actualizaEstimacion() {
   const b = S.borrador, el = $("#estim"); if (!el) return;
   const n = b.ideas.filter((x) => x.trim()).length, p = S.ini.ajustes.produccion;
-  const t = S.costes?.tipico?.[b.modelo], cupo = S.ini.modelos[b.modelo]?.cupo;
+  const t = tipicoDe(b.modelo, b.esfuerzo), cupo = S.ini.modelos[b.modelo]?.cupo;
   let txt = "";
   if (n && t) {
     const pts = (b.seguido ? t.video : t.guion) * n, dol = (b.seguido ? t.usd : t.usd_guion) * n;
@@ -817,7 +833,7 @@ function actualizaEstimacion() {
 }
 async function generar() {
   const b = S.borrador;
-  const ideas = b.ideas.map((t, i) => [t.trim(), b.nichos[i]]).filter(([t]) => t).map(([texto, n]) => ({ texto, perfil: b.perfil, idioma: b.idioma, modelo: b.modelo,
+  const ideas = b.ideas.map((t, i) => [t.trim(), b.nichos[i]]).filter(([t]) => t).map(([texto, n]) => ({ texto, perfil: b.perfil, idioma: b.idioma, modelo: b.modelo, esfuerzo: b.esfuerzo,
     nicho: n && n !== "sorpresa" ? nicho(n).nombre : "", voz: b.voz, modo: b.seguido ? "todo" : "guion" }));
   const g = $("#generar");
   g.disabled = true; g.innerHTML = `<span class="giro"></span>Creando…`; $("#errComp").textContent = "";
@@ -994,7 +1010,7 @@ function htmlTarjeta(v) {
   return `<div class="miniatura">${mini}<div class="marco">${v.duracion ? `<span class="duracion">${Math.round(v.duracion)} s</span>` : ""}</div></div>
     <div class="vcuerpo">
       <div class="vcab"><div class="vtitulo">${esc(v.titulo)}</div>${c ? `<div class="vcoste ${c.en_vivo && corr ? "vivo" : ""}" title="Claude ${usd(c.claude)} · Vast ${usd(c.vast, 3)} · Voz ${usd(c.voz, 3)}"><b class="num" data-c="coste">${usd(c.total)}</b><span>coste</span></div>` : ""}</div>
-      <div class="vmeta">${chipIdioma(v)}<span class="chip ${v.modelo.includes("fable") ? "fable" : "opus"}">${esc(v.modelo_txt)}</span><span>${hace(v.creado)}</span></div>
+      <div class="vmeta">${chipIdioma(v)}<span class="chip ${v.modelo.includes("fable") ? "fable" : "opus"}">${esc(v.modelo_txt)}${v.esfuerzo && v.esfuerzo !== "high" ? ` · ${esc(v.esfuerzo_txt)}` : ""}</span><span>${hace(v.creado)}</span></div>
       <div class="vestado">${pildora(v)}${textoPct(v)}</div>
       ${htmlBarra(v)}
       <div class="vahora" data-c="ahora">${lineaAhora(v)}</div>
@@ -1044,7 +1060,10 @@ function pintaLateral() {
     const b = e.target.closest("[data-acc]"); if (!b) return;
     if (b.dataset.acc === "conectar") abreBienvenida(1);
     if (b.dataset.acc === "refrescar") refrescaCostes(b);
-    if (b.dataset.acc === "modelo-vista") { const ks = Object.keys(S.ini.modelos); S.modeloVisto = ks[(ks.indexOf(modeloVisto()) + 1) % ks.length]; pintaLateral(); pintaTop(); }
+    if (b.dataset.acc === "modelo-vista") {         // salta al siguiente modelo con OTRO cupo: dos Opus se leen en la misma barra
+      const ks = Object.keys(S.ini.modelos), ahora = modeloVisto(), otro = ks.find((k) => S.ini.modelos[k].cupo !== S.ini.modelos[ahora].cupo);
+      S.modeloVisto = otro || ahora; pintaLateral(); pintaTop();
+    }
   };
 }
 async function refrescaCostes(b) {
@@ -1097,8 +1116,8 @@ function htmlRecursos() {
         cuando5h = `<div class="rec-nota">${ico("reloj")}<span>Tope de 5 horas: <b>${pct(b.pct)}</b>${b.reinicio ? ` · vuelve a cero ${cuando(b.reinicio)}` : ""}</span></div>`;
         return;
       }
-      const k = Object.keys(S.ini.modelos).find((m) => S.ini.modelos[m].cupo === b.clave);
-      if (!k || k !== mv) return;                    // solo el modelo elegido: el otro se mira tocando su nombre
+      const k = mv;                                  // solo el modelo elegido: el otro se mira tocando su nombre
+      if (S.ini.modelos[k]?.cupo !== b.clave) return;   // (los dos Opus comparten la barra semanal)
       claude.push({ id: "cl-" + b.clave, marca: "claude", nombre: `<button type="button" class="mod-vista" data-acc="modelo-vista" title="Ver el uso con el otro modelo">${esc(S.ini.modelos[k].nombre)}${Object.keys(S.ini.modelos).length > 1 ? ico("abajo") : ""}</button>`,
         sub: `<b>${pct(b.pct)}</b> usado esta semana`,
         vids: c.capacidad?.[k] ?? null, alto: b.pct >= 85, claude: true, carril: reparto(b),
@@ -1147,8 +1166,8 @@ function htmlSemana() {
   const parte = (x) => (total ? (100 * x) / total : 0);
   return `<div class="titulo-sec"><h3>${ico("moneda")}Últimos 30 días</h3><a href="#/gasto" class="faint" style="font-size:13px">Ver todo</a></div>
     <div class="sem-linea"><b class="num" ${num("mes-total", total)}>${usd(total)}</b><span>${t.videos} ${t.videos === 1 ? "vídeo" : "vídeos"}${t.videos ? ` · ${usd(total / t.videos)} de media` : ""}</span></div>
-    <div class="reparto"><i style="width:${parte(t.claude)}%;background:var(--amber)"></i><i style="width:${parte(t.vast)}%;background:var(--blue)"></i><i style="width:${parte(t.voz)}%;background:var(--violet)"></i></div>
-    <div class="leyenda"><span><i style="background:var(--amber)"></i>Claude ${usd(t.claude)}</span><span><i style="background:var(--blue)"></i>Vast ${usd(t.vast)}</span><span><i style="background:var(--violet)"></i>Voz ${usd(t.voz)}</span></div>`;
+    <div class="reparto"><i style="width:${parte(t.claude)}%;background:var(--serie-claude)"></i><i style="width:${parte(t.vast)}%;background:var(--serie-vast)"></i><i style="width:${parte(t.voz)}%;background:var(--serie-voz)"></i></div>
+    <div class="leyenda"><span><i style="background:var(--serie-claude)"></i>Claude ${usd(t.claude)}</span><span><i style="background:var(--serie-vast)"></i>Vast ${usd(t.vast)}</span><span><i style="background:var(--serie-voz)"></i>Voz ${usd(t.voz)}</span></div>`;
 }
 
 /* ------------------------------------------------------------------ acciones */
@@ -1445,7 +1464,7 @@ function pintaEstadoGrande(d) {
     : d.estado === "revision" ? `<b>Guion y voz listos</b> · revísalos y dale a <b>Generar vídeo</b>`
     : corr ? `<b>${esc(d.paso_txt || d.estado_txt)}</b>${d.eta_min != null && vivo ? ` · faltan ≈ <b>${dur(d.eta_min)}</b> · acaba a las <b>${horaFin(d.eta_min)}</b>` : ""}${lleva ? ` <span class="faint">· ${lleva}</span>` : ""}`
     : `<b>${esc(d.estado_txt)}</b>${d.paso_txt ? ` · iba por ${esc(d.paso_txt)}` : ""}${lleva ? ` <span class="faint">· ${lleva}</span>` : ""}`;
-  pon($("#detCab"), `<div class="fila">${pildora(d)}${chipIdioma(d)}<span class="chip ${d.modelo.includes("fable") ? "fable" : "opus"}">${esc(d.modelo_txt)}</span><span class="faint creado">Creado ${hace(d.creado)}</span></div>
+  pon($("#detCab"), `<div class="fila">${pildora(d)}${chipIdioma(d)}<span class="chip ${d.modelo.includes("fable") ? "fable" : "opus"}">${esc(d.modelo_txt)}${d.esfuerzo && d.esfuerzo !== "high" ? ` · esfuerzo ${esc(d.esfuerzo_txt).toLowerCase()}` : ""}</span><span class="faint creado">Creado ${hace(d.creado)}</span></div>
     <div class="linea">${linea}</div>`);
   pon($("#detAhora"), (corr || d.estado === "en_cola" || d.estado === "sin_cupo" || d.estado === "detenido" ? `<div class="vahora">${lineaAhora({ ...d, eta_min: null })}</div>` : "")
     + (d.ayudantes?.length ? `<div class="ayudantes una">${htmlAyudantes(d)}</div>` : ""));
@@ -1679,14 +1698,18 @@ function vistaGasto(soloRefresco) {
     <div class="gasto-tarjetas" id="gastoTotales">
       <div class="tarjeta pad total luz ${e}" style="--i:0"><div class="titulo-sec"><h3>${ico("moneda")}Últimos 30 días</h3></div>
         <b class="num" ${num("g30", tt)}>${usd(tt)}</b>
-        <div class="reparto"><i style="width:${p(t.claude)}%;background:var(--amber)"></i><i style="width:${p(t.vast)}%;background:var(--blue)"></i><i style="width:${p(t.voz)}%;background:var(--violet)"></i></div>
-        <div class="leyenda"><span><i style="background:var(--amber)"></i>Claude ${usd(t.claude)}</span><span><i style="background:var(--blue)"></i>Vast ${usd(t.vast)}</span><span><i style="background:var(--violet)"></i>Voz ${usd(t.voz)}</span></div>
+        <div class="reparto"><i style="width:${p(t.claude)}%;background:var(--serie-claude)"></i><i style="width:${p(t.vast)}%;background:var(--serie-vast)"></i><i style="width:${p(t.voz)}%;background:var(--serie-voz)"></i></div>
+        <div class="leyenda"><span><i style="background:var(--serie-claude)"></i>Claude ${usd(t.claude)}</span><span><i style="background:var(--serie-vast)"></i>Vast ${usd(t.vast)}</span><span><i style="background:var(--serie-voz)"></i>Voz ${usd(t.voz)}</span></div>
         <p class="faint" style="font-size:12.5px;margin:10px 0 0">${t.videos} ${t.videos === 1 ? "vídeo" : "vídeos"} · ${t.terminados} terminados${t.videos ? ` · ${usd(tt / t.videos)} de media` : ""}</p></div>
       <div class="tarjeta pad cuenta luz ${e}" style="--i:1">${htmlClaude(false, true)}</div>
       <div class="tarjeta pad luz ${e}" style="--i:2">${htmlVastGrande()}</div>
       <div class="tarjeta pad luz ${e}" style="--i:3">${htmlCartesiaGrande()}</div>
     </div>
-    <div class="tarjeta pad gasto-tabla ${e}" style="--i:4"><div class="titulo-sec"><h2>Cada vídeo</h2></div><div class="envoltura-tabla" id="tablaGasto"></div></div>
+    <div class="gasto-graficas">
+      <div class="tarjeta pad luz ${e}" style="--i:4"><div class="titulo-sec"><h2>Gasto por día</h2><span class="faint" style="font-size:12.5px">Últimos 30 días · cada vídeo, el día de su última actividad</span></div><div id="graficaDias"></div></div>
+      <div class="tarjeta pad luz ${e}" style="--i:5"><div class="titulo-sec"><h2>Lo que cuesta un vídeo</h2><span class="faint" style="font-size:12.5px">Por modelo y esfuerzo</span></div><div id="graficaModelos"></div></div>
+    </div>
+    <div class="tarjeta pad gasto-tabla ${e}" style="--i:6"><div class="titulo-sec"><h2>Cada vídeo</h2></div><div class="envoltura-tabla" id="tablaGasto"></div></div>
   </section>`;
   animaNumeros($("#vista"));
   $("#vista").onclick = (e) => { const b = e.target.closest("[data-acc]"); if (b?.dataset.acc === "conectar") abreBienvenida(1); if (b?.dataset.acc === "refrescar") refrescaCostes(b); };
@@ -1695,7 +1718,116 @@ function vistaGasto(soloRefresco) {
     try { const r = await api("/api/ajustes", { cambios: { cartesia: { plan: e.target.value } } }); S.ini.ajustes = r.ajustes; tostada("Plan de Cartesia cambiado", "idle"); await refresca(); }
     catch (er) { tostada(er.message, "err"); }
   };
+  pintaGraficas();
   pintaTablaGasto();
+}
+/* ------------------------------------------------------------------ las gráficas del gasto */
+// Colores de cada gasto: los de ranura 2, 1 y 3 de la paleta validada (CVD ΔE ≥ 18, visión normal ≥ 19 en oscuro; ver
+// `--serie-*` en app.css). El azul y el violeta de antes se confundían (ΔE 3). Identidad: Claude naranja, Vast azul, Voz aguamarina.
+const SERIES = [["claude", "Claude"], ["vast", "Vast.ai"], ["voz", "Voz"]];
+const COLOR_SERIE = { claude: "var(--serie-claude)", vast: "var(--serie-vast)", voz: "var(--serie-voz)" };
+const colorSerie = (s) => COLOR_SERIE[s];
+const dia0 = (seg) => { const d = new Date(seg * 1000); d.setHours(0, 0, 0, 0); return d; };
+const fechaCorta = (d) => d.toLocaleDateString("es-ES", { day: "numeric", month: "short" }).replace(".", "");
+// el gasto de cada uno de los últimos `dias` días: cada vídeo cuenta el día de su última actividad
+function gastoPorDia(dias = 30) {
+  const hoy = dia0(Date.now() / 1000), cubos = [];
+  for (let i = dias - 1; i >= 0; i--) { const d = new Date(hoy); d.setDate(hoy.getDate() - i); cubos.push({ d, claude: 0, vast: 0, voz: 0, n: 0 }); }
+  for (const v of S.videos) {
+    if (!v.coste) continue;
+    const k = Math.round((dia0(v.actividad || v.creado || 0) - cubos[0].d) / 86400000);
+    if (k < 0 || k >= dias) continue;
+    for (const [s] of SERIES) cubos[k][s] += v.coste[s] || 0;
+    cubos[k].n++;
+  }
+  return cubos;
+}
+// lo que cuesta de media un vídeo según el modelo y el esfuerzo con que se hizo
+function gastoPorModelo() {
+  const g = new Map();
+  for (const v of S.videos) {
+    if (!v.coste || !(v.coste.total > 0)) continue;
+    const k = `${v.modelo_txt} · ${v.esfuerzo_txt || "Alto"}`, f = g.get(k) || { nombre: k, n: 0, claude: 0, vast: 0, voz: 0 };
+    f.n++; for (const [s] of SERIES) f[s] += v.coste[s] || 0;
+    g.set(k, f);
+  }
+  return [...g.values()].map((f) => ({ ...f, claude: f.claude / f.n, vast: f.vast / f.n, voz: f.voz / f.n, total: (f.claude + f.vast + f.voz) / f.n }))
+    .sort((a, b) => b.total - a.total);
+}
+// el techo del eje: 1, 2, 4, 8 o 10 por una potencia de diez, para que sus cuatro marcas salgan en números limpios
+const techoEje = (m) => { if (!(m > 0)) return 1; const e = Math.pow(10, Math.floor(Math.log10(m))), f = m / e; return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 4 ? 4 : f <= 8 ? 8 : 10) * e; };
+// una columna con la punta de arriba redondeada (4 px) y la base recta
+const barraRedonda = (x, y, w, h, r) => { r = Math.min(r, h / 2, w / 2); return `M${x},${y + h}V${y + r}Q${x},${y} ${x + r},${y}H${x + w - r}Q${x + w},${y} ${x + w},${y + r}V${y + h}Z`; };
+const leyendaSeries = (tot) => `<div class="leyenda gr-ley">${SERIES.map(([s, n]) => `<span><i style="background:${colorSerie(s)}"></i>${n}${tot ? ` <b class="num">${usd(tot[s])}</b>` : ""}</span>`).join("")}</div>`;
+
+function htmlGraficaDias() {
+  const dias = gastoPorDia(30), W = 720, H = 236, mL = 52, mR = 74, mT = 12, mB = 28, pw = W - mL - mR, ph = H - mT - mB, banda = pw / dias.length;
+  const total = (d) => d.claude + d.vast + d.voz, suma = dias.reduce((a, d) => a + total(d), 0);
+  if (!suma) return `<p class="muted" style="margin:6px 0 0">Aún no hay gasto en los últimos 30 días. Cuando se haga un vídeo, aparece aquí.</p>`;
+  const techo = techoEje(Math.max(...dias.map(total))), y = (v) => mT + ph - (v / techo) * ph, bw = Math.min(18, banda - 5);
+  const marcas = [0, 1, 2, 3, 4].map((k) => (techo * k) / 4);
+  const rejilla = marcas.map((v) => `<line x1="${mL}" x2="${W - mR}" y1="${y(v)}" y2="${y(v)}" class="gr-rej"/><text x="${mL - 8}" y="${y(v) + 4}" text-anchor="end" class="gr-eje">${usd(v)}</text>`).join("");
+  const columnas = dias.map((d, i) => {
+    const x = mL + banda * i + (banda - bw) / 2, activas = SERIES.filter(([s]) => d[s] > 0);
+    let base = mT + ph;
+    const segs = activas.map(([s], j) => {
+      const h = Math.max(1.5, (d[s] / techo) * ph), ultima = j === activas.length - 1, hueco = ultima ? 0 : 2;   // 2 px de aire entre tramos
+      const pieza = ultima ? `<path d="${barraRedonda(x, base - h, bw, h, 4)}" fill="${colorSerie(s)}"/>` : `<rect x="${x}" y="${base - h + hueco}" width="${bw}" height="${Math.max(1, h - hueco)}" fill="${colorSerie(s)}"/>`;
+      base -= h; return pieza;
+    }).join("");
+    const resumen = `${fechaCorta(d.d)}: ${SERIES.map(([s, n]) => `${n} ${usd(d[s])}`).join(", ")}`;
+    return `<g class="gr-dia">${segs}<rect class="gr-hit" x="${mL + banda * i}" y="${mT}" width="${banda}" height="${ph}" data-i="${i}" tabindex="0" role="img" aria-label="${esc(resumen)}"/></g>`;
+  }).join("");
+  const etiquetas = dias.map((d, i) => (i % 5 === 0 || i === dias.length - 1) ? `<text x="${mL + banda * i + banda / 2}" y="${H - 8}" text-anchor="middle" class="gr-eje">${esc(fechaCorta(d.d))}</text>` : "").join("");
+  const media = suma / dias.length;
+  const mediaLinea = `<line x1="${mL}" x2="${W - mR}" y1="${y(media)}" y2="${y(media)}" class="gr-ref"/><text x="${W - mR + 7}" y="${y(media) - 2}" class="gr-eje">media</text><text x="${W - mR + 7}" y="${y(media) + 11}" class="gr-eje">${usd(media)}/día</text>`;
+  const tot = Object.fromEntries(SERIES.map(([s]) => [s, dias.reduce((a, d) => a + d[s], 0)]));
+  const tabla = `<details class="ver-tabla"><summary>Ver como tabla</summary><div class="envoltura-tabla"><table class="tabla"><thead><tr><th>Día</th>${SERIES.map(([, n]) => `<th class="der">${n}</th>`).join("")}<th class="der">Total</th></tr></thead>
+    <tbody>${dias.filter((d) => total(d) > 0).reverse().map((d) => `<tr><td>${esc(fechaCorta(d.d))}</td>${SERIES.map(([s]) => `<td class="der num">${usd(d[s])}</td>`).join("")}<td class="der num"><b>${usd(total(d))}</b></td></tr>`).join("")}</tbody></table></div></details>`;
+  return `${leyendaSeries(tot)}<div class="grafica" id="grDias"><svg viewBox="0 0 ${W} ${H}" role="group" aria-label="Gasto por día de los últimos 30 días, apilado por Claude, Vast.ai y voz">${rejilla}${columnas}${mediaLinea}${etiquetas}</svg><div class="gr-tip" hidden></div></div>${tabla}`;
+}
+function htmlGraficaModelos() {
+  const filas = gastoPorModelo();
+  if (!filas.length) return `<p class="muted" style="margin:6px 0 0">Cuando haya vídeos hechos, verás cuánto cuesta de media cada modelo y cada nivel de esfuerzo.</p>`;
+  const max = Math.max(...filas.map((f) => f.total));
+  const rows = filas.map((f, i) => `<div class="gr-fila" tabindex="0" data-m="${i}" role="img" aria-label="${esc(`${f.nombre}: ${usd(f.total)} de media en ${f.n} vídeos`)}">
+      <div class="nom"><b>${esc(f.nombre)}</b><span>${f.n} ${f.n === 1 ? "vídeo" : "vídeos"}</span></div>
+      <div class="gr-pista">${SERIES.filter(([s]) => f[s] > 0).map(([s]) => `<i style="width:${(f[s] / max) * 100}%;background:${colorSerie(s)}"></i>`).join("")}</div>
+      <b class="num val">${usd(f.total)}</b></div>`).join("");
+  return `${leyendaSeries(null)}<div class="grafica" id="grModelos">${rows}<div class="gr-tip" hidden></div></div>
+    <p class="faint" style="font-size:12px;margin:10px 0 0">Gasto medio por vídeo, con lo que costó cada parte. Un esfuerzo bajo o medio gasta menos cupo de Claude.</p>`;
+}
+// el cuadro que sale al pasar por una columna o una fila (o al enfocarla con el teclado): el valor primero, el nombre después
+function conTip(cont, datos) {
+  const tip = $(".gr-tip", cont); if (!tip) return;
+  const pon = (el, x, y) => {
+    const d = datos(el); if (!d) return;
+    tip.replaceChildren();
+    const t = document.createElement("div"); t.className = "t"; t.textContent = d.titulo; tip.append(t);
+    for (const [s, n, v] of d.filas) {
+      const r = document.createElement("div"), k = document.createElement("i"), nom = document.createElement("span"), val = document.createElement("b");
+      r.className = "r"; k.style.background = colorSerie(s); nom.textContent = n; val.textContent = usd(v); val.className = "num"; r.append(k, val, nom); tip.append(r);
+    }
+    const tt = document.createElement("div"); tt.className = "r tot"; const tv = document.createElement("b"); tv.className = "num"; tv.textContent = usd(d.total); tt.append(tv, document.createTextNode("Total")); tip.append(tt);
+    tip.hidden = false;
+    const c = cont.getBoundingClientRect(), anchoTip = tip.offsetWidth;
+    const aDerecha = x - c.left + 14 + anchoTip <= c.width;           // a la derecha del puntero, y si no cabe, a la izquierda
+    tip.style.left = Math.max(0, aDerecha ? x - c.left + 14 : x - c.left - 14 - anchoTip) + "px";
+    tip.style.top = Math.max(0, Math.min(c.height - tip.offsetHeight, y - c.top - tip.offsetHeight / 2)) + "px";
+  };
+  const objetivo = (e) => e.target.closest("[data-i], [data-m]");
+  cont.addEventListener("pointermove", (e) => { const el = objetivo(e); if (el) pon(el, e.clientX, e.clientY); else tip.hidden = true; });
+  cont.addEventListener("pointerleave", () => { tip.hidden = true; });
+  cont.addEventListener("focusin", (e) => { const el = objetivo(e); if (el) { const r = el.getBoundingClientRect(); pon(el, r.left + r.width / 2, r.top + r.height / 2); } });
+  cont.addEventListener("focusout", () => { tip.hidden = true; });
+}
+function pintaGraficas() {
+  const a = $("#graficaDias"), b = $("#graficaModelos"); if (!a || !b) return;
+  a.innerHTML = htmlGraficaDias(); b.innerHTML = htmlGraficaModelos();
+  const dias = gastoPorDia(30), filas = gastoPorModelo();
+  const cd = $("#grDias"), cm = $("#grModelos");
+  if (cd) conTip(cd, (el) => { const d = dias[+el.dataset.i]; return d && { titulo: fechaCorta(d.d), filas: SERIES.map(([s, n]) => [s, n, d[s]]), total: d.claude + d.vast + d.voz }; });
+  if (cm) conTip(cm, (el) => { const f = filas[+el.dataset.m]; return f && { titulo: `${f.nombre} · media de ${f.n} ${f.n === 1 ? "vídeo" : "vídeos"}`, filas: SERIES.map(([s, n]) => [s, n, f[s]]), total: f.total }; });
 }
 function htmlVastGrande() {
   const v = S.costes.vast || {};

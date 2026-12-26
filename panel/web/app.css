@@ -48,10 +48,13 @@
   --sans: "Roboto", system-ui, -apple-system, "Segoe UI", "Helvetica Neue", Arial, sans-serif;
   --display: "Nunito", var(--sans);
   --nav: 64px;
+  /* los tres gastos (Claude, Vast, voz): ranuras 2, 1 y 3 de la paleta validada, sobre esta superficie, en oscuro */
+  --serie-claude: #e76624; --serie-vast: #338ced; --serie-voz: #00a888;
 }
 /* el modo claro: papel cálido y tinta; el ámbar, más oscuro para que se lea sobre blanco */
 :root[data-tema="claro"] {
   color-scheme: light;
+  --serie-claude: #f47230; --serie-vast: #257de0; --serie-voz: #00b894;      /* sobre blanco: naranja y aguamarina < 3:1, así que llevan su valor escrito y una tabla */
   --bg: #f6f3ec; --bg2: #faf8f3; --s1: #ffffff; --s2: #f1ede4; --s3: #e5dfd2;
   --hondo: #ffffff; --hondo-rgb: 255 255 255;
   --capa-rgb: 255 255 255; --velo-rgb: 246 243 236;
@@ -194,7 +197,8 @@ input[type=range] { width: 100%; accent-color: var(--amber); }
 .opciones { display: flex; flex-wrap: wrap; gap: 14px 18px; align-items: flex-end; margin-top: 16px; }
 .opciones .grupo { display: flex; flex-direction: column; gap: 6px; }
 .opciones .grupo > span { font-size: 12px; color: var(--faint); font-weight: 700; text-transform: uppercase; letter-spacing: .06em; }
-.modelos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 16px; }
+.modelos { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; margin-top: 16px; }
+.esfuerzo-campo { margin-top: 14px; align-items: flex-start; }
 .modelo { text-align: left; padding: 12px 14px; border-radius: 14px; border: 1px solid var(--line2); background: rgb(var(--hondo-rgb) / .45); cursor: pointer; transition: .2s; display: flex; flex-direction: column; gap: 3px; }
 .modelo:hover { border-color: rgb(var(--tinta-rgb) / .32); }
 .modelo.si { border-color: rgb(var(--acento-rgb) / .6); background: linear-gradient(180deg, rgb(var(--acento-rgb) / .10), rgb(var(--acento-rgb) / .02)); box-shadow: 0 0 0 4px rgb(var(--acento-rgb) / .08); }
@@ -1316,7 +1320,7 @@ select.entrada.mini { background-position: right 8px center; background-size: 14
 .gasto-tarjetas .cifra { padding: 10px; }
 .gasto-tabla { display: flex; flex-direction: column; min-height: 0; padding: 16px 18px; }
 .gasto-tabla .titulo-sec { margin-bottom: 6px; }
-@media (min-width: 1181px) and (min-height: 540px) {
+@media (min-width: 1181px) and (min-height: 1040px) {
   .app.gasto { height: calc(100vh - 67px); overflow: hidden; grid-template-rows: minmax(0, 1fr); padding-top: 18px; padding-bottom: 18px; }
   .app.gasto > section { height: 100%; }
   .gasto-tabla { flex: 1 1 0; }
@@ -1325,6 +1329,46 @@ select.entrada.mini { background-position: right 8px center; background-size: 14
 }
 @media (max-width: 1180px) { .gasto-tarjetas { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 720px) { .gasto-tarjetas { grid-template-columns: minmax(0, 1fr); } }
+
+/* ---------- gráficas del gasto ---------- */
+.gasto-graficas { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 14px; margin: 14px 0; }
+.gasto-graficas .tarjeta { padding: 16px 18px; min-width: 0; }
+.gasto-graficas .titulo-sec { margin-bottom: 4px; gap: 10px; flex-wrap: wrap; }
+.gr-ley { margin: 0 0 6px; gap: 14px; font-size: 12px; color: var(--muted); }
+.gr-ley i { width: 10px; height: 10px; }
+.gr-ley b { color: var(--text); font-weight: 650; margin-left: 2px; }
+.grafica { position: relative; }
+.grafica svg { width: 100%; height: auto; display: block; overflow: visible; }
+.gr-rej { stroke: var(--line); stroke-width: 1; }
+.gr-eje { fill: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.gr-ref { stroke: var(--muted); stroke-width: 1.5; stroke-dasharray: 6 4; }
+.gr-hit { fill: transparent; cursor: default; outline: none; }
+.gr-dia:hover path, .gr-dia:hover rect:not(.gr-hit), .gr-dia:has(.gr-hit:focus-visible) path, .gr-dia:has(.gr-hit:focus-visible) rect:not(.gr-hit) { filter: brightness(1.18); }
+.gr-hit:hover, .gr-hit:focus-visible { fill: rgb(var(--tinta-rgb) / .06); }
+.gr-hit:focus-visible { stroke: var(--amber); stroke-width: 1.5; }
+.gr-tip { position: absolute; z-index: 5; pointer-events: none; min-width: 150px; padding: 9px 11px; border-radius: 10px; background: var(--s3); border: 1px solid var(--line2);
+  box-shadow: 0 10px 30px -12px rgba(0,0,0,.55); font-size: 12px; color: var(--muted); }
+.gr-tip .t { color: var(--text); font-weight: 650; margin-bottom: 5px; white-space: nowrap; }
+.gr-tip .r { display: flex; align-items: center; gap: 8px; line-height: 1.55; }
+.gr-tip .r i { width: 12px; height: 3px; border-radius: 2px; flex: none; }
+.gr-tip .r b { color: var(--fuerte); min-width: 54px; text-align: right; font-weight: 650; }
+.gr-tip .tot { margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--line); }
+.gr-tip .tot b { margin-right: 8px; }
+.gr-fila { display: grid; grid-template-columns: minmax(92px, 1.1fr) minmax(0, 2.4fr) auto; align-items: center; gap: 12px; padding: 7px 4px; border-radius: 8px; outline: none; }
+.gr-fila:hover, .gr-fila:focus-visible { background: rgb(var(--tinta-rgb) / .05); }
+.gr-fila:focus-visible { box-shadow: 0 0 0 2px var(--amber); }
+.gr-fila .nom { display: flex; flex-direction: column; min-width: 0; font-size: 13px; }
+.gr-fila .nom b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 650; }
+.gr-fila .nom span { color: var(--faint); font-size: 11.5px; }
+.gr-pista { display: flex; flex-wrap: nowrap; gap: 2px; height: 18px; min-width: 0; }
+.gr-pista i { display: block; height: 100%; min-width: 2px; flex: none; }
+.gr-pista i:last-child { border-radius: 0 4px 4px 0; }
+.gr-fila .val { font-size: 13px; min-width: 52px; text-align: right; }
+.ver-tabla { margin-top: 10px; font-size: 12.5px; }
+.ver-tabla summary { cursor: pointer; color: var(--muted); width: fit-content; padding: 3px 0; }
+.ver-tabla summary:hover { color: var(--text); }
+.ver-tabla .envoltura-tabla { max-height: 220px; overflow: auto; margin-top: 6px; }
+@media (max-width: 1180px) { .gasto-graficas { grid-template-columns: minmax(0, 1fr); } }
 
 /* ---------- Ajustes: tres columnas (cuentas · producción · planes y seguridad) ---------- */
 .app.ancho.ajustes { max-width: 1480px; }

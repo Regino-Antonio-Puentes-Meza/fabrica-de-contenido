@@ -35,7 +35,7 @@ if "--datos" in sys.argv:
     os.environ["NOCTURNO_DATOS"] = sys.argv[sys.argv.index("--datos") + 1]
 
 import nucleo  # noqa: E402
-from nucleo import (AJUSTES, DATOS, FUENTES, IDIOMAS, LEMA, MARCA, MODELOS, PC_DUENO, PLANES_CARTESIA, PLANES_CLAUDE,  # noqa: E402
+from nucleo import (AJUSTES, DATOS, FUENTES, ESFUERZOS, IDIOMAS, LEMA, MARCA, MODELOS, PC_DUENO, PLANES_CARTESIA, PLANES_CLAUDE,  # noqa: E402
                     RAIZ, VERSION, VIDEOS, WEB, lee_json, mtime)
 from cuentas import (Cuentas, SERVICIOS, _claude_bin, _entorno_cli, estado_claves, guarda_clave, prueba_clave,  # noqa: E402
                      registra_llave_vast)
@@ -139,7 +139,7 @@ def codigo() -> str:
 
 def inicio() -> dict:
     v = lista()
-    return {"marca": MARCA, "lema": LEMA, "version": VERSION, "codigo": codigo(), "pc_dueno": PC_DUENO, "modelos": MODELOS, "idiomas": IDIOMAS,
+    return {"marca": MARCA, "lema": LEMA, "version": VERSION, "codigo": codigo(), "pc_dueno": PC_DUENO, "modelos": MODELOS, "esfuerzos": ESFUERZOS, "idiomas": IDIOMAS,
             "planes_claude": PLANES_CLAUDE, "planes_cartesia": PLANES_CARTESIA, "ajustes": AJUSTES.d, "voces": voces(), "voces_info": voces_todas()["info"], "voces_aviso": voces_todas()["aviso"],
             "claves": estado_claves(), "claude": CUENTAS.estado_claude(), "videos": v, "costes": COSTES.resumen(v),
             "onboarding": onboarding(), "avisos": TRABAJOS.avisos[-10:], "ahora": time.time(), "nichos": generador.lista(), "sonidos": sonidos(),
@@ -157,6 +157,8 @@ def ajustes_malos(cambios: dict) -> str:
         return "El tiempo máximo de un vídeo va de 10 a 1440 minutos"
     if "modelo" in prod and prod["modelo"] not in MODELOS:
         return "Ese modelo no está disponible"
+    if "esfuerzo" in prod and prod["esfuerzo"] not in ESFUERZOS:
+        return "Ese nivel de esfuerzo no existe"
     if "idioma" in prod and prod["idioma"] not in IDIOMAS:
         return "Ese idioma no está disponible"
     for k in ("revisar", "reanudar_solo"):
@@ -173,7 +175,7 @@ def ajustes_malos(cambios: dict) -> str:
 
 def resumen_perfil(p: dict) -> dict:
     """Lo que el Estudio necesita de un perfil para encargar con él (el perfil entero, en /api/perfiles)."""
-    return {"id": p["id"], "nombre": p["nombre"], "idioma": p["canal"]["idioma"], "voz": p["canal"]["voz"], "nicho": p["canal"]["nicho"],
+    return {"id": p["id"], "nombre": p["nombre"], "idioma": p["canal"]["idioma"], "voz": p["canal"]["voz"], "nicho": p["canal"]["nicho"], "esfuerzo": p["costes"].get("esfuerzo") or "high",
             "modelo": p["costes"]["modelo"], "formato": p["formato"], "plataformas": p["plataformas"]["activas"],
             "contenido": p["contenido"]["tipo"], "programacion": p["programacion"]["activa"]}
 

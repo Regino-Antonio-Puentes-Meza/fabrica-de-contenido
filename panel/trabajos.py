@@ -19,7 +19,7 @@ import threading
 import time
 from pathlib import Path
 
-from nucleo import (modelo_en_plan, AJUSTES, DATOS, HERRAMIENTAS, MODELOS, PYTHON, RAIZ, VIDEOS, WINDOWS, corre, escribe_json, lee_json, lineas_json,
+from nucleo import (modelo_en_plan, AJUSTES, DATOS, ESFUERZOS, HERRAMIENTAS, MODELOS, PYTHON, RAIZ, VIDEOS, WINDOWS, corre, escribe_json, lee_json, lineas_json,
                     mata_arbol, slug, vivo)
 
 REDES = re.compile(r"(youtube\.com|youtu\.be|tiktok\.com|instagram\.com|facebook\.com|fb\.watch)", re.I)
@@ -155,6 +155,9 @@ class Trabajos:
             modelo = idea.get("modelo") or (perfil["costes"]["modelo"] if perfil else AJUSTES.get("produccion", "modelo"))
             if modelo not in MODELOS:
                 raise ErrorTrabajo("Ese modelo no está disponible")
+            esfuerzo = idea.get("esfuerzo") or (perfil["costes"].get("esfuerzo") if perfil else AJUSTES.get("produccion", "esfuerzo")) or "high"
+            if esfuerzo not in ESFUERZOS:
+                raise ErrorTrabajo("Ese nivel de esfuerzo no existe (bajo, medio o alto)")
             if (motivo := modelo_en_plan(modelo, self._plan_claude())):
                 raise ErrorTrabajo(motivo)
             url = URL.search(texto)
@@ -168,12 +171,12 @@ class Trabajos:
             fichero_perfil = None
             if perfil:
                 args = [PYTHON, RAIZ / "fabrica.py", "nuevo", nombre,
-                        *_perfiles.args_de(perfil, {**idea, "idioma": idioma, "modelo": modelo, "nicho": nicho})]
+                        *_perfiles.args_de(perfil, {**idea, "idioma": idioma, "modelo": modelo, "esfuerzo": esfuerzo, "nicho": nicho})]
                 fichero_perfil = DATOS / f"perfil-{nombre}.json"
                 escribe_json(fichero_perfil, _perfiles.instantanea(perfil))
                 args += ["--perfil", fichero_perfil]
             else:                                      # sin perfiles (un panel de antes, una prueba): como siempre
-                args = [PYTHON, RAIZ / "fabrica.py", "nuevo", nombre, "--idioma", idioma, "--modelo", modelo]
+                args = [PYTHON, RAIZ / "fabrica.py", "nuevo", nombre, "--idioma", idioma, "--modelo", modelo, "--esfuerzo", esfuerzo]
                 if nicho:
                     args += ["--nicho", nicho[:200]]
                 if (idea.get("voz") or "").strip():

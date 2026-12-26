@@ -52,7 +52,20 @@ MODELOS = {
                          "detalle": "Gasta su propio cupo (el de Fable), aparte del semanal.", "no_en_planes": ["pro"]},
     "claude-opus-5-5": {"nombre": "Opus 5.5", "cupo": "semanal", "lema": "Muchos más vídeos con el mismo plan",
                         "detalle": "Gasta del cupo semanal general."},
+    # el Opus más reciente (25-12-2026): el mismo cupo semanal que el 5.5. Lo que gasta un vídeo se mide con los que se hagan
+    "claude-opus-5-6": {"nombre": "Opus 5.6", "cupo": "semanal", "lema": "El Opus más reciente, del mismo cupo semanal",
+                        "detalle": "Gasta del cupo semanal general (el mismo que Opus 5.5)."},
 }
+
+# Cuánto razona el director en cada paso (`--effort` del CLI de Claude). Más esfuerzo gasta más cupo y suele dar mejor guion y
+# mejores planos. `factor` es lo que se estima que gasta respecto a «alto» hasta que haya vídeos medidos con ese nivel (es una
+# estimación de la casa, no una medida: costes.py lo sustituye por la mediana real en cuanto hay un vídeo terminado así).
+ESFUERZOS = {
+    "low": {"nombre": "Bajo", "lema": "El que menos gasta: razona lo justo", "factor": 0.5},
+    "medium": {"nombre": "Medio", "lema": "Equilibrado: gasta menos que alto", "factor": 0.75},
+    "high": {"nombre": "Alto", "lema": "El de siempre: razona más y gasta más", "factor": 1.0},
+}
+ESFUERZO_DEFECTO = "high"
 
 
 def modelo_en_plan(modelo: str, plan: str | None) -> str:
@@ -88,7 +101,7 @@ AJUSTES_DEFECTO = {
     # el plan de Cartesia: por defecto el de 5 $ (la API no dice cuál es); su uso se cuenta en los últimos 30 días
     "cartesia": {"plan": "pro"},
     "vast": {"aviso_saldo": 1.0},
-    "produccion": {"paralelo": 3, "tope_cupo": 92, "modelo": "claude-opus-5-5", "idioma": "es-ES", "voces": {}, "revisar": False,
+    "produccion": {"paralelo": 3, "tope_cupo": 92, "modelo": "claude-opus-5-5", "esfuerzo": "high", "idioma": "es-ES", "voces": {}, "revisar": False,
                    "reanudar_solo": True, "max_min": 300},
     "onboarding": {"hecho": False},
 }
