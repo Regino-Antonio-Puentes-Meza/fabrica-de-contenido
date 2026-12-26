@@ -23,7 +23,10 @@
 #      NOCTURNO_DOMINIO=midominio.com      el nombre por el que se entra (por defecto el de la máquina: en Hostinger,
 #                                          srvXXXXXX.hstgr.cloud ya apunta aquí y vale para el certificado)
 #      NOCTURNO_CORREO=yo@ejemplo.com      para los avisos de caducidad del certificado
-#      NOCTURNO_SIN_TLS=1                  sin certificado (solo para probar)
+#      NOCTURNO_SIN_TLS=1                  sin certificado (solo para probar; en un servidor con dominio, la dirección pasa a ser http://)
+#      NOCTURNO_LOCAL=1                    instalar en tu propio equipo (WSL, portátil): se abre en http://localhost:8420, sin dominio
+#                                          ni certificado. Se activa solo en WSL, en un contenedor y con un nombre de máquina sin dominio
+#                                          público (miequipo, pc.local, pc.localdomain...)
 #      NOCTURNO_SIN_SERVICIO=1             en un contenedor sin systemd (para probar el instalador): arranca el panel a mano y
 #                                          se salta el servidor web, el certificado y el cortafuegos
 #
@@ -109,8 +112,27 @@ bien "$(nproc) núcleos, ${MEM} GB de memoria, ${LIBRE} GB libres"
 [ "$LIBRE" -ge 20 ] || [ -f "$RAIZ/datos/sonidos/sonido.db" ] \
   || fallo "Quedan ${LIBRE} GB libres y hacen falta 20 (la biblioteca de sonido ocupa unos 7)."
 curl -fsS --max-time 15 -o /dev/null https://deb.nodesource.com/ || fallo "Esta máquina no llega a internet."
-[ -n "$DOMINIO" ] || DOMINIO="$(hostname -f 2>/dev/null || hostname)"
-bien "Se servirá en: $DOMINIO"
+# Dónde se abrirá el panel. Tres casos:
+#   · en el equipo de uno (WSL, un portátil, un contenedor; o NOCTURNO_LOCAL=1): http://localhost:$PUERTO, sin certificado;
+#     el nombre de la máquina (pc-admin.localdomain...) no lo conoce nadie más, así que no se enseña
+#   · en un servidor con dominio (NOCTURNO_DOMINIO, o un nombre de máquina público con puntos): https://<dominio>
+#   · el mismo servidor sin certificado (NOCTURNO_SIN_TLS=1, o si Let's Encrypt no lo da): http://<dominio>
+EN_EQUIPO=0
+if [ "${NOCTURNO_LOCAL:-0}" = 1 ]; then EN_EQUIPO=1
+elif [ -z "$DOMINIO" ]; then
+  DOMINIO="$(hostname -f 2>/dev/null || hostname)"
+  if grep -qi microsoft /proc/version 2>/dev/null || [ -f /.dockerenv ]; then EN_EQUIPO=1
+  else case "$DOMINIO" in *.local|*.localdomain|*.lan|*.home|*.internal|*.invalid) EN_EQUIPO=1 ;; *.*) ;; *) EN_EQUIPO=1 ;; esac; fi
+fi
+if [ "$EN_EQUIPO" = 1 ]; then
+  DOMINIO="localhost"; URL="http://localhost:$PUERTO"
+  bien "En este equipo: se abrirá en $URL"
+  nota "para un servidor en internet, lánzalo con NOCTURNO_DOMINIO=tudominio.com (y su nombre apuntando a la máquina)"
+elif [ "${NOCTURNO_SIN_TLS:-0}" = 1 ]; then
+  URL="http://$DOMINIO"; bien "Servidor sin certificado: se abrirá en $URL"
+else
+  URL="https://$DOMINIO"; bien "Servidor con dominio: se abrirá en $URL (si no se logra el certificado, en http)"
+fi
 
 # -------------------------------------------------------------------------------------------------------- 2
 paso "Lo básico (un par de minutos)"
@@ -300,7 +322,7 @@ WorkingDirectory=$RAIZ/app
 Environment=HOME=$RAIZ/home
 Environment=NOCTURNO_DATOS=$RAIZ/datos/panel
 Environment=NOCTURNO_DETRAS_DE_PROXY=1
-Environment=NOCTURNO_URL_PUBLICA=https://$DOMINIO
+Environment=NOCTURNO_URL_PUBLICA=$URL
 Environment=PYTHONUTF8=1
 ExecStart=/usr/bin/python3 $RAIZ/app/panel/servidor.py --host 127.0.0.1 --puerto $PUERTO
 Restart=always
@@ -335,6 +357,8 @@ fi
 paso "El servidor web y el certificado"
 if [ "${NOCTURNO_SIN_SERVICIO:-0}" = 1 ]; then
   nota "sin servicio: ni servidor web ni certificado (prueba en un contenedor)"
+elif [ "$EN_EQUIPO" = 1 ]; then
+  nota "en este equipo el panel se abre directo en $URL: ni certificado ni dominio"
 else
 cat > /etc/nginx/sites-available/fabrica-de-contenido <<EOF
 server {
@@ -363,11 +387,15 @@ EOF
 ln -sfn /etc/nginx/sites-available/fabrica-de-contenido /etc/nginx/sites-enabled/fabrica-de-contenido
 rm -f /etc/nginx/sites-enabled/default
 nginx -t -q && systemctl reload nginx
-if [ "${NOCTURNO_SIN_TLS:-0}" != 1 ]; then
+if [ "${NOCTURNO_SIN_TLS:-0}" != 1 ] && [ "$EN_EQUIPO" != 1 ]; then
   if certbot --nginx -d "$DOMINIO" --non-interactive --agree-tos --redirect ${CORREO:+-m "$CORREO"} ${CORREO:---register-unsafely-without-email} >/dev/null 2>&1; then
     bien "HTTPS con Let's Encrypt"
   else
     aviso "No se pudo pedir el certificado para $DOMINIO (¿apunta aquí ese nombre?). Sigue en http; vuelve a lanzar esto cuando apunte."
+    # la dirección que enseña el panel y la orden fabrica pasa a http, que es la que de verdad funciona
+    URL="http://$DOMINIO"
+    sed -i "s|^Environment=NOCTURNO_URL_PUBLICA=.*|Environment=NOCTURNO_URL_PUBLICA=$URL|" /etc/systemd/system/fabrica-de-contenido.service
+    systemctl daemon-reload && systemctl restart fabrica-de-contenido
   fi
 fi
 fi
@@ -396,8 +424,8 @@ cat > /usr/local/bin/fabrica.nueva <<EOF
 # fabrica estado | enlace | clave | actualizar | reiniciar | registro
 case "\${1:-estado}" in
   estado) systemctl --no-pager status fabrica-de-contenido | head -5; sudo -u $USUARIO HOME=$RAIZ/home python3 $RAIZ/app/fabrica.py estado ;;
-  enlace) sudo -u $USUARIO NOCTURNO_DATOS=$RAIZ/datos/panel python3 -c "import sys; sys.path.insert(0, '$RAIZ/app/panel'); from cuentas import Acceso; a = Acceso(); print('Ya tienes contraseña: entra en https://$DOMINIO' if a.configurado else 'https://$DOMINIO')" ;;
-  clave) sudo -u $USUARIO NOCTURNO_DATOS=$RAIZ/datos/panel python3 -c "import sys; sys.path.insert(0, '$RAIZ/app/panel'); from cuentas import Acceso; Acceso().olvida()" && systemctl restart fabrica-de-contenido && echo "Contraseña borrada y sesiones cerradas (los vídeos en marcha siguen). Abre https://$DOMINIO y crea una nueva." ;;
+  enlace) sudo -u $USUARIO NOCTURNO_DATOS=$RAIZ/datos/panel python3 -c "import sys; sys.path.insert(0, '$RAIZ/app/panel'); from cuentas import Acceso; a = Acceso(); print('Ya tienes contraseña: entra en $URL' if a.configurado else '$URL')" ;;
+  clave) sudo -u $USUARIO NOCTURNO_DATOS=$RAIZ/datos/panel python3 -c "import sys; sys.path.insert(0, '$RAIZ/app/panel'); from cuentas import Acceso; Acceso().olvida()" && systemctl restart fabrica-de-contenido && echo "Contraseña borrada y sesiones cerradas (los vídeos en marcha siguen). Abre $URL y crea una nueva." ;;
   actualizar) $ACTUALIZA ;;
   reiniciar) systemctl restart fabrica-de-contenido && echo "Reiniciado (los vídeos en marcha siguen)" ;;
   registro) journalctl -u fabrica-de-contenido -n 80 --no-pager ;;
@@ -407,12 +435,13 @@ EOF
 chmod 755 /usr/local/bin/fabrica.nueva
 mv -f /usr/local/bin/fabrica.nueva /usr/local/bin/fabrica
 ENLACE="$(/usr/local/bin/fabrica enlace)"
-PROTO=https; [ "${NOCTURNO_SIN_TLS:-0}" = 1 ] && PROTO=http
 
 if [ "${ENLACE#Ya tienes}" != "$ENLACE" ]; then
   # al actualizar: la contraseña ya está creada
-  printf '\n%s  Listo.%s Ya tienes contraseña: entra en %s%s://%s%s\n\n' "$V$B" "$N" "$B" "$PROTO" "$DOMINIO" "$N"
+  printf '\n%s  Listo.%s Ya tienes contraseña: entra en %s%s%s\n\n' "$V$B" "$N" "$B" "$URL" "$N"
 else
-  printf '\n%s  Listo.%s Abre este enlace en tu navegador para crear tu contraseña y conectar tus cuentas:\n\n      %s%s%s\n\n' "$V$B" "$N" "$B" "${ENLACE/https:/$PROTO:}" "$N"
-  printf '  %sLa primera vez que lo abras te pide crear la contraseña. Para volver a verlo: fabrica enlace%s\n\n' "$G" "$N"
+  printf '\n%s  Listo.%s Abre este enlace en tu navegador para crear tu contraseña y conectar tus cuentas:\n\n      %s%s%s\n\n' "$V$B" "$N" "$B" "$ENLACE" "$N"
+  printf '  %sLa primera vez que lo abras te pide crear la contraseña. Para volver a verlo: fabrica enlace%s\n' "$G" "$N"
+  if [ "$EN_EQUIPO" = 1 ]; then printf '  %sSolo funciona en este equipo (localhost). Para un servidor en internet: NOCTURNO_DOMINIO=tudominio.com%s\n\n' "$G" "$N"
+  else printf '\n'; fi
 fi

@@ -24,8 +24,20 @@ curl -fsSL https://raw.githubusercontent.com/TU-USUARIO/fabrica-de-contenido/mai
 ```
 
 Cambia `TU-USUARIO` por el tuyo de GitHub. El repositorio tiene que ser público y llevar su nombre en `REPO_CASA`, al
-principio de `panel/instalar.sh`: de ahí se instala y de ahí actualiza `fabrica actualizar`. Tarda unos 7 minutos (la biblioteca de sonido son 6,6 GB). Al terminar te da un enlace: ábrelo, crea tu contraseña y el panel te guía por lo demás (conectar
+principio de `panel/instalar.sh`: de ahí se instala y de ahí actualiza `fabrica actualizar`. , crea tu contraseña y el panel te guía por lo demás (conectar
 Claude con un enlace y un código, y pegar las claves de Cartesia y Vast.ai).
+
+### ¿En qué dirección se abre?
+
+El instalador lo dice al empezar y al terminar, según dónde lo instales:
+
+| Dónde | Dirección | Certificado |
+|---|---|---|
+| Tu equipo (WSL, portátil, contenedor; o `NOCTURNO_LOCAL=1`) | `http://localhost:8420` | no hace falta |
+| Un servidor con dominio (`NOCTURNO_DOMINIO=tudominio.com`, o el nombre público de la VPS) | `https://tudominio.com` | Let's Encrypt, solo |
+| Ese servidor, si no se logra el certificado o con `NOCTURNO_SIN_TLS=1` | `http://tudominio.com` | no |
+
+`fabrica enlace` vuelve a enseñar la dirección que corresponde.
 
 ## Después
 
