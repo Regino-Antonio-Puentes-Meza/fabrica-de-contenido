@@ -95,6 +95,15 @@ print(json.dumps({
     pag = lambda n: (R / "videos" / n / "escena" / "index.html").read_text(encoding="utf-8")
     comprueba("el 3D se encarga, y la página de la escena lo lleva puesto (la de un 2D, no)", r.returncode == 0 and encargo("tres-d").get("estilo") == "3d"
               and pag("tres-d").count('data-estilo="3d"') == 1 and "data-estilo" not in pag("dialogo-uno"), r.stderr[-200:])
+    r = nuevo("detalle", "--estilo", "detallado")
+    esc = lambda n: R / "videos" / n / "escena" / "motor" / "modelos"
+    comprueba("el 3D detallado, igual, y se lleva sus personajes (los otros estilos, no)", r.returncode == 0 and pag("detalle").count('data-estilo="detallado"') == 1
+              and (esc("detalle") / "lola.glb").is_file() and not esc("tres-d").exists() and not esc("dialogo-uno").exists(), r.stderr[-200:])
+    (R / "videos" / "detalle" / "escena" / "historia.js").write_text("crearCorto({ reparto: { ana: { modelo: 'rosa' }, rex: { animal: 'gato' } } })", encoding="utf-8")
+    sobran = json_de(py("""import sys, json; sys.path[:0] = ['.', 'herramientas']; import manos
+from pathlib import Path
+print(json.dumps({'sobran': sorted(m.stem for m in manos._modelos_que_sobran(Path('videos/detalle/escena')))}))"""))["sobran"]
+    comprueba("a la máquina alquilada solo viajan los personajes que la historia nombra (y los del banco)", "rosa" not in sobran and "gato" not in sobran and "lola" not in sobran and {"perro", "bruno"} <= set(sobran), sobran)
     r = nuevo("cuatro-d", "--estilo", "4d")
     comprueba("un estilo que no existe, no", r.returncode != 0 and "--estilo" in r.stderr, r.stderr[-200:])
     r = nuevo("como-antes", "--voz", "mateo,alonso")
@@ -106,13 +115,13 @@ print(json.dumps({
 e = json.load(open('videos/dialogo-uno/encargo.json', encoding='utf-8'))
 v = json.load(open('videos/como-antes/encargo.json', encoding='utf-8'))
 print(json.dumps({'dia': '\\n'.join(fabrica._carta_voces(e, 'videos/dialogo-uno')), 'narr': fabrica._carta_voces(v, 'videos/como-antes'),
-  'tres': 'estilo-3d' in fabrica._carta(fabrica.VIDEOS / 'tres-d', False, 3), 'dos': 'estilo-3d' in fabrica._carta(fabrica.VIDEOS / 'como-antes', False, 3)}))"""))
+  'tres': 'estilo-3d' in fabrica._carta(fabrica.VIDEOS / 'tres-d', False, 3), 'detalle': 'estilo-detallado' in fabrica._carta(fabrica.VIDEOS / 'detalle', False, 3), 'dos': 'estilo-' in fabrica._carta(fabrica.VIDEOS / 'como-antes', False, 3)}))"""))
     carta = d.get("dia") or ""
     comprueba("la carta dice que es un diálogo, quién habla con qué voz y que habla cada uno",
               "Este vídeo es un diálogo" in carta and "`[LUCIA]` (Lucía) con la voz «mateo»" in carta and "«alonso»" in carta
               and "Habla cada personaje del reparto" in carta, carta[:600])
     comprueba("y que voz.py toma el reparto sola y no graba si falta una voz", "toma el reparto del encargo sola" in carta and "no graba" in carta, carta[-400:])
-    comprueba("con 3D, la carta manda a la skill estilo-3d; con 2D, no la nombra", d.get("tres") is True and d.get("dos") is False, d)
+    comprueba("con 3D, la carta manda a la skill estilo-3d; con 3D detallado, a la suya; con 2D, a ninguna", d.get("tres") is True and d.get("detalle") is True and d.get("dos") is False, d)
     comprueba("de narrador, la carta no cambia", d.get("narr") == [], d.get("narr"))
 
     # ---- 4. voz.py: no graba ni gasta si una voz del reparto no habla

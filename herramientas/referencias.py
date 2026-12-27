@@ -11,7 +11,7 @@ Las fotos son las de la demo (`motor/demo/`: tres platós, día y noche, multitu
 software y sin alquilar nada (FOTOS_EN_GPU=0, `--sin-tarjeta`), para que salgan igual en cualquier ordenador. La demo se copia
 a una carpeta temporal, con el motor de ahora (la demo guarda una copia suya, vieja): ni la demo ni `motor/` se tocan. La
 copia lleva `acabado: '<acabado>'` en su `crearCorto` («clasico» si no se dice), para comparar acabados; `--acabado 3d` es el
-estilo 3D (`estilo: '3d'`).
+estilo 3D (`estilo: '3d'`) y `--acabado detallado`, el «3D detallado», con un modelo para cada uno del reparto de la demo.
 
 Por qué «repetir»: el render se reparte entre varias máquinas; si el motor pintara distinto el mismo fotograma (ruido sin
 semilla, el reloj), se notaría un salto donde se juntan los trozos. Lo usa la prueba `prueba_motor_referencias`.
@@ -39,13 +39,18 @@ def _demo(acabado: str) -> Path:
     destino = Path(tempfile.mkdtemp(prefix="fabrica-referencias-")) / "demo"
     shutil.copytree(DEMO, destino, ignore=lambda d, n: [x for x in n if x in NO_COPIAR or (d == str(DEMO) and x == "motor")])
     # el motor de AHORA (la demo guarda una copia suya, que puede ser vieja: con ella no se probaba nada nuevo)
-    for parte in ("src", "kit", "vendor", "fuentes"):
+    for parte in ("src", "kit", "vendor", "fuentes", *(["modelos"] if acabado == "detallado" else [])):
         shutil.copytree(RAIZ / "motor" / parte, destino / "motor" / parte)
     if True:                                     # siempre explícito: el motor puede cambiar de acabado por defecto
         h = destino / "historia.js"
         texto = h.read_text(encoding="utf-8")
-        # «3d» no es un acabado: es el estilo 3D (con el acabado por defecto)
-        opcion = "estilo: '3d'" if acabado == "3d" else f"acabado: '{acabado}'"
+        # «3d» y «detallado» no son acabados: son estilos (con el acabado por defecto)
+        if acabado == "detallado":
+            for quien, modelo in (("rey", "ramon"), ("guardia", "mateo"), ("progra", "lola"), ("banquero", "bruno")):
+                texto, n = re.subn(rf"(\n    {quien}: {{) (?=cuerpo|ropa)", rf"\1 modelo: '{modelo}', ", texto, count=1)
+                if not n:
+                    raise SystemExit(f"la demo no tiene a «{quien}» en su reparto: no sé qué modelo darle")
+        opcion = f"estilo: '{acabado}'" if acabado in ("3d", "detallado") else f"acabado: '{acabado}'"
         texto, n = re.subn(r"crearCorto\(\{", f"crearCorto({{ {opcion},", texto, count=1)
         if not n:
             raise SystemExit("la demo no tiene crearCorto({ ...: no sé dónde poner el acabado")
@@ -121,7 +126,7 @@ def comparar(a: str, b: str | None) -> int:
 def repetir() -> int:
     segundos = [4.0, 13.0]
     distintas = []
-    acabados = ("clasico", "pulido", "3d")         # el pulido, con su oclusión, y los personajes 3D: tampoco pueden llevar ruido
+    acabados = ("clasico", "pulido", "3d", "detallado")         # el pulido, con su oclusión, y los personajes 3D: tampoco pueden llevar ruido
     with ThreadPoolExecutor(3) as grupo:            # tandas independientes (cada una con su copia): de tres en tres
         tandas = {(a, n): grupo.submit(_fotos, a, segundos, n) for a in acabados for n in ("uno", "dos")}
     for acabado in acabados:
@@ -131,7 +136,7 @@ def repetir() -> int:
     if distintas:
         print("DISTINTAS: " + ", ".join(distintas) + " (el motor no pinta igual el mismo fotograma)")
         return 1
-    print(f"iguales: {len(segundos)} fotogramas (clásico, pulido y 3D) pintados dos veces, idénticos byte a byte")
+    print(f"iguales: {len(segundos)} fotogramas (clásico, pulido, 3D y 3D detallado) pintados dos veces, idénticos byte a byte")
     return 0
 
 

@@ -1291,13 +1291,25 @@ def _mete_lf(t: tarfile.TarFile, origen: Path, nombre: str) -> None:
     t.addfile(info, io.BytesIO(datos))
 
 
-def _empaqueta(t: tarfile.TarFile, carpeta: Path, prefijo: str) -> None:
+def _modelos_que_sobran(escena: Path) -> set[Path]:
+    """Los personajes del estilo «3D detallado» (`motor/modelos/*.glb`, unos 4 MB cada uno) que la historia no nombra: no viajan.
+    Los dos figurantes del banco de platós (motor.js), siempre."""
+    modelos = list((escena / "motor" / "modelos").glob("*.glb"))
+    if not modelos:
+        return set()
+    texto = "\n".join(f.read_text(encoding="utf-8", errors="replace") for f in escena.rglob("*")
+                      if f.suffix in (".js", ".mjs", ".json", ".html") and f.relative_to(escena).parts[0] not in ("motor", *NO_VIAJA))
+    return {m.resolve() for m in modelos if m.stem not in ("lola", "mateo") and not re.search(rf"\b{re.escape(m.stem)}\b", texto)}
+
+
+def _empaqueta(t: tarfile.TarFile, carpeta: Path, prefijo: str, fuera: set[Path] | None = None) -> None:
+    fuera = _modelos_que_sobran(carpeta) if fuera is None else fuera
     for f in sorted(carpeta.iterdir()):
-        if f.name in NO_VIAJA or f.name.startswith("."):
+        if f.name in NO_VIAJA or f.name.startswith(".") or f.resolve() in fuera:
             continue
         real = f.resolve()
         if real.is_dir():
-            _empaqueta(t, real, f"{prefijo}/{f.name}")
+            _empaqueta(t, real, f"{prefijo}/{f.name}", fuera)
         elif real.is_file():
             t.add(str(real), f"{prefijo}/{f.name}", recursive=False)
 

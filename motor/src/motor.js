@@ -388,7 +388,7 @@ export function crearBanco(plato, o = {}) {
   return crearCorto({
     duracion: b.duracion ?? camaras.length, subtitulos: false, palabras: [],
     platos: { banco: plato },
-    reparto: { figurante1: { ropa: { color: '#d1495b', cinturon: '#5b3a29' } }, figurante2: { cuerpo: 'tunica', ropa: { color: '#2e86ab', patron: 'franjas', color2: '#f6f5ae' }, sombrero: 'gorro' } },
+    reparto: { figurante1: { modelo: 'lola', ropa: { color: '#d1495b', cinturon: '#5b3a29' } }, figurante2: { modelo: 'mateo', cuerpo: 'tunica', ropa: { color: '#2e86ab', patron: 'franjas', color2: '#f6f5ae' }, sombrero: 'gorro' } },
     planos: camaras.map((c, i) => ({ plato: 'banco', de: i, camara: { ...c, empuje: 0 }, actores, desenfoque: c.desenfoque ?? 0 })),
     ...(b.corto || {}),
   });
@@ -412,7 +412,7 @@ export function crearVitrina(lista, o = {}) {
   return crearCorto({
     duracion: entradas.length, subtitulos: false, palabras: [],
     platos: { vitrina: plato },
-    reparto: { figurante1: { ropa: { color: '#d1495b', cinturon: '#5b3a29' } } },
+    reparto: { figurante1: { modelo: 'lola', ropa: { color: '#d1495b', cinturon: '#5b3a29' } } },
     planos: entradas.map((_, i) => ({
       plato: 'vitrina', de: i, desenfoque: 0, radioSombra: 26,
       camara: { a: 'v' + i, plano: 'entero', apunta: 0.5, lado: o.lado ?? 28, altura: o.altura ?? 14, focal: 40, empuje: 0 },

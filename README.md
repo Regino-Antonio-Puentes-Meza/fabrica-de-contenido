@@ -101,10 +101,15 @@ Lo que conviene saber:
 - Las voces de la casa por defecto son todas masculinas: para una pareja con contraste, elige una femenina.
 - Cartesia no tiene un modo de diálogo en una sola petición; por eso es una llamada por intervención.
 
-### Estilo 2D o 3D
+### Estilo 2D, 3D o 3D detallado
 
 Junto al modelo, en el Estudio y en cada perfil: **2D** son los personajes de dibujo de siempre; **3D**, los mismos personajes
 con cuerpo, que se giran, andan de perfil y se miran al hablar. El render cuesta lo mismo.
+
+**3D detallado** son personas y animales modelados (ocho personas, de niños a mayores, un perro, un gato y un pájaro), con dedos,
+gestos de cara y movimiento de verdad: andan, corren, se sientan, saltan y cogen cosas. Cada vídeo les cambia los colores de la
+piel, el pelo y la ropa, pero no inventa personajes nuevos: para un rey o un vikingo, mejor 2D o 3D. Es nuevo: aún no hay vídeos
+enteros medidos con él.
 
 ### Lo que aprende la fábrica
 

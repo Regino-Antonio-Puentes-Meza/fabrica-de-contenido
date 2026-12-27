@@ -74,6 +74,7 @@ MODOS_VOCES = {
 ESTILOS = {
     "2d": {"nombre": "2D", "lema": "Personajes de dibujo en un mundo 3D: el de siempre", "disponible": True},
     "3d": {"nombre": "3D", "lema": "Dibujos animados 3D que se giran y andan de perfil y de espaldas", "disponible": True},
+    "detallado": {"nombre": "3D detallado", "lema": "Personas y animales con dedos, gestos de cara y movimiento de verdad: andan, corren, se sientan, cogen cosas", "disponible": True},
 }
 MAX_PERSONAJES = 6
 
@@ -284,7 +285,7 @@ def main() -> int:
             print(f"  {k:17} {m['nombre']:22} {m['lema']}")
         print("estilos:")
         for k, e in ESTILOS.items():
-            print(f"  {k:4} {e['lema']}{'' if e['disponible'] else ' (pronto)'}")
+            print(f"  {k:9} {e['lema']}{'' if e['disponible'] else ' (pronto)'}")
         return 0
     video = Path(sys.argv[1]).resolve()
     if not (video / "encargo.json").is_file():

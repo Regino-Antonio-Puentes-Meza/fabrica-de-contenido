@@ -176,7 +176,7 @@ export function matPersonaje(color, { mapa = null, alfa = 0, dosCaras = false } 
 
 /** Material del estilo «3D detallado». tipo: 'piel' (labios y rubor por la máscara del modelo), 'tela', 'pelo' u 'ojo' (el
  *  iris, pintado hacia donde mira). `partes`: [[color, el de su textura], [ídem de la prenda de abajo]]; `vaiven`: { mueve, cuelga }. `brillo` y `dureza`: el reflejo. */
-export function matDetalle({ tipo, color, mapa = null, normal = null, alfa = 0, brillo = 0, dureza = 20, dosCaras = tipo === 'pelo', labios = '#c4545a', mira = null, vertices = false, partes = null, vaiven = null }) {
+export function matDetalle({ tipo, color, mapa = null, normal = null, alfa = 0, brillo = 0, dureza = 20, dosCaras = tipo === 'pelo', labios = '#c4545a', mira = null, hunde = null, vertices = false, partes = null, vaiven = null }) {
   const m = new THREE.MeshLambertMaterial({ color, vertexColors: vertices, map: mapa, normalMap: normal, normalScale: new THREE.Vector2(0.6, 0.6), side: dosCaras ? THREE.DoubleSide : THREE.FrontSide });
   if (alfa) { m.alphaTest = alfa; m.alphaToCoverage = true; }
   dibujos(m, false, true); const antes = m.onBeforeCompile;
@@ -206,8 +206,8 @@ export function matDetalle({ tipo, color, mapa = null, normal = null, alfa = 0, 
       v = sustituye(v, '#include <begin_vertex>', '#include <begin_vertex>\nfloat cuelga = clamp( ( uCuelga.x - position.y ) / uCuelga.y, 0.0, 1.6 ); transformed += uVaiven * cuelga * cuelga;');
     }
     if (tipo === 'ojo') {
-      sh.uniforms.uMira = mira;
-      v = sustituye(v, '#include <common>', '#include <common>\nattribute vec3 haciaOjo;\nvarying vec3 vOjo;'); v = sustituye(v, '#include <begin_vertex>', '#include <begin_vertex>\nvOjo = haciaOjo;');
+      sh.uniforms.uMira = mira; sh.uniforms.uHunde = hunde || { value: new THREE.Vector2() };
+      v = sustituye(v, '#include <common>', '#include <common>\nattribute vec3 haciaOjo;\nvarying vec3 vOjo;\nuniform vec2 uHunde;'); v = sustituye(v, '#include <begin_vertex>', '#include <begin_vertex>\nvOjo = haciaOjo; transformed -= normalize( haciaOjo ) * ( position.x > 0.0 ? uHunde.x : uHunde.y );');
       f = sustituye(f, '#include <common>', '#include <common>\nvarying vec3 vOjo;\nuniform vec2 uMira;');
       f = sustituye(f, '#include <map_fragment>', `#include <map_fragment>
         vec3 o = normalize( vOjo ), g = normalize( vec3( uMira.x * 0.45, uMira.y * 0.35, 1.0 ) );
@@ -224,7 +224,7 @@ export function matDetalle({ tipo, color, mapa = null, normal = null, alfa = 0, 
     }
     sh.vertexShader = v; sh.fragmentShader = f;
   };
-  m.customProgramCacheKey = () => 'detalle-2-' + tipo + (partes ? '-ropa' : '') + (vaiven ? '-vaiven' : '');
+  m.customProgramCacheKey = () => 'detalle-3-' + tipo + (partes ? '-ropa' : '') + (vaiven ? '-vaiven' : '');
   return m;
 }
 

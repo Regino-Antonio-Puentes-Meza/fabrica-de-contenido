@@ -222,6 +222,8 @@ def _monta_escena(video: Path) -> bool:
     manifiesto = MOTOR / "COPIAR.txt"            # qué carpetas del motor viajan con cada vídeo, una por línea
     carpetas = [x.strip() for x in manifiesto.read_text(encoding="utf-8").splitlines() if x.strip() and not x.startswith("#")] \
         if manifiesto.exists() else ["src", "kit", "vendor", "fuentes"]
+    if formatos.reglas(video)["estilo"] == "detallado":      # sus personajes son ficheros (34 MB): solo los lleva quien los usa
+        carpetas.append("modelos")
     for c in carpetas:
         if (MOTOR / c).is_dir():
             shutil.copytree(MOTOR / c, escena / "motor" / c, dirs_exist_ok=True)
@@ -241,7 +243,7 @@ def _pon_tamano(video: Path) -> None:
     t = pagina.read_text(encoding="utf-8")
     t = re.sub(r'content="width=\d+, height=\d+"', f'content="width={r["ancho"]}, height={r["alto"]}"', t)
     t = re.sub(r'data-width="\d+" data-height="\d+"', f'data-width="{r["ancho"]}" data-height="{r["alto"]}"', t)
-    # y su estilo, 3D si lo pide (el motor y el banco de platós lo leen de aquí; sin él, 2D)
+    # y su estilo, 3D o 3D detallado si lo pide (el motor y el banco de platós lo leen de aquí; sin él, 2D)
     t = re.sub(r' data-estilo="\w+"', "", t)
     if r["estilo"] != "2d":
         t = t.replace(' data-width="', f' data-estilo="{r["estilo"]}" data-width="', 1)
@@ -380,6 +382,11 @@ def _carta(video: Path, continuar: bool, hasta: int = 8) -> str:
         lineas += ["**El estilo es 3D** (lo eligió quien lo encarga): los personajes son dibujos animados 3D, que se giran y se ven de "
                    "perfil y de espaldas. Carga también la skill `estilo-3d` (`.claude/skills/estilo-3d/SKILL.md`): dice lo que cambia "
                    "en el plan de planos y en la escena. `escena/index.html` ya lleva el estilo puesto; no lo quites.", ""]
+    elif r["estilo"] == "detallado":
+        lineas += ["**El estilo es 3D detallado** (lo eligió quien lo encarga): personas y animales con cuerpo, dedos, gestos de cara y "
+                   "movimiento de verdad. Carga también la skill `estilo-detallado` (`.claude/skills/estilo-detallado/SKILL.md`): dice "
+                   "qué personajes hay, qué saben hacer y lo que cambia en el plan de planos y en la escena. `escena/index.html` ya "
+                   "lleva el estilo puesto; no lo quites.", ""]
     try:                                   # lo aprendido de los vídeos anteriores (F3); si falla, la carta sigue sin ello
         aprendido, ids = aprendizaje.para_carta(e)
         lineas += aprendido

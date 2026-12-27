@@ -155,7 +155,7 @@ export function evaluarActor(f, t, ctx) {
     giro: typeof f.mira === 'number' ? f.mira : null, giroDe: null, tGiro: -99, dirAnda: null,
   };
   // un cuerpo de verdad (estilo «3D detallado», movimiento.js): pasos con distancia, posturas, saltos con impulso y manos que cogen
-  const cu = !!actor.cuerpo, postura0 = f.postura || (f.agachado ? 'cuclillas' : 'pie'), c = { postura: { de: postura0, a: postura0, dt: 99, asiento: f.asiento }, marcha: null, salta: null, mano3: null, puestos: {} };
+  const cu = actor.cuerpo === true, postura0 = f.postura || (f.agachado ? 'cuclillas' : 'pie'), c = { postura: { de: postura0, a: postura0, dt: 99, asiento: f.asiento }, marcha: null, salta: null, mano3: null, puestos: {} };
   if (cu) for (const a of f.acciones) if (a.coge && a.de && !(a.coge in c.puestos)) c.puestos[a.coge] = a.de;      // lo que va a coger, en su sitio desde el principio
   const cambiaPostura = (a, dt, x) => { if (!POSTURAS[a]) throw new Error(`postura desconocida: «${a}» (pie, cuclillas, sentado, suelo, rodillas, tumbado, bocabajo)`); if (a !== c.postura.a) c.postura = { asiento: c.postura.asiento, ...x, de: c.postura.a, a, dt }; };
   for (let ia = 0; ia < f.acciones.length; ia++) {

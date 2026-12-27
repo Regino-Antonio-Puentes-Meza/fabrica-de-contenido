@@ -43,6 +43,7 @@ reescrito. Lo que sale de ahí:
 
 ## Modelos del estilo «3D detallado» (`modelos/`)
 
-- `lola.glb`: malla base, ropa, ojos, pelo, calzado y gestos de la comunidad MakeHuman (makehumancommunity.org), todo **CC0**;
-  `taller/persona.py` se para si una pieza de su ficha no lo es. Las proporciones, las cejas y las pestañas son propias.
-- `perro.glb`: propio, modelado por `taller/animal.py`.
+- Las ocho personas (`lola`, `mateo`, `amara`, `bruno`, `rosa`, `ramon`, `lucia` y `leo`): malla base, ropa, ojos, pelo, calzado y gestos de la comunidad MakeHuman (makehumancommunity.org), todo **CC0**;
+  `taller/persona.py` se para si una pieza de su ficha no lo es. Las proporciones, las cejas,
+  las pestañas, el bigote, las gafas y las sandalias son propios.
+- `perro.glb`, `gato.glb` y `pajaro.glb`: propios, modelados por `taller/animal.py`.

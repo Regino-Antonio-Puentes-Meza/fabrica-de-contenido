@@ -24,11 +24,13 @@
 - **27-12-2026, estilo 3D** (plan de trabajo, F5): `personaje3d.js`, con el esqueleto, la cara, la ropa y los objetos de
   `personaje.js`. `estilo: '3d'` o `data-estilo="3d"` en `index.html`. El 2D no cambia (referencias idénticas). Mismo coste. Con
   manos de cinco dedos (un gesto por pose) y calzado (`manos3d.js`).
-- **27-12-2026, prototipo del estilo «3D detallado»** (G1; no se ofrece aún en el panel ni lo copia `fabrica.py`): `estilo: 'detallado'`.
-  `personaje_detallado.js` mueve modelos con esqueleto (`modelos/<x>.glb`): personas (`{ modelo: 'lola' }`: dedos, 52 gestos de
-  cara y la boca según las letras de la palabra) y animales (`{ animal: 'perro' }`: trote, sentado, orejas y cola según la
-  expresión). Los objetos en la mano no están. El 2D y el 3D no cambian (referencias idénticas); el fotograma es repetible y
-  cuesta 0,56 veces el 2D pulido (Intel UHD, la demo; sin la pasada de la línea de tinta).
+- **27-12-2026, estilo «3D detallado»** (G1 a G4): `estilo: 'detallado'` o `data-estilo="detallado"`. Ocho personas y tres animales
+  (`modelos/*.glb`, unos 34 MB: solo se copian a los vídeos de este estilo, y a la máquina solo van los que nombra la historia), con
+  pisadas clavadas, posturas, saltos, caídas y manos que cogen cosas (`movimiento.js`, `objetos3d.js`). Su oclusión ambiental no
+  cuenta los pliegues de menos de un par de centímetros (`ao.minimo`) y tira a cálido. El 2D y el 3D no cambian.
+- **27-12-2026, el suelo ya no tiembla** (los tres estilos): un suelo de más de 60 m era un plano de dos triángulos y su textura
+  perdía precisión: los adoquines saltaban hasta 11 px por fotograma, sobre todo en el render sin tarjeta gráfica. Ahora va en
+  trozos que crecen desde el centro (`planoGrande`, `ayudas.js`): 0,5 px como mucho. Los vídeos hechos llevan su motor: no cambian.
 - **Los modelos se hacen en `taller/`** con Blender 4.5.18 sin ventana (`persona.py`, `animal.py`, una ficha JSON por modelo). Las
-  personas necesitan la extensión MPFB 2.0.18 y sus paquetes; el perro se modela entero aquí. Nada de esto hace falta para un vídeo.
+  personas necesitan la extensión MPFB 2.0.18 y sus paquetes; los animales se modelan enteros aquí. Nada de esto hace falta para un vídeo.
 - **`vendor/GLTFLoader.js` y `vendor/BufferGeometryUtils.js`**: de three 0.181.2 (MIT), con las rutas de `import` cambiadas y nada más.

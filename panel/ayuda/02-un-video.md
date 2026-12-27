@@ -33,8 +33,9 @@ Canal → Voces):
 
 En un diálogo **habla cada voz que elijas**: si el guion se deja una, el vídeo se para al grabar la voz, antes de gastar
 nada en imagen, y el agente arregla el guion. Al lado del modelo está el **estilo**: **2D**
-es el de siempre; **3D** son los mismos personajes con cuerpo, que se giran, andan de perfil y se miran al hablar. El
-render cuesta lo mismo con los dos.
+es el de siempre; **3D** son los mismos personajes con cuerpo, que se giran, andan de perfil y se miran al hablar;
+**3D detallado** son personas y animales modelados, con dedos, gestos de cara y movimiento de verdad (andan, se sientan, cogen
+cosas), a elegir entre ocho personas, un perro, un gato y un pájaro.
 
 {{formato/CONTENIDOS.md § Varios personajes con voz propia}}
 

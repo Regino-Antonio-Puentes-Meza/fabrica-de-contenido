@@ -26,7 +26,7 @@ es `V/escena/`.
   - **Marcas con nombre** para cada sitio donde actúa un personaje o hay un objeto de la historia (las que pida la ficha, con
     esos nombres exactos: quien monta los planos las usa sin mirarte el código).
   - Las piezas que la historia mueve o a las que la cámara apunta llevan su `id`.
-  - En un vídeo 3D (`data-estilo="3d"` en `index.html`; skill `estilo-3d`) la cámara puede rodear a los personajes: el plató
+  - En un vídeo 3D (`data-estilo="3d"` o `"detallado"` en `index.html`; skills `estilo-3d` y `estilo-detallado`) la cámara puede rodear a los personajes: el plató
     se cierra también por los lados desde los que lo mirará, y se fotografía desde ahí.
   - `banco: { centro, amplitud, figurantes, camaras }` con **las cámaras de los planos reales** de la ficha, no las de por defecto.
 - **Las piezas que falten**, en `V/escena/piezas/<plato>-<pieza>.js`, con `registrar('<plato>_<pieza>', …)`: el nombre lleva

@@ -55,7 +55,7 @@ crearCorto({
   tinta: { color: '#0d0a12', cerca: 3.5, lejos: 2.3 },       // ancho de la línea en px (a 1080 de ancho) cerca y lejos
   calidad: 'alta',              // 'baja' se elige sola en un Chrome sin tarjeta (mismo encuadre y colores)
   acabado: 'pulido',            // el de por defecto; 'clasico' es el de antes del 27-12-2026, píxel a píxel (ver § 11)
-  estilo: '2d',                 // '3d': personajes 3D (§ 5b y la skill estilo-3d); por defecto, las tarjetas de siempre
+  estilo: '2d',                 // '3d': personajes 3D (§ 5b); 'detallado': personas y animales modelados (§ 5c); por defecto, las tarjetas de siempre
 });
 ```
 
@@ -200,6 +200,32 @@ Lo que cambia en un actor:
   `colorCalzado` y `colorSuela`.
 - **Piel**: `piel: '#f2c9a5'` da un personaje de color natural; sin decirla, blanca, como en 2D. Con un reparto humano, dale a
   cada uno su tono: en 3D se ve también en las manos y en los pies.
+
+## 5c. Personajes del «3D detallado» (`estilo: 'detallado'`)
+
+Personas y animales modelados (`modelos/*.glb`), con esqueleto, dedos y 52 gestos de cara (`src/personaje_detallado.js`). Se escriben
+con las mismas fichas de actor; cómo se planifica un vídeo así, en la skill `estilo-detallado`. En este estilo no hay línea de tinta.
+
+- **Reparto**: `{ modelo: 'lola' | 'mateo' | 'amara' | 'bruno' | 'rosa' | 'ramon' | 'lucia' | 'leo' }` o `{ animal: 'perro' | 'gato' | 'pajaro' }`, obligatorio.
+  Colores: `piel`, `colorPelo`, `colorCejas`, `ojos`, `labios`, `ropa: { color }` (arriba) y `piernas` (abajo). `altura`, en metros, si no es la suya.
+- **Todo lo de § 5b sobre `mira` en grados, `miraA` y andar** vale igual. `habla` mueve la boca con las letras de la palabra.
+- **Estado inicial**: `postura` (`pie`, `cuclillas`, `sentado`, `suelo`, `rodillas`, `tumbado`, `bocabajo`) y `asiento` (metros).
+- **Acciones de cuerpo**, solo aquí:
+
+| Acción | Qué hace |
+|---|---|
+| `postura: 'sentado'` (+ `asiento`, `dur`) | Pasa a esa postura por las de en medio |
+| `anda: [x, y, z]` (+ `corre: true`, `vel`, `dur`) | Arranca y frena; los pies, clavados en cada pisada |
+| `salta: 0.4` (+ `hasta: [x, y, z]`, `dur`) | Impulso (0,34 s), vuelo y amortiguación |
+| `tirate: [x, y, z]` | Se lanza de plancha y queda bocabajo |
+| `cae: true \| 'atras'`, `levanta: true` | De bruces o de espaldas; se levanta por pasos |
+| `coge: 'taza', de: [x, y, z]` (+ `mano`) | Alcanza la cosa en 0,5 s y se la lleva; hasta entonces está puesta en `de` |
+| `deja: [x, y, z]` | La deja ahí, y ahí se queda |
+
+- **Animales**: lo mismo; `coge` es con la boca, `corre` es al galope y `rodillas`, la reverencia de jugar. El pájaro va a saltitos y vuela si
+  `anda` empieza o acaba en alto, o con `corre`.
+- Lo que se ignora: `cuerpo`, `sombrero`, `pelo`, `gafas`, `barba`, los patrones y el calzado (van con el modelo). Las multitudes son tarjetas.
+- El movimiento sale de `src/movimiento.js` y los objetos de la mano, de `src/objetos3d.js`. Los modelos se hacen en `taller/`.
 
 ## 6. Cámara
 

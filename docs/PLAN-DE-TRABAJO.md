@@ -11,6 +11,7 @@ Estado: **aprobado** el 27-12-2026, con las decisiones del final como quedan en 
 | F3 | Hecha en código y pruebas: medidas, lecciones con su ciclo (D3), biblioteca, analista con Sonnet 5.6 bajo al acabar cada vídeo, «Lo aprendido» en la carta, pantalla Aprendizaje. Las medidas por parte son en minutos; el coste es del vídeo entero (no hay coste por puerta). **Falta verlo con vídeos reales** |
 | F4 | Hecha: acabado «pulido» por defecto (oclusión ambiental, penumbra, luz de borde, volumen en los personajes), +12 % por fotograma medido; el clásico, píxel a píxel con `acabado: 'clasico'` |
 | F5 | Hecha: personajes 3D del motor (`motor/src/personaje3d.js`) con la cara, la ropa, las poses y los objetos del 2D; skill `estilo-3d`. Mismo coste por fotograma que el 2D. **Falta un vídeo entero en 3D** (lo lanza el dueño) |
+| G | Hecha: estilo «3D detallado» (pedido el 27-12-2026): ocho personas, perro, gato y pájaro, movimiento de verdad, en el Estudio y en el perfil; skill `estilo-detallado`. **Falta un vídeo entero de verdad** (lo lanza el dueño) |
 
 ## Lo decidido (27-12-2026)
 

@@ -87,7 +87,7 @@ export class ConEsqueleto {
     this.orden = []; const pasa = (o) => { if (o.isBone) this.orden.push(o.name); o.children.forEach(pasa); }; pasa(this.modelo);
     this.qRaiz = Q(); const arm = this.h[this.orden[0]].b.parent; arm.getWorldQuaternion(this.qRaiz); this.pRaiz = arm.getWorldPosition(V());
     const caja = new THREE.Box3().setFromObject(this.modelo); this.esc = this.altura / (caja.max.y - caja.min.y); this.suelo = caja.min.y;
-    this.uMira = { value: new THREE.Vector2() }; this.caras = []; this.ojos = null;
+    this.uMira = { value: new THREE.Vector2() }; this.uHunde = { value: new THREE.Vector2() }; this.caras = []; this.ojos = null;
     this.modelo.traverse((o) => { if (o.userData && o.userData.ojos) this.ojos = o.userData.ojos.map(([a, b, c]) => V(a, c, -b)); });
     this.contacto = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-PI / 2), matContacto());
     this.contacto.layers.set(CAPA.SIN_TINTA); this.contacto.renderOrder = 2; this.grupo.add(this.contacto);
@@ -107,7 +107,7 @@ export class ConEsqueleto {
     const p = o.geometry.attributes.position, d = new Float32Array(p.count * 3), c = V(), [A, B] = this.ojos;
     for (let i = 0; i < p.count; i++) { c.fromBufferAttribute(p, i); c.sub(c.distanceTo(A) < c.distanceTo(B) ? A : B).normalize().toArray(d, i * 3); }
     o.geometry.setAttribute('haciaOjo', new THREE.BufferAttribute(d, 3));
-    o.material = matDetalle({ tipo: 'ojo', color, mira: this.uMira, brillo: 0.9, dureza: 140 });
+    o.material = matDetalle({ tipo: 'ojo', color, mira: this.uMira, hunde: this.uHunde, brillo: 0.9, dureza: 140 });
   }
 
   _gestos(w) { for (const o of this.caras) for (const [n, i] of Object.entries(o.morphTargetDictionary)) o.morphTargetInfluences[i] = w[n] || 0; }
@@ -178,9 +178,14 @@ export class ConEsqueleto {
   }
 }
 
+/** Los modelos que hay (motor/modelos, hechos en motor/taller). En el reparto: `{ modelo: 'lola' }` o `{ animal: 'perro' }`. */
+export const GENTE = { lola: 'mujer joven, media melena', mateo: 'hombre joven, pelo corto', lucia: 'niña, coleta y sandalias', leo: 'niño, pelo revuelto', rosa: 'mujer mayor, gafas, blusa y falda', ramon: 'hombre mayor, bigote y camisa', bruno: 'hombre de traje y corbata', amara: 'mujer joven, pelo afro' };
+export const ANIMALES = { perro: 'mediano, orejas en punta', gato: 'atigrado gris', pajaro: 'azul, vuela' };
 export class ActorDetallado extends ConEsqueleto {
   static async crear(nombre, def) {
-    const buf = await baja(`./motor/modelos/${def.modelo || def.animal || 'lola'}.glb`);
+    const cual = def.modelo || def.animal, hay = def.animal ? ANIMALES : GENTE;
+    if (!cual || !hay[cual]) throw new Error(`reparto, «${nombre}»: ${cual ? `no hay «${cual}»` : 'falta su modelo'}. En el estilo «3D detallado», cada uno dice quién es: modelo: ${Object.keys(GENTE).join(', ')}; o animal: ${Object.keys(ANIMALES).join(', ')}`);
+    const buf = await baja(`./motor/modelos/${cual}.glb`);
     const gltf = await new GLTFLoader().parseAsync(buf.slice(0), './motor/modelos/');
     return gltf.scene.getObjectByName('ala_l') ? new ActorAve(nombre, def, gltf) : gltf.scene.getObjectByName('zarpa_l') ? new ActorAnimal(nombre, def, gltf) : new ActorDetallado(nombre, def, gltf);
   }
@@ -376,7 +381,9 @@ export class ActorDetallado extends ConEsqueleto {
       const v = visemas(e.sonido.texto, e.sonido.k); for (const n in v) w[n] = v[n] * 0.95;
     }
     for (const n of ['eyeBlinkLeft', 'eyeBlinkRight']) w[n] = Math.max(w[n] || 0, e.parpadeo);
-    for (const l of ['Left', 'Right']) if (w['eyeBlink' + l] > 0.4) w['eyeWide' + l] = 0;
+    for (const l of ['Left', 'Right']) if (w['eyeWide' + l]) w['eyeWide' + l] *= 1 - limita(w['eyeBlink' + l] * 1.4);
+    // el párpado baja en línea recta y el ojo es redondo: mientras pasa por delante, el globo se mete un poco para no asomar
+    const mete = (p) => 0.006 * limita((p - 0.35) / 0.35); this.uHunde.value.set(mete(w.eyeBlinkLeft), mete(w.eyeBlinkRight));
     this._gestos(w);
     const mi = A.mira || [0, 0]; this.uMira.value.set(mi[0] + 0.05 * Math.sin(Math.floor(e.t * 0.8 + this.semilla) * 12.9), mi[1] + (e.cara?.[1] ?? 0) * 0.5);
   }

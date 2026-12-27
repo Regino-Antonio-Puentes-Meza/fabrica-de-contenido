@@ -25,7 +25,7 @@ Si te han pedido hacer o corregir un vídeo, no es la tuya: usa `short-animado` 
    python herramientas/referencias.py hacer --acabado pulido       # las de un acabado nuevo (la demo con acabado: 'pulido')
    python herramientas/referencias.py comparar clasico pulido      # las dos, lado a lado
    ```
-   El 3D tiene las suyas (`--acabado 3d`). La hoja queda en `motor/referencias/comparaciones/` (no va al repositorio): **mírala**. Un cambio que no buscaba cambiar
+   El 3D tiene las suyas (`--acabado 3d`), y el «3D detallado» (`--acabado detallado`). **Compara los cuatro**: lo que se toca para uno se cuela en otro. La hoja queda en `motor/referencias/comparaciones/` (no va al repositorio): **mírala**. Un cambio que no buscaba cambiar
    la imagen no debe cambiarla (PSNR «igual» o más de 40); si la cambia a propósito, rehaz la referencia (`hacer`) en el mismo
    commit.
 2. **Repetible**: el mismo fotograma dos veces sale igual, byte a byte (`python herramientas/referencias.py repetir`; lo

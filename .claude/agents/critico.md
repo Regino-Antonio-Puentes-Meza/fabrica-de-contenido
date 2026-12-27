@@ -57,6 +57,8 @@ Sin enfoque, lo miras todo. Tus hojas van en `videos/<nombre>/renders/critica-<e
   `formato/CONTENIDOS.md`, no con el § 3 de la biblia.
 - **Subtítulos**: que no digan lo que dice la voz, que se salgan, que tapen la cara de quien actúa.
 - **Fallos técnicos**: fotogramas negros, saltos, un objeto que aparece o desaparece sin motivo, texto ilegible en un cartel.
+- **En un vídeo «3D detallado»** (`"estilo": "detallado"`): que se muevan de verdad (alguien anda, se sienta, coge algo; no solo hablan de
+  pie), que los pies no resbalen ni floten, que las manos lleguen a lo que cogen y que nadie atraviese un mueble.
 - **En un vídeo 3D** (`"estilo": "3d"` en su `encargo.json`): que se aproveche (alguien se gira, anda de perfil o de espaldas,
   la cámara rodea), que quien habla enseñe la boca y que ningún brazo ni sombrero atraviese el cuerpo o la cara.
 - **Verdad**: una afirmación del guion que `investigacion.md` no respalda.
