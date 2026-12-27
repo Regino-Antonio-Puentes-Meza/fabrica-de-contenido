@@ -101,6 +101,45 @@ void main() {
   gl_FragColor = vec4( pow( mix( g, pow( tinta, vec3( 1.0 / 2.2 ) ), a * ( 1.0 - fk * 0.5 ) ), vec3( 2.2 ) ), 1.0 );
 }`;
 
+// Oclusión ambiental (acabado «pulido», F4): los rincones y lo que toca el suelo se oscurecen un poco, y las cosas pesan.
+// Del búfer de profundidad de la escena entera (personajes incluidos): 12 tomas en espiral, con un radio de `uRadio` metros
+// en pantalla, giradas con una matriz de Bayer 4x4 (entera: sin ruido que dependa de la tarjeta gráfica, así cada máquina
+// del render repartido pinta lo mismo). Lo muy lejano no se toca.
+const F_AO = /* glsl */ `
+uniform sampler2D tColor; uniform sampler2D tProf; uniform vec2 texel; uniform float p00; uniform float p11;
+uniform float uRadio; uniform float uFuerza; uniform float pxEsc;
+varying vec2 vUv;
+${PROF}
+vec3 posDe( vec2 uv, float z ) { vec2 n = uv * 2.0 - 1.0; return vec3( n.x * z / p00, n.y * z / p11, -z ); }
+float bayer( vec2 p ) {
+  int x = int( mod( p.x, 4.0 ) ), y = int( mod( p.y, 4.0 ) ), i = x + y * 4;
+  int b[16] = int[16]( 0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5 );
+  return float( b[i] ) / 16.0;
+}
+void main() {
+  vec3 c = textureLod0( tColor, vUv ).rgb;
+  float d0 = textureLod0( tProf, vUv ).x;
+  if ( d0 >= 0.99999 ) { gl_FragColor = vec4( c, 1.0 ); return; }
+  float z = zLineal( d0 );
+  vec3 P = posDe( vUv, z );
+  vec3 N = normalize( cross( dFdx( P ), dFdy( P ) ) );
+  float rPx = clamp( uRadio * p11 / z * 0.5 / texel.y, 4.0 * pxEsc, 70.0 * pxEsc );
+  float giro = bayer( gl_FragCoord.xy ) * 6.2831853;
+  float suma = 0.0;
+  for ( int i = 0; i < 12; i++ ) {
+    float fi = float( i ) + 0.5;
+    float rr = sqrt( fi / 12.0 ) * rPx;
+    float th = fi * 2.3999632 + giro;
+    vec2 uq = vUv + vec2( cos( th ), sin( th ) ) * rr * texel;
+    vec3 v = posDe( uq, zLineal( textureLod0( tProf, uq ).x ) ) - P;
+    float vv = dot( v, v );
+    suma += max( dot( v, N ) - 0.004 * z, 0.0 ) / ( vv + 0.0025 ) * step( vv, uRadio * uRadio * 4.0 );
+  }
+  float ao = max( 0.0, 1.0 - 2.0 * 0.22 * suma / 12.0 );
+  ao = mix( 1.0, ao, uFuerza * ( 1.0 - smoothstep( 40.0, 90.0, z ) ) );
+  gl_FragColor = vec4( c * ao, 1.0 );
+}`;
+
 const F_COC = /* glsl */ `
 uniform sampler2D tProf; uniform vec2 texel; uniform float uFoco; uniform float uCinf; uniform float uMax;
 varying vec2 vUv;
@@ -215,8 +254,10 @@ void main() {
 }`;
 
 export class Tuberia {
-  constructor(renderer, ancho, alto, { calidad = 'alta' } = {}) {
+  constructor(renderer, ancho, alto, { calidad = 'alta', acabado = 'clasico' } = {}) {
     this.r = renderer; this.w = ancho; this.h = alto; this.calidad = calidad;
+    /** Oclusión ambiental: fuerza 0..1 (0 = sin pase; el acabado «clasico») y radio en metros. */
+    this.ao = { fuerza: acabado === 'pulido' ? 0.85 : 0, radio: 0.55 };
     this.px = Math.min(ancho, alto) / 1080;
     const baja = calidad === 'baja';
     const HF = THREE.HalfFloatType;
@@ -243,6 +284,8 @@ export class Tuberia {
       uConcavo: { value: 0.55 }, cosLo: { value: Math.cos(Math.PI * 30 / 180) }, cosHi: { value: Math.cos(Math.PI * 46 / 180) },
     });
     this.mPinta = mat(F_TINTA, { tColor: { value: null }, tMasc: { value: this.rtMasc.texture }, texel: { value: texel }, uTinta: { value: new THREE.Color('#0d0a12') }, uNiebla: { value: new THREE.Color() }, uVer: { value: 0 } });
+    this.mAO = mat(F_AO, { tColor: { value: null }, tProf: { value: this.rtColor.depthTexture }, texel: { value: texel }, cNear: { value: 0.1 }, cFar: { value: 1000 },
+      p00: { value: 1 }, p11: { value: 1 }, uRadio: { value: 0.55 }, uFuerza: { value: 0 }, pxEsc: { value: this.px } });
     this.mCoc = mat(F_COC, { tProf: { value: this.rtColor.depthTexture }, texel: { value: texel }, cNear: { value: 0.1 }, cFar: { value: 1000 }, uFoco: { value: 5 }, uCinf: { value: 0 }, uMax: { value: 1 } });
     this.mLente = mat(F_LENTE, { tColor: { value: null }, tProf: { value: this.rtColor.depthTexture }, tCerca: { value: this.rtCerca.texture }, texel: { value: texel }, cNear: { value: 0.1 }, cFar: { value: 1000 }, uFoco: { value: 5 }, uCinf: { value: 0 }, uMax: { value: 1 } }, { TOMAS: baja ? 40 : 72 });
     this.mBaja = mat(F_BAJA, { tColor: { value: null }, texel: { value: new THREE.Vector2() }, uUmbral: { value: 0 } });
@@ -291,6 +334,14 @@ export class Tuberia {
       this._pase(this.mMasc, this.rtMasc);
       this.mPinta.uniforms.tColor.value = actual.texture; this.mPinta.uniforms.uTinta.value.set(this.tinta.color); this.mPinta.uniforms.uVer.value = this.tinta.ver ? 1 : 0;
       this._pase(this.mPinta, this.rtA); actual = this.rtA;
+    }
+    // 2b) oclusión ambiental (acabado «pulido»)
+    if (this.ao.fuerza > 0) {
+      const u = this.mAO.uniforms, e = camara.projectionMatrix.elements;
+      u.cNear.value = camara.near; u.cFar.value = camara.far; u.p00.value = e[0]; u.p11.value = e[5];
+      u.uRadio.value = this.ao.radio; u.uFuerza.value = this.ao.fuerza; u.tColor.value = actual.texture;
+      const destino = actual === this.rtA ? this.rtB : this.rtA;
+      this._pase(this.mAO, destino); actual = destino;
     }
     // 3) lente
     const cinf = (op.desenfoque || 0) * this.px;

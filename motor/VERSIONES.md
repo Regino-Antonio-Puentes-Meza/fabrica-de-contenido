@@ -18,3 +18,6 @@
   de la ropa. Si no carga, el motor avisa por consola y cae a la sans del sistema.
 - Probado en: Windows 11, Node 24.18.1, ffmpeg 8.1.2, Chrome de HyperFrames con RTX 3060 Ti (ANGLE/D3D11) y con
   SwiftShader (`--no-browser-gpu`). Nada del motor depende de Windows ni de rutas absolutas.
+- **27-12-2026, acabado «pulido»** (plan de trabajo, F4), el de por defecto: oclusión ambiental (`post.js`, F_AO, con giro
+  de Bayer: repetible en cualquier tarjeta), penumbra de las sombras a 3,4 (2,2 en el clásico), luz de borde del mundo y
+  volumen de las tarjetas (`materiales.js`). `acabado: 'clasico'` da el de antes, píxel a píxel. +12 % por fotograma.

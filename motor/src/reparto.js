@@ -81,6 +81,7 @@ export class Actor {
     this.raiz.position.set(x, y + e.salto, z);
     this.raiz.rotation.y = Math.atan2(camara.position.x - x, camara.position.z - z);
     this.tarjeta.scale.set(e.lado * esc * e.estiraX, esc * e.estiraY, 1);
+    this.mat.userData.uLado.value = e.lado < 0 ? -1 : 1;
     this.tarjeta.rotation.z = e.rotZ;
     this.raizSombra.position.copy(this.raiz.position);
     this.raizSombra.rotation.y = Math.atan2(dirSol.x, dirSol.z);

@@ -9,8 +9,8 @@
 
 Las fotos son las de la demo (`motor/demo/`: tres platós, día y noche, multitud, efectos, once expresiones), pintadas por
 software y sin alquilar nada (FOTOS_EN_GPU=0, `--sin-tarjeta`), para que salgan igual en cualquier ordenador. La demo se copia
-a una carpeta temporal: ni la demo ni `motor/` se tocan. Con `--acabado X` distinto de «clasico», la copia lleva
-`acabado: 'X'` en su `crearCorto` (para comparar un acabado nuevo del motor con el de siempre).
+a una carpeta temporal, con el motor de ahora (la demo guarda una copia suya, vieja): ni la demo ni `motor/` se tocan. La
+copia lleva `acabado: '<acabado>'` en su `crearCorto` («clasico» si no se dice), para comparar acabados.
 
 Por qué «repetir»: el render se reparte entre varias máquinas; si el motor pintara distinto el mismo fotograma (ruido sin
 semilla, el reloj), se notaría un salto donde se juntan los trozos. Lo usa la prueba `prueba_motor_referencias`.
@@ -35,8 +35,11 @@ NO_COPIAR = {"fotos", "fotos-banco", "renders", "fotos-sin-gpu", "node_modules",
 
 def _demo(acabado: str) -> Path:
     destino = Path(tempfile.mkdtemp(prefix="fabrica-referencias-")) / "demo"
-    shutil.copytree(DEMO, destino, ignore=lambda d, n: [x for x in n if x in NO_COPIAR])
-    if acabado != "clasico":
+    shutil.copytree(DEMO, destino, ignore=lambda d, n: [x for x in n if x in NO_COPIAR or (d == str(DEMO) and x == "motor")])
+    # el motor de AHORA (la demo guarda una copia suya, que puede ser vieja: con ella no se probaba nada nuevo)
+    for parte in ("src", "kit", "vendor", "fuentes"):
+        shutil.copytree(RAIZ / "motor" / parte, destino / "motor" / parte)
+    if True:                                     # siempre explícito: el motor puede cambiar de acabado por defecto
         h = destino / "historia.js"
         texto = h.read_text(encoding="utf-8")
         texto, n = re.subn(r"crearCorto\(\{", f"crearCorto({{ acabado: '{acabado}',", texto, count=1)
@@ -113,13 +116,15 @@ def comparar(a: str, b: str | None) -> int:
 
 def repetir() -> int:
     segundos = [4.0, 13.0]
-    uno, dos = _fotos("clasico", segundos, "uno"), _fotos("clasico", segundos, "dos")
-    distintas = [x.name for x, y in zip(uno, dos)
-                 if hashlib.sha256(x.read_bytes()).digest() != hashlib.sha256(y.read_bytes()).digest()]
+    distintas = []
+    for acabado in ("clasico", "pulido"):          # el pulido, con su oclusión ambiental: tampoco puede llevar ruido
+        uno, dos = _fotos(acabado, segundos, "uno"), _fotos(acabado, segundos, "dos")
+        distintas += [f"{acabado}/{x.name}" for x, y in zip(uno, dos)
+                      if hashlib.sha256(x.read_bytes()).digest() != hashlib.sha256(y.read_bytes()).digest()]
     if distintas:
         print("DISTINTAS: " + ", ".join(distintas) + " (el motor no pinta igual el mismo fotograma)")
         return 1
-    print(f"iguales: {len(segundos)} fotogramas pintados dos veces, idénticos byte a byte")
+    print(f"iguales: {len(segundos)} fotogramas por acabado (clásico y pulido) pintados dos veces, idénticos byte a byte")
     return 0
 
 

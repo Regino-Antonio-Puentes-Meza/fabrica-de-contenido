@@ -54,6 +54,8 @@ crearCorto({
   grado: { saturacion: 1.14, contraste: 1.06, vineta: 0.16, resplandor: 0.5, exposicion: 1 },   // corrige a todos los planos
   tinta: { color: '#0d0a12', cerca: 3.5, lejos: 2.3 },       // ancho de la línea en px (a 1080 de ancho) cerca y lejos
   calidad: 'alta',              // 'baja' se elige sola en un Chrome sin tarjeta (mismo encuadre y colores)
+  acabado: 'pulido',            // el de por defecto; 'clasico' es el de antes del 27-12-2026, píxel a píxel (ver § 11)
+  estilo: '2d',                 // '3d': personajes 3D (§ 5b y la skill estilo-3d); por defecto, las tarjetas de siempre
 });
 ```
 
@@ -317,6 +319,13 @@ La tubería de cada fotograma: escena en HDR con sombras → **tinta** del mundo
 contacto entre piezas; unos 3 px a 1080 de ancho; nunca entre pared y suelo ni en el horizonte; los personajes llevan la
 suya) → **desenfoque** de lente → **resplandor** solo de lo que emite por encima de 1,35 → tonos y **corrección**
 (saturación, contraste, viñeta) → transición. Todo lo que se mide en píxeles va a escala de la altura de salida.
+
+**El acabado** (`acabado` de `crearCorto`). `'pulido'`, el de por defecto: **oclusión ambiental** después de la tinta (los
+rincones, los contactos y lo que pisa el suelo se oscurecen un poco: las cosas pesan), **sombras con más penumbra**, **luz de
+borde** en el mundo (el canto que da al sol separa las piezas del fondo) y **volumen en los personajes** (cerca de su
+silueta, el lado que no da al sol se oscurece y el que da se aclara, como un bisel). Cuesta un 12 % más por fotograma
+(medido el 27-12-2026). `'clasico'` es el de antes, píxel a píxel. Las fotos de referencia de los dos están en
+`motor/referencias/` (`python herramientas/referencias.py`).
 
 ## 12. Escribir una pieza nueva
 

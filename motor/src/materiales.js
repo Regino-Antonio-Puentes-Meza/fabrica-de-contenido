@@ -14,6 +14,10 @@ export const UNI = {
   uTarjetaAmb: { value: 1.5 },
   uSolDir: { value: new THREE.Vector3(0.4, 0.8, 0.4) },
   uLetrero: { value: new THREE.Color(1, 1, 1) },
+  // el acabado «pulido» (plan de trabajo, F4); con el «clasico», 0 y nada cambia
+  uBorde: { value: 0 },                              // luz de borde en el mundo: separa las piezas del fondo
+  uVolumen: { value: 0 },                            // volumen dentro del dibujo de los personajes, según el sol
+  uSolPantalla: { value: new THREE.Vector2(0.5, 0.8) },   // hacia dónde está el sol en la pantalla (lo pone el motor)
 };
 
 const FIRMA = 'const in IncidentLight directLight, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in LambertMaterial material, inout ReflectedLight reflectedLight';
@@ -23,6 +27,12 @@ varying vec3 vViewPosition;
 varying vec3 vEmite;
 uniform float uTarjetaDir;
 uniform float uTarjetaAmb;
+uniform float uBorde;
+#ifdef TARJETA
+uniform float uVolumen;
+uniform vec2 uSolPantalla;
+uniform float uLado;
+#endif
 struct LambertMaterial { vec3 diffuseColor; float specularStrength; };
 void RE_Direct_Lambert( ${FIRMA} ) {
   #ifdef TARJETA
@@ -33,6 +43,10 @@ void RE_Direct_Lambert( ${FIRMA} ) {
     float k = 0.56 * smoothstep( 0.0, 0.07, ndl ) + 0.44 * smoothstep( 0.36, 0.52, ndl );
     k *= 0.82 + 0.18 * saturate( ndl );
     reflectedLight.directDiffuse += directLight.color * k * material.diffuseColor;
+    if ( uBorde > 0.0 ) {                    // luz de borde: el canto de lo que mira de lado a la cámara, del lado del sol
+      float rim = pow( 1.0 - saturate( dot( geometryNormal, geometryViewDir ) ), 3.0 );
+      reflectedLight.directDiffuse += directLight.color * uBorde * rim * smoothstep( -0.15, 0.35, ndl ) * material.diffuseColor;
+    }
   #endif
 }
 void RE_IndirectDiffuse_Lambert( ${FIRMA_I} ) {
@@ -58,22 +72,41 @@ const SOMBRA_TARJETA = THREE.ShaderChunk.shadowmap_vertex.replace(
   'shadowWorldPosition = worldPosition + vec4( uSolDir * 0.45, 0.0 );');
 if (SOMBRA_TARJETA === THREE.ShaderChunk.shadowmap_vertex) throw new Error('materiales.js: no encuentro shadowNormalBias en shadowmap_vertex');
 
+// El volumen de una tarjeta (acabado «pulido»): el dibujo es plano, pero cerca de su silueta se oscurece el lado que no
+// da al sol y se aclara un poco el que sí, como un bisel. Mira la transparencia del dibujo alrededor de cada punto (8
+// tomas a unas 11 unidades de diseño): dentro del todo, nada cambia. `uLado` es -1 si la tarjeta está volteada.
+const VOLUMEN_TARJETA = /* glsl */ `
+if ( uVolumen > 0.0 ) {
+  vec2 g = vec2( 0.0 );
+  for ( int i = 0; i < 8; i++ ) { float a = float( i ) * 0.7853982; vec2 o = vec2( cos( a ), sin( a ) ); g += o * texture2D( map, vMapUv + o * vec2( 0.026, 0.0213 ) ).a; }
+  float l = length( g );
+  if ( l > 0.02 ) {
+    vec2 sol = uSolPantalla * vec2( uLado, 1.0 );
+    float cara = dot( -g / l, normalize( sol + vec2( 1e-4 ) ) );
+    float borde = clamp( l / 2.5, 0.0, 1.0 );
+    diffuseColor.rgb *= 1.0 + uVolumen * borde * ( 0.16 * max( cara, 0.0 ) - 0.42 * max( -cara, 0.0 ) );
+  }
+}`;
+
 function dibujos(m, tarjeta) {
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uTarjetaDir = UNI.uTarjetaDir;
     sh.uniforms.uTarjetaAmb = UNI.uTarjetaAmb;
     sh.uniforms.uSolDir = UNI.uSolDir;
+    sh.uniforms.uBorde = UNI.uBorde;
+    if (tarjeta) { sh.uniforms.uVolumen = UNI.uVolumen; sh.uniforms.uSolPantalla = UNI.uSolPantalla; sh.uniforms.uLado = m.userData.uLado || { value: 1 }; }
     let v = sh.vertexShader, f = sh.fragmentShader;
     v = sustituye(v, '#include <common>', '#include <common>\nattribute vec3 emite;\nvarying vec3 vEmite;\nuniform vec3 uSolDir;');
     v = sustituye(v, '#include <color_vertex>', '#include <color_vertex>\nvEmite = emite;');
     if (tarjeta) v = sustituye(v, '#include <shadowmap_vertex>', SOMBRA_TARJETA);
     f = sustituye(f, '#include <lights_lambert_pars_fragment>', (tarjeta ? '#define TARJETA\n' : '') + PARS_DIBUJOS);
     f = sustituye(f, '#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vEmite;');
+    if (tarjeta) f = sustituye(f, '#include <map_fragment>', '#include <map_fragment>\n' + VOLUMEN_TARJETA);
     if (tarjeta) f = sustituye(f, 'vec3 outgoingLight = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse + totalEmissiveRadiance;',
       'vec3 outgoingLight = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse; float picoT = max( outgoingLight.r, max( outgoingLight.g, outgoingLight.b ) ); if ( picoT > 1.0 ) outgoingLight *= ( 1.0 + 0.2 * ( 1.0 - exp( -( picoT - 1.0 ) * 2.0 ) ) ) / picoT;');   // la luz nunca quema una tarjeta
     sh.vertexShader = v; sh.fragmentShader = f;
   };
-  m.customProgramCacheKey = () => (tarjeta ? 'dibujos-tarjeta-5' : 'dibujos-mundo-3');
+  m.customProgramCacheKey = () => (tarjeta ? 'dibujos-tarjeta-6' : 'dibujos-mundo-4');
   return m;
 }
 
@@ -103,6 +136,7 @@ export function matMundo({ mapa = null, emiteMapa = false, fuerza = 1.5, alfa = 
 /** Material de una tarjeta de personaje (una por actor: su textura cambia). */
 export function matTarjeta(mapa) {
   const m = new THREE.MeshLambertMaterial({ map: mapa, side: THREE.DoubleSide, alphaTest: 0.5, alphaToCoverage: true });
+  m.userData.uLado = { value: 1 };                   // la tarjeta volteada (mira a la izquierda): el volumen se voltea con ella
   return dibujos(m, true);
 }
 

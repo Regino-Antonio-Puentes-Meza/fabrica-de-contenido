@@ -91,7 +91,7 @@ function colocar(g, { en = [0, 0, 0], gira = 0, escala = 1 }) {
 }
 
 export class Plato {
-  constructor(nombre, def, { calidad }) {
+  constructor(nombre, def, { calidad, acabado = 'clasico' }) {
     this.nombre = nombre;
     this.def = def;
     this.escena = new THREE.Scene();
@@ -110,7 +110,7 @@ export class Plato {
     this.sol.castShadow = true;
     const n = calidad === 'baja' ? 2048 : 4096;
     this.sol.shadow.mapSize.set(n, n);
-    this.sol.shadow.bias = -0.0005; this.sol.shadow.normalBias = 0.035; this.sol.shadow.radius = 2.2;
+    this.sol.shadow.bias = -0.0005; this.sol.shadow.normalBias = 0.035; this.sol.shadow.radius = acabado === 'pulido' ? 3.4 : 2.2;   // pulido: penumbra más ancha
     this.amb = new THREE.HemisphereLight(0xffffff, 0xffffff, 1);
     this.escena.add(this.sol, this.sol.target, this.amb);
     this.escena.fog = new THREE.Fog(0xffffff, 50, 400);

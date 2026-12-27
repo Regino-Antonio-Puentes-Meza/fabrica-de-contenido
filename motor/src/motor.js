@@ -11,6 +11,7 @@ import { Efectos } from './efectos.js';
 import { Multitud } from './multitud.js';
 import { resolverLuz, mezclarLuz } from './luces.js';
 import { limita } from './util.js';
+import { UNI } from './materiales.js';
 
 export { Pieza, pieza, medidas } from './ayudas.js';
 export { tex, texturaPropia, TEXTURAS } from './pintura.js';
@@ -90,14 +91,22 @@ class Corto {
     const pedida = new URLSearchParams(location.search).get('calidad') || def.calidad;
     this.calidad = pedida || (software ? 'baja' : 'alta');
     this.camara = new THREE.PerspectiveCamera(40, this.ancho / this.alto, 0.12, 1400);
-    this.tuberia = new Tuberia(r, this.ancho, this.alto, { calidad: this.calidad });
+    // el acabado (plan de trabajo, F4): «pulido» (oclusión ambiental, sombras más suaves, luz de borde y volumen en los
+    // personajes; medido el 27-12-2026: un 12 % más por fotograma) o «clasico», el de antes, píxel a píxel. Por defecto,
+    // pulido (lo decidido por el dueño: el render no sube más de un 30 %). Un vídeo de antes lleva su copia del motor y no
+    // cambia; `acabado: 'clasico'` lo pide a mano
+    this.acabado = def.acabado === 'clasico' ? 'clasico' : 'pulido';
+    if (def.acabado && !['pulido', 'clasico'].includes(def.acabado)) throw new Error(`acabado desconocido: «${def.acabado}» (clasico, pulido)`);
+    UNI.uBorde.value = this.acabado === 'pulido' ? 0.45 : 0;
+    UNI.uVolumen.value = this.acabado === 'pulido' ? 1 : 0;
+    this.tuberia = new Tuberia(r, this.ancho, this.alto, { calidad: this.calidad, acabado: this.acabado });
     if (def.tinta) Object.assign(this.tuberia.tinta, def.tinta);
 
     // platós
     this.platos = {};
     for (const [nombre, pd] of Object.entries(def.platos || {})) {
       const t1 = performance.now();
-      this.platos[nombre] = new Plato(nombre, pd, { calidad: this.calidad });
+      this.platos[nombre] = new Plato(nombre, pd, { calidad: this.calidad, acabado: this.acabado });
       this.tiempos['plato:' + nombre] = Math.round(performance.now() - t1);
     }
     // reparto
@@ -215,6 +224,10 @@ class Corto {
     const sujeto = (n, tt) => this._sujeto(pl, plato, n, tt);
     const pose = evaluarCamara(pl.camara, t, sujeto, aspecto);
     aplicarCamara(cam, pose, t, pl.sacudidas, this.fps);
+    if (this.acabado === 'pulido') {          // hacia dónde cae el sol en la pantalla: el volumen de los personajes lo sigue
+      const der = new THREE.Vector3(1, 0, 0).applyQuaternion(cam.quaternion), arr = new THREE.Vector3(0, 1, 0).applyQuaternion(cam.quaternion);
+      UNI.uSolPantalla.value.set(plato.dirSol.dot(der), plato.dirSol.dot(arr));
+    }
     // actores
     for (const a of Object.values(this.reparto)) a.grupo.visible = false;
     const derecha = new THREE.Vector3(1, 0, 0).applyQuaternion(cam.quaternion);

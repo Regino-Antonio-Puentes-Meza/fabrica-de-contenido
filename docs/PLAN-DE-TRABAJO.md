@@ -9,7 +9,8 @@ Estado: **aprobado** el 27-12-2026, con las decisiones del final como quedan en 
 | F6 (selector) | Hecho con F1: 2D y 3D en «Pronto», en el Estudio y en el perfil |
 | F2 | Hecha en código y pruebas: marcas en el guion, volumen y emoción a Cartesia (emoción solo en inglés, como dice su documentación), cara y efecto para el montador. **Falta la prueba de oído en español** (`voz.py emocion`, la lanza el dueño: la clave es del usuario `fabrica`) |
 | F3 | Hecha en código y pruebas: medidas, lecciones con su ciclo (D3), biblioteca, analista con Sonnet 5.6 bajo al acabar cada vídeo, «Lo aprendido» en la carta, pantalla Aprendizaje. Las medidas por parte son en minutos; el coste es del vídeo entero (no hay coste por puerta). **Falta verlo con vídeos reales** |
-| F4-F5 | Pendientes |
+| F4 | Hecha: acabado «pulido» por defecto (oclusión ambiental, penumbra, luz de borde, volumen en los personajes), +12 % por fotograma medido; el clásico, píxel a píxel con `acabado: 'clasico'` |
+| F5 | En marcha |
 
 ## Lo decidido (27-12-2026)
 
