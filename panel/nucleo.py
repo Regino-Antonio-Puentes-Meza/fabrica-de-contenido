@@ -55,6 +55,13 @@ MODELOS = {
     # el Opus más reciente (25-12-2026): el mismo cupo semanal que el 5.5. Lo que gasta un vídeo se mide con los que se hagan
     "claude-opus-5-6": {"nombre": "Opus 5.6", "cupo": "semanal", "lema": "El Opus más reciente, del mismo cupo semanal",
                         "detalle": "Gasta del cupo semanal general (el mismo que Opus 5.5)."},
+    # Sonnet 5.6 (el dueño, 26-12-2026): la mitad de precio por token que Opus ($2/$10 contra $4/$20, platform.claude.com
+    # 26-12-2026), del mismo cupo semanal. Nadie ha medido todavía si saca vídeos a la altura, así que va marcado «a probar»
+    # y no es el de por defecto. Los Opus anteriores (5, 4.8, 4.7, 4.6) no están: cuestan MÁS ($5/$25) y son de antes.
+    "claude-sonnet-5-6": {"nombre": "Sonnet 5.6", "cupo": "semanal", "lema": "La mitad de gasto; aún sin medir aquí",
+                          "detalle": "Gasta del cupo semanal general, y por token cuesta la mitad que Opus. No sabemos aún "
+                                     "qué tal hace vídeos: pruébalo con uno antes de dejarlo puesto.",
+                          "probar": True},
 }
 
 # Cuánto razona el director en cada paso (`--effort` del CLI de Claude). Más esfuerzo gasta más cupo y suele dar mejor guion y

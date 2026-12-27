@@ -530,8 +530,8 @@ function pintaCompositor() {
     <div class="comp-barra">
       ${htmlPerfil()}
       <div class="sel-idioma" id="selIdioma"><button type="button" class="idioma-btn" id="idiomaBtn" aria-haspopup="listbox" aria-expanded="false" title="Idioma del vídeo">${htmlIdiomaBtn(b.idioma)}</button></div>
-      <div class="sel-pop" id="selModelo"><button type="button" class="idioma-btn sel-btn" id="modeloBtn" aria-haspopup="menu" aria-expanded="false" title="Modelo de Claude y nivel de razonamiento">${htmlBtnModelo()}</button></div>
       <div class="sel-pop" id="selVoz"><button type="button" class="idioma-btn sel-btn" id="vozBtn" aria-haspopup="dialog" aria-expanded="false" title="Voz del narrador, o una por personaje">${htmlBtnVoz()}</button></div>
+      <div class="sel-pop" id="selModelo"><button type="button" class="idioma-btn sel-btn" id="modeloBtn" aria-haspopup="menu" aria-expanded="false" title="Modelo de Claude y nivel de razonamiento">${htmlBtnModelo()}</button></div>
       <label class="rev-chip" title="Para leer y cambiar el guion antes de hacer el vídeo"><span class="interruptor"><input type="checkbox" id="revisar" ${b.seguido ? "" : "checked"}><span></span></span><span>Revisar guion</span></label>
       <span class="chip peq" id="formaChip" hidden></span>
       <button class="btn fant peq" id="otraIdea">${ico("mas")}Otra idea</button>
@@ -794,12 +794,14 @@ function filaModelo(k, m) {
   const fuera = fueraDelPlan(k), sel = S.borrador.modelo === k;
   const lema = fuera ? `Tu plan ${S.ini.claude.plan.nombre} no lo incluye: solo pagando aparte con créditos de uso` : m.lema;
   return `<button type="button" class="mm-op ${sel ? "si" : ""} ${fuera ? "fuera" : ""}" role="menuitemradio" aria-checked="${sel}" data-mm="${esc(k)}" ${fuera ? "disabled" : ""}>
-    <span class="nom"><b>${esc(m.nombre)}${fuera ? ` <em class="mm-no">No entra en tu plan</em>` : ""}</b><small>${esc(lema)}</small>${fuera ? "" : `<small class="mm-gasto">${esc(textoGasto(k))}</small>`}</span>${sel ? ico("check") : ""}</button>`;
+    <span class="nom"><b>${esc(m.nombre)}${fuera ? ` <em class="mm-no">No entra en tu plan</em>` : m.probar ? ` <em class="mm-probar">A probar</em>` : ""}</b><small>${esc(lema)}</small>${fuera ? "" : `<small class="mm-gasto">${esc(textoGasto(k))}</small>`}</span>${sel ? ico("check") : ""}</button>`;
 }
 function htmlMenuModelo() {
   const b = S.borrador, I = S.ini, grupos = {};
   Object.entries(I.modelos).forEach(([k, m]) => (grupos[familiaModelo(m)] ||= []).push([k, m]));
-  const orden = Object.entries(grupos).sort((x, y) => (x[1].every(([k]) => fueraDelPlan(k)) - y[1].every(([k]) => fueraDelPlan(k))) || y[0].localeCompare(x[0]));
+  // primero lo que se puede usar y está probado, al final lo que no entra en el plan; entre iguales, Opus antes que Fable
+  const peso = (ms) => (ms.every(([k]) => fueraDelPlan(k)) ? 2 : ms.every(([, m]) => m.probar) ? 1 : 0);
+  const orden = Object.entries(grupos).sort((x, y) => peso(x[1]) - peso(y[1]) || y[0].localeCompare(x[0]));
   const lista = orden.map(([fam, ms]) => `<div class="mm-grupo"><div class="mm-cab">${esc(fam)}${ms.length > 1 ? `<span>${ms.length} versiones, la más reciente arriba</span>` : ""}</div>
     ${ms.sort((x, y) => y[0].localeCompare(x[0])).map(([k, m]) => filaModelo(k, m)).join("")}</div>`).join("");
   const e = b.esfuerzo || "high";

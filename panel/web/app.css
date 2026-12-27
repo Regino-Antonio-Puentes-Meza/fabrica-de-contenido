@@ -1376,6 +1376,7 @@ select.entrada.mini { background-position: right 8px center; background-size: 14
 .mm-op svg.i { width: 16px; height: 16px; color: var(--amber); flex: none; }
 .mm-op.fuera { opacity: .55; cursor: not-allowed; }
 .mm-no { font: 700 11px var(--sans); font-style: normal; color: var(--amarillo-texto); background: rgb(var(--amarillo-rgb) / .12); border: 1px solid rgb(var(--amarillo-rgb) / .3); padding: 1px 7px; border-radius: 99px; }
+.mm-probar { font: 700 11px var(--sans); font-style: normal; color: var(--azul-texto); background: rgb(var(--azul-rgb) / .12); border: 1px solid rgb(var(--azul-rgb) / .3); padding: 1px 7px; border-radius: 99px; }
 .mm-razon { margin: 0 0 6px; padding: 4px 10px 10px; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
 .mm-razon .mm-cab { padding: 6px 0 0; }
 .mm-razon .segm button { display: inline-flex; align-items: center; gap: 7px; }

@@ -101,11 +101,18 @@ El botón **del modelo** abre la lista agrupada por familia (Opus arriba, con la
 **nivel de razonamiento**. El botón enseña siempre los dos («Opus 5.6 · Razonamiento medio»), con un medidor de tres barras.
 En Configuración se elige el de cada perfil.
 
-| Modelo | Cupo que gasta |
-|---|---|
-| Opus 5.5 (por defecto) | el semanal general |
-| Opus 5.6 | el semanal general (el mismo que el 5.5) |
-| Fable 5.2 | el suyo, aparte; solo en planes Max |
+| Modelo | Precio por millón de tokens | Cupo que gasta |
+|---|---|---|
+| Opus 5.5 (por defecto) | 4 $ / 20 $ | el semanal general |
+| Opus 5.6 | 4 $ / 20 $ | el semanal general (el mismo que el 5.5) |
+| Fable 5.2 | 8 $ / 40 $ | el suyo, aparte; solo en planes Max |
+| Sonnet 5.6 (**a probar**) | 2 $ / 10 $ | el semanal general |
+
+Sonnet 5.6 cuesta la mitad por token, pero **nadie ha medido aún si saca vídeos a la altura**: por eso sale marcado «A probar»
+y no es el de por defecto. Pruébalo con un vídeo antes de dejarlo puesto; el panel irá midiendo lo que gasta de verdad.
+
+Los **Opus anteriores** (5, 4.8, 4.7, 4.6) no están, y no es un olvido: cuestan **5 $ / 25 *, o sea más que el 5.5 y el 5.6,
+y son de antes. Serían peores en calidad y más caros (precios de platform.claude.com, 26-12-2026).
 
 | Esfuerzo | Qué hace |
 |---|---|

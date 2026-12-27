@@ -64,6 +64,32 @@ try:
     c = py("fabrica.py", "nuevo", "mal-modelo", "--idioma", "es-ES", "--modelo", "claude-opus-9-9", "--idea", "x")
     comprueba("un modelo que no existe sigue rechazándose", c.returncode != 0 and "--modelo" in c.stderr, c.stderr[-200:])
 
+    # -- Sonnet 5.6, y los precios de cada modelo (de platform.claude.com, 26-12-2026)
+    r = en_panel("""import nucleo, videos
+m = nucleo.MODELOS
+print(json.dumps({"hay_sonnet": "claude-sonnet-5-6" in m, "cupo": (m.get("claude-sonnet-5-6") or {}).get("cupo"),
+                  "probar": [k for k, x in m.items() if x.get("probar")],
+                  "opus_viejos": [k for k in m if k.startswith("claude-opus-4") or k == "claude-opus-5"],
+                  "precios": {k: videos._precios().get(k) or videos._precios()["*"] for k in
+                              ("claude-fable-5-2", "claude-opus-5-6", "claude-opus-5-5", "claude-sonnet-5-6", "claude-opus-4-8")},
+                  "familias": [videos._familia(k) for k in ("claude-fable-5-2", "claude-opus-5-6", "claude-sonnet-5-6")]}))""")
+    d = json.loads(r) if r.startswith("{") else {}
+    pr = d.get("precios") or {}
+    comprueba("Sonnet 5.6 está, gasta del cupo semanal y va marcado «a probar» (no es el de por defecto)",
+              d.get("hay_sonnet") and d.get("cupo") == "semanal" and d.get("probar") == ["claude-sonnet-5-6"], d)
+    comprueba("los Opus anteriores NO se añaden: cuestan más por token que el 5.5 y el 5.6",
+              d.get("opus_viejos") == [] and pr.get("claude-opus-4-8", [0])[0] > pr.get("claude-opus-5-5", [0])[0], d)
+    comprueba("cada modelo tiene su precio real por millón de tokens (antes todos iban al de los Opus antiguos)",
+              pr.get("claude-fable-5-2") == [8.0, 40.0, 0.2, 10.0] and pr.get("claude-opus-5-6") == [4.0, 20.0, 0.2, 5.0]
+              and pr.get("claude-sonnet-5-6") == [2.0, 10.0, 0.1, 2.5], pr)
+    comprueba("y Sonnet cuesta la mitad que Opus, que es lo que lo hace interesante",
+              pr["claude-sonnet-5-6"][0] * 2 == pr["claude-opus-5-5"][0] and pr["claude-sonnet-5-6"][1] * 2 == pr["claude-opus-5-5"][1], pr)
+    comprueba("Sonnet es su propia familia (ni opus ni fable): así no se mezcla su ritmo ni su columna de «a la vez»",
+              d.get("familias") == ["fable", "opus", "sonnet"], d.get("familias"))
+    c = py("fabrica.py", "nuevo", "con-sonnet", "--idioma", "es-ES", "--modelo", "claude-sonnet-5-6", "--idea", "un herrero")
+    e2 = json.loads((R / "videos" / "con-sonnet" / "encargo.json").read_text(encoding="utf-8")) if c.returncode == 0 else {}
+    comprueba("se puede encargar un vídeo con Sonnet 5.6", e2.get("modelo") == "claude-sonnet-5-6", c.stderr[-300:] or e2)
+
     # -- el perfil y la idea
     r = en_panel("import esquema, perfiles; d = esquema.defectos(); print(json.dumps({'defecto': d['costes'].get('esfuerzo'), "
                  "'args': perfiles.args_de({**d, 'id': 'p', 'nombre': 'P'}, {'esfuerzo': 'low', 'modelo': 'claude-opus-5-6'})}))")

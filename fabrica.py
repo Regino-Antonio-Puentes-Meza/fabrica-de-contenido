@@ -1,7 +1,7 @@
 """La fábrica de contenido: del encargo al vídeo, con un agente de Claude que lo hace todo.
 
     python fabrica.py nuevo <nombre> --idioma es-ES|es-MX|en --nicho "<de qué>" [--idea "<la idea>"] [--fuente <url o fichero>]
-                                     [--duracion 58] [--voz <nombre>] [--modelo claude-opus-5-5|claude-opus-5-6|claude-fable-5-2]   (Opus 5.5, si no se dice)
+                                     [--duracion 58] [--voz <nombre>] [--modelo claude-opus-5-5|claude-opus-5-6|claude-sonnet-5-6|claude-fable-5-2]   (Opus 5.5, si no se dice)
                                      [--esfuerzo low|medium|high]   (alto, si no se dice)
                                      [--plataformas youtube,tiktok,instagram,facebook|ninguna]   dónde se publicará (las cuatro)
                                      [--formato vertical|horizontal|cuadrado|retrato|libre --ancho 1920 --alto 1080]
@@ -74,7 +74,8 @@ MODELO = "claude-opus-5-5"
 MODELO_DE_ANTES = "claude-fable-5-2"
 # Los dos modelos de la fábrica (el dueño, 20-11-2026): el sistema con Fable no se desecha; quien lo use elige en el panel
 # entre Fable 5.2 y Opus 5.5. Fable gasta su propio cupo (la mitad del semanal) y Opus el semanal general (herramientas/cupo.py).
-MODELOS = {"claude-fable-5-2": "Fable 5.2", "claude-opus-5-5": "Opus 5.5", "claude-opus-5-6": "Opus 5.6"}
+MODELOS = {"claude-fable-5-2": "Fable 5.2", "claude-opus-5-5": "Opus 5.5", "claude-opus-5-6": "Opus 5.6",
+           "claude-sonnet-5-6": "Sonnet 5.6"}
 ESFUERZOS = ("low", "medium", "high")        # el `--effort` de cada sesión; el de antes de poder elegirlo, high
 # solo en el PC del dueño (Windows): fuera, sería una ruta relativa a la carpeta en curso, y mirarla puede dar un error
 ROTACION = Path(r"C:\Servidor\cuentas-claude") if os.name == "nt" else Path("/nonexistent/cuentas-claude")

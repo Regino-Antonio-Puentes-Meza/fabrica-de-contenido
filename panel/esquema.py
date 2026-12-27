@@ -112,7 +112,8 @@ def _catalogos() -> dict[str, dict]:
     import ideas
     return {
         "idiomas": {k: {"nombre": i["nombre"]} for k, i in IDIOMAS.items()},
-        "modelos": {k: {"nombre": m["nombre"], "lema": m["lema"], "no_en_planes": m.get("no_en_planes") or []} for k, m in MODELOS.items()},
+        "modelos": {k: {"nombre": m["nombre"], "lema": m["lema"], "no_en_planes": m.get("no_en_planes") or [],
+                        "probar": bool(m.get("probar"))} for k, m in MODELOS.items()},
         "esfuerzos": {k: {"nombre": e["nombre"], "lema": e["lema"]} for k, e in ESFUERZOS.items()},
         "nichos": {k: {"nombre": f"{n[1]} {n[0]}", "lema": n[2]} for k, n in ideas.NICHOS.items()},
         "contenidos": {k: {"nombre": c["nombre"], "lema": c["lema"]} for k, c in formatos.CONTENIDOS.items()},

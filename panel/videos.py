@@ -464,7 +464,8 @@ CALIB_DEFECTO = {"fable": 1.73, "opus": 0.85}
 
 
 def _familia(modelo) -> str:
-    return "fable" if "fable" in str(modelo or "").lower() else "opus"
+    m = str(modelo or "").lower()
+    return "fable" if "fable" in m else "sonnet" if "sonnet" in m else "opus"
 
 
 def _calib(calib: dict, modelo) -> float:
@@ -501,8 +502,17 @@ def _ritmo_fotos() -> float:
 
 
 def _precios() -> dict:
-    # $/millón (entrada, salida, caché leída, caché escrita): solo para repartir; el cupo real lo da la cuenta
-    return {"*": (5.0, 25.0, 0.5, 6.25)}
+    """$/millón de tokens (entrada, salida, caché leída, caché escrita de 5 min) de cada modelo: solo para repartir el gasto
+    entre vídeos; el coste de verdad es el cupo de la suscripción. De platform.claude.com/docs/en/about-claude/pricing
+    (26-12-2026). Antes todos los modelos iban al mismo precio, el de los Opus antiguos, y un vídeo de Fable salía por la
+    mitad de lo que vale. Un modelo que no esté aquí usa `*`."""
+    return {
+        "claude-fable-5-2": (8.0, 40.0, 0.20, 10.0),
+        "claude-opus-5-6": (4.0, 20.0, 0.20, 5.0),
+        "claude-opus-5-5": (4.0, 20.0, 0.20, 5.0),
+        "claude-sonnet-5-6": (2.0, 10.0, 0.10, 2.50),
+        "*": (5.0, 25.0, 0.50, 6.25),      # los Opus anteriores (5, 4.8, 4.7, 4.6): cuestan más que el 5.5 y el 5.6
+    }
 
 
 class Estados:

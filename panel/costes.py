@@ -33,11 +33,13 @@ RELACION_DEFECTO = {"fable": 100 / 469, "semanal": 0.030}
 # Opus: lo medido a medias el 20-11-2026 (unos 1,7 puntos del semanal por vídeo sin terminar) y lo que da el guion del vídeo
 # (un 25 % del plan Pro por vídeo = 2,5 puntos del semanal en el plan de 200 $). Se sustituye por lo medido en cuanto hay vídeos.
 GASTO_DEFECTO = {"claude-fable-5-2": {"video": 35.0, "guion": 4.0}, "claude-opus-5-5": {"video": 3.0, "guion": 0.4},
-                 "claude-opus-5-6": {"video": 3.0, "guion": 0.4}}      # el 5.6, como el 5.5 hasta medirlo
+                 "claude-opus-5-6": {"video": 3.0, "guion": 0.4},      # el 5.6, como el 5.5 hasta medirlo
+                 "claude-sonnet-5-6": {"video": 1.5, "guion": 0.2}}    # por token cuesta la mitad que Opus; lo demás, al medirlo
 # Lo que cuesta un vídeo si aún no hay terminados con ese modelo (dólares de suscripción, del plan que sea):
 # Fable, la mediana de los tres primeros (8,5 a 9,7 $); Opus, lo que se ve en su prueba (unos 1,5 $).
 USD_VIDEO_DEFECTO = {"claude-fable-5-2": {"video": 8.8, "guion": 1.0}, "claude-opus-5-5": {"video": 1.5, "guion": 0.2},
-                     "claude-opus-5-6": {"video": 1.5, "guion": 0.2}}
+                     "claude-opus-5-6": {"video": 1.5, "guion": 0.2},
+                     "claude-sonnet-5-6": {"video": 0.75, "guion": 0.1}}
 MINUTOS_VIDEO_ENTERO = 60     # un vídeo con menos minutos apuntados tiene sesiones sin registrar (cortadas): no sirve de medida
 # Dólares de suscripción por dólar de «precio de API» (medido el 19 y 20-11-2026). Fable: 0,0533 y 0,0538 en dos cuentas.
 # Opus: unos 0,035 (la prueba del 20-11-2026: el semanal subió 6 puntos con unos 85 $ de API, sesiones cortadas incluidas).

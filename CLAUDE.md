@@ -46,9 +46,11 @@ tipos de contenido (explicación, anuncio, presentación o a medida). El cerebro
 - **Ningún vídeo para las plataformas llega a 60 s** (tope de 59,5 s en su `encargo.json`, y vertical 9:16), para poder
   publicarse en todas. Un vídeo sin plataformas lleva el tope que diga su encargo. Lo hacen cumplir la voz (`voz.py`), la
   mezcla y el control de calidad.
-- **Tres modelos, a elegir por perfil o por vídeo** en el panel: Opus 5.5 (por defecto: rinde más con el mismo plan), Opus 5.6 (el más
-  reciente, del mismo cupo) y Fable 5.2 (la mejor calidad medida). El modelo va en el `encargo.json` (`fabrica.py nuevo --modelo`) y
-  el vídeo entero se hace con él, subagentes incluidos; nunca con modelos más pequeños. Con el **esfuerzo** (`--esfuerzo
+- **Cuatro modelos, a elegir por perfil o por vídeo** en el panel: Opus 5.5 (por defecto: rinde más con el mismo plan), Opus 5.6 (el
+  más reciente, del mismo cupo), Fable 5.2 (la mejor calidad medida) y Sonnet 5.6 (la mitad de gasto por token; **a probar**: nadie
+  ha medido aún si saca vídeos a la altura, así que no se pone por defecto). El modelo va en el `encargo.json` (`fabrica.py nuevo
+  --modelo`) y el vídeo entero se hace con él, subagentes incluidos. **Los Opus anteriores (5, 4.8, 4.7, 4.6) no se añaden**: cuestan
+  más por token que el 5.5 y el 5.6 ($5/$25 contra $4/$20, platform.claude.com 26-12-2026) y son de antes. Con el **esfuerzo** (`--esfuerzo
   low|medium|high`, alto por defecto) se elige cuánto razona el director: menos esfuerzo gasta menos cupo (su efecto en el gasto es
   una estimación hasta que haya vídeos medidos). Fable gasta su propio cupo (la mitad del semanal); Opus, el semanal general
   (`herramientas/cupo.py`). **Fable solo entra en los planes Max**: con Pro solo se usa pagando aparte con
