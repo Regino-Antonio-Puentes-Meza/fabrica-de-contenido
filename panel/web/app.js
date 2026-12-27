@@ -189,14 +189,17 @@ function hace(ts) {
   return d === 1 ? "ayer" : `hace ${d} días`;
 }
 const haceSeg = (s) => (s == null ? "" : s < 60 ? `hace ${Math.max(1, Math.round(s))} s` : s < 3600 ? `hace ${Math.round(s / 60)} min` : `hace ${Math.round(s / 3600)} h`);
+// La hora de 12 con «a. m.» / «p. m.», que es como la dicen Claude y el sistema; el espacio fino que mete el navegador se
+// cambia por uno normal para que no parta raro
+const hora12 = (d) => d.toLocaleTimeString("es-ES", { hour: "numeric", minute: "2-digit", hour12: true }).replace(/[\u202f\u00a0]/g, " ");
 function cuando(ts) {
   if (!ts) return "—";
   const d = new Date(Math.round(ts / 60) * 60000), hoy = new Date();
-  const hm = d.toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" });
+  const hm = hora12(d), art = d.getHours() % 12 === 1 ? "la" : "las";      // «a la 1:40», «a las 2:15»
   const mismo = (a, b) => a.toDateString() === b.toDateString();
-  if (mismo(d, hoy)) return `hoy a las ${hm}`;
+  if (mismo(d, hoy)) return `hoy a ${art} ${hm}`;
   const man = new Date(hoy); man.setDate(hoy.getDate() + 1);
-  if (mismo(d, man)) return `mañana a las ${hm}`;
+  if (mismo(d, man)) return `mañana a ${art} ${hm}`;
   return `${d.toLocaleDateString("es-ES", { weekday: "short", day: "numeric", month: "short" })}, ${hm}`;
 }
 function falta(ts) {
@@ -1162,9 +1165,9 @@ function htmlRecursos() {
   const reparto = (b) => (b.fabrica != null
     ? `<i class="fab" style="width:${Math.min(100, b.fabrica)}%"></i><i class="otr" style="width:${Math.min(100 - b.fabrica, b.otros)}%"></i>`
     : `<i class="uno" style="width:${Math.min(100, b.pct)}%"></i>`);
-  // Claude: una fila por modelo, con lo que lleva gastado ESTA SEMANA (y cuánto de eso es de la fábrica)
-  const claude = [];
-  let cuando5h = "";
+  // Claude: una fila por ventana de uso (la de 5 horas y las semanales). Cada una dice cuándo vuelve a cero: son ventanas
+  // distintas y se reinician a horas distintas (la de 5 horas cuenta desde que empiezas; la semanal cae a una hora fija).
+  const claude = [], cincoHoras = [];
   if (!c || c.sin_cuenta) {
     claude.push({ id: "claude", marca: "claude", nombre: "Claude", sub: "Sin conectar", vids: null,
       extra: `<button class="btn prim peq" data-acc="conectar" style="margin-top:10px">Conectar Claude</button>` });
@@ -1173,8 +1176,9 @@ function htmlRecursos() {
   } else {
     const mv = modeloVisto(), cupoElegido = S.ini.modelos[mv]?.cupo;
     c.barras.forEach((b) => {
-      if (b.clave === "sesion") {
-        cuando5h = `<div class="rec-nota">${ico("reloj")}<span>Tope de 5 horas: <b>${pct(b.pct)}</b>${b.reinicio ? ` · vuelve a cero ${cuando(b.reinicio)}` : ""}</span></div>`;
+      if (b.clave === "sesion") {          // la ventana corta: sin «vídeos más» (no dice cuántos caben, solo cuánto llevas ahora)
+        cincoHoras.push({ id: "cl-sesion", marca: "claude", nombre: esc(b.nombre), ventana: "Vuelve a cero cuando pasan 5 horas desde que empezaste",
+          sub: `<b>${pct(b.pct)}</b> usado ahora mismo`, alto: b.pct >= 85, carril: reparto(b), reinicio: b.reinicio, reiniciaTxt: "Vuelve a cero" });
         return;
       }
       // todas las barras de uso, siempre a la vista (antes un botón escondía la que no era del modelo elegido); los «vídeos que
@@ -1184,6 +1188,7 @@ function htmlRecursos() {
       claude.push({ id: "cl-" + b.clave, marca: "claude", nombre: esc(b.nombre), elegido: cupoElegido === b.clave,
         sub: `<b>${pct(b.pct)}</b> usado${k ? ` · ${esc(S.ini.modelos[k].nombre)}` : ""}`,
         vids: k ? c.capacidad?.[k] ?? null : null, alto: b.pct >= 85, claude: true, carril: reparto(b),
+        reinicio: b.reinicio, reiniciaTxt: "Se reinicia",
         izq: b.fabrica != null ? `<span class="ley"><i class="fab"></i>Fábrica ${pct(b.fabrica, 1)}</span><span class="ley"><i class="otr"></i>Otros usos ${pct(b.otros, 1)}</span>` : "",
         der: b.usd_usado != null ? `≈ ${usd(b.usd_usado)}` : "" });
     });
@@ -1193,9 +1198,8 @@ function htmlRecursos() {
       sub: `<b>0 %</b> usado · ${esc(S.ini.modelos[mv].nombre)}`, vids: c.capacidad?.[mv] ?? null, claude: true,
       carril: reparto({ pct: 0 }), izq: "Aún sin uso esta semana", der: "" });
   }
-  const reinicio = (c?.barras || []).find((b) => b.clave === "semanal")?.reinicio;
-  grupos.push({ titulo: `Claude · uso semanal${c?.plan?.nombre ? ` <span class="chip peq">${esc(c.plan.nombre)}</span>` : ""}`,
-    nota: reinicio ? `Se reinicia ${cuando(reinicio)}` : "", filas: claude, pie: cuando5h });
+  grupos.push({ titulo: `Claude · límites de uso${c?.plan?.nombre ? ` <span class="chip peq">${esc(c.plan.nombre)}</span>` : ""}`,
+    nota: "Cada uno vuelve a cero por su cuenta", filas: [...claude, ...cincoHoras] });
   if (ca.creditos) {
     grupos.push({ titulo: "Voz · últimos 30 días", filas: [{ id: "cartesia", marca: "cartesia", nombre: "Cartesia", sub: `Plan ${esc(ca.nombre || "")}`, vids: ca.videos_restantes,
       alto: ca.pct >= 85, carril: carrilCartesia(ca),
@@ -1220,7 +1224,8 @@ function htmlRecursos() {
     <div class="rec-cab">${marca(f.marca, false)}<div class="rec-nom"><b>${f.nombre}</b><span>${f.sub}</span></div>
       ${f.vids === undefined ? "" : `<div class="rec-vid">${f.vids == null ? "<b>—</b>" : `<b class="num" ${num("rec-" + f.id, f.vids, "int")}>${entero(f.vids)}</b>`}<small>${f.vids === 1 ? "vídeo más" : "vídeos más"}</small></div>`}</div>
     ${f.carril ? `<div class="carril ${f.alto ? "alto" : ""}">${f.carril}</div>` : ""}
-    ${f.izq || f.der ? `<div class="pie"><span class="izq">${f.izq || ""}</span><span>${f.der || ""}</span></div>` : ""}${f.extra || ""}</div>`;
+    ${f.izq || f.der ? `<div class="pie"><span class="izq">${f.izq || ""}</span><span>${f.der || ""}</span></div>` : ""}
+    ${f.reinicio ? `<div class="rec-cuando" title="${esc(f.ventana || "")}">${ico("reloj")}<span>${f.reiniciaTxt || "Vuelve a cero"} <b>${cuando(f.reinicio)}</b></span></div>` : ""}${f.extra || ""}</div>`;
   const viejo = c?.ts && Date.now() / 1000 - c.ts > 1800 ? `<p class="faint" style="font-size:12px;margin:10px 0 0">Última lectura de Claude ${hace(c.ts)}${c.error ? ` · ${esc(c.error)}` : ""}</p>` : "";
   return `<div class="titulo-sec"><h3>${ico("capas")}Te da para</h3>
       <button class="btn fant peq" data-acc="refrescar" title="Volver a leer el uso">${ico("recargar")}</button></div>

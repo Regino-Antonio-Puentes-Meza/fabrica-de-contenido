@@ -104,7 +104,7 @@ svg.i { width: 18px; height: 18px; flex: none; stroke: currentColor; fill: none;
 /* ---------- barra superior ---------- */
 .top { position: sticky; top: 0; z-index: 30; display: flex; align-items: center; gap: 18px; padding: 12px 24px;
   background: rgb(var(--barra-rgb) / .72); backdrop-filter: blur(14px) saturate(1.3); -webkit-backdrop-filter: blur(14px); border-bottom: 1px solid var(--line); }
-.marca { display: flex; align-items: center; gap: 10px; color: var(--text); text-decoration: none !important; }
+.marca { display: flex; align-items: center; gap: 10px; color: var(--text); text-decoration: none !important; white-space: nowrap; flex: none; }
 .marca .logo { width: 34px; height: 34px; border-radius: 10px; background: var(--grad); color: var(--sobre-acento); display: grid; place-items: center; box-shadow: 0 6px 24px -6px rgb(var(--acento-rgb) / .6); }
 .marca .logo svg { width: 22px; height: 22px; }
 .marca b { font: 900 21px/1 var(--display); letter-spacing: -.02em; }
@@ -1306,7 +1306,10 @@ select.entrada.mini { background-position: right 8px center; background-size: 14
 .lateral .reparto { margin-top: 0; }
 .lateral .leyenda { margin-top: 9px; }
 .mini-cupo .faint { font-size: 11.5px; }
-@media (max-width: 1400px) { .mini-cupo .faint { display: none; } }      /* lo primero que sobra cuando el menú se aprieta */
+/* cuando la barra de arriba se aprieta, lo primero que sobra es el «esta semana» del indicador y, después, el lema */
+@media (max-width: 1500px) { .mini-cupo .faint { display: none; } }
+@media (max-width: 1340px) { .marca small { display: none; } }
+@media (max-width: 1320px) { .mini-cupo { display: none; } }      /* ya no cabe: el uso está entero en el lateral */
 
 /* ---------- Gasto: cuatro tarjetas arriba y la tabla debajo, con su propio scroll ---------- */
 .app.ancho.gasto { max-width: 1480px; }
@@ -1400,6 +1403,9 @@ select.entrada.mini { background-position: right 8px center; background-size: 14
 .menu-pop button:focus-visible { outline: 2px solid var(--amber); outline-offset: -2px; }
 .ruta { display: block; max-width: 100%; padding: 7px 10px; border-radius: 9px; border: 1px solid var(--line2); background: rgb(var(--hondo-rgb) / .55);
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+.rec-cuando { display: flex; align-items: center; gap: 6px; margin-top: 7px; font-size: 11.5px; color: var(--faint); }
+.rec-cuando svg.i { width: 13px; height: 13px; flex: none; }
+.rec-cuando b { color: var(--muted); font-weight: 650; }
 .base-ico { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 8px; background: var(--s3); color: var(--amber); }
 .base-ico svg.i { width: 15px; height: 15px; }
 

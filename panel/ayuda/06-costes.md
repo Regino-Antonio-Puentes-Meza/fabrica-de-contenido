@@ -13,6 +13,19 @@ cupo** (en [Configuración](#/configuracion) → Modelo y costes, o en [Ajustes]
 fábrica: por encima, ningún vídeo empieza y el que va espera. Si se llega a un límite de Claude (las 5 horas o el
 semanal), el vídeo **no se pierde**: se queda en espera y sigue solo cuando vuelve el uso.
 
+### Las dos ventanas de Claude
+
+Claude tiene **dos límites a la vez**, y cada uno vuelve a cero por su cuenta, a horas distintas. El panel los enseña por
+separado en «Te da para» y en [Gasto](#/gasto), cada uno con la suya:
+
+- **Ventana de 5 horas**: la de corto plazo. Empieza a contar con tu primer mensaje y vuelve a cero cinco horas después, así
+  que casi nunca cae en una hora en punto (si empezaste a las 8:40 p. m., vuelve a cero a la 1:40 a. m.).
+- **Uso semanal**: el de tu plan. Se reinicia a una hora fija (por ejemplo, a la 1:00 a. m.). De este salen los «vídeos más»
+  que caben.
+
+Si en Claude ves una hora redondeada («la 1 a. m.») y aquí sale 1:40, no es un fallo: son estas dos ventanas distintas, y el
+panel enseña el minuto exacto que le dice Claude.
+
 ## Cartesia: la voz
 
 Se paga por caracteres locutados. El plan se elige en [Gasto](#/gasto). Un vídeo de unos 58 s son unos 1.300 caracteres,
