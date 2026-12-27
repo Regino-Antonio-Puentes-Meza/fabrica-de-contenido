@@ -513,22 +513,16 @@ function eligePerfil(id) {
   recuerda({ perfil: pf.id });
   pintaCompositor(); pintaLateral(); pintaTop();
 }
-function htmlPerfil() {
-  const lista = S.ini.perfiles || [];
-  if (lista.length < 2) return "";
-  return `<select class="entrada sel-perfil" id="perfil" aria-label="Perfil del canal" title="El perfil pone el idioma, la voz, el modelo, el formato y las plataformas">
-    ${lista.map((x) => `<option value="${esc(x.id)}" ${x.id === S.borrador.perfil ? "selected" : ""}>${esc(x.nombre)}</option>`).join("")}</select>`;
-}
 
 function pintaCompositor() {
   const b = S.borrador, I = S.ini;
   // cada idea lleva un número propio que no cambia aunque se añadan o se quiten otras: por él se sabe cuál está pensando
   if (!b.ids || b.ids.length !== b.ideas.length) b.ids = b.ideas.map(() => ++S.ideaSeq);
   $("#comp").innerHTML = `
-    <h2>¿Qué vídeo hacemos hoy?</h2>
+    <div class="comp-cab"><h2>¿Qué vídeo hacemos hoy?</h2>
+      <div class="sel-pop" id="selPerfil"><button type="button" class="idioma-btn sel-btn" id="perfilBtn" aria-haspopup="dialog" aria-expanded="false" title="El perfil del canal: lo que lleva el vídeo de partida">${htmlBtnPerfil()}</button></div></div>
     <div class="ideas" id="ideas">${b.ideas.map(htmlIdea).join("")}</div>
     <div class="comp-barra">
-      ${htmlPerfil()}
       <div class="sel-idioma" id="selIdioma"><button type="button" class="idioma-btn" id="idiomaBtn" aria-haspopup="listbox" aria-expanded="false" title="Idioma del vídeo">${htmlIdiomaBtn(b.idioma)}</button></div>
       <div class="sel-pop" id="selVoz"><button type="button" class="idioma-btn sel-btn" id="vozBtn" aria-haspopup="dialog" aria-expanded="false" title="Voz del narrador, o una por personaje">${htmlBtnVoz()}</button></div>
       <div class="sel-pop" id="selModelo"><button type="button" class="idioma-btn sel-btn" id="modeloBtn" aria-haspopup="menu" aria-expanded="false" title="Modelo de Claude y nivel de razonamiento">${htmlBtnModelo()}</button></div>
@@ -546,7 +540,6 @@ function pintaCompositor() {
     if (t.matches("textarea[data-i]")) { b.ideas[+t.dataset.i] = t.value; ajustaAlto(t); $("#pista" + t.dataset.i).innerHTML = pistaIdea(t.value); actualizaEstimacion(); }
   };
   comp.onchange = (e) => {
-    if (e.target.id === "perfil") eligePerfil(e.target.value);
     if (e.target.id === "revisar") { b.seguido = !e.target.checked; recuerda({ revisar: e.target.checked }); actualizaEstimacion(); pintaSelectores(); }
   };
   comp.onclick = (e) => {
@@ -560,6 +553,7 @@ function pintaCompositor() {
     else if (t.dataset.idi) eligeIdioma(t.dataset.idi);
     else if (t.id === "modeloBtn") abreMenu("modelo");
     else if (t.id === "vozBtn") abreMenu("voz");
+    else if (t.id === "perfilBtn") abreMenu("perfil");
     else if (t.id === "generar") generar();
   };
   $$("#ideas textarea").forEach(ajustaAlto);
@@ -642,7 +636,7 @@ function eligeIdioma(k) {
   const bt = $("#idiomaBtn"); if (!bt) return;
   bt.innerHTML = htmlIdiomaBtn(k);
   bt.animate([{ transform: "scale(.94)" }, { transform: "scale(1.04)" }, { transform: "none" }], { duration: 340, easing: "cubic-bezier(.3,1.4,.5,1)" });
-  cierraMenus(); pintaSelectores();
+  cierraMenus(); pintaSelectores();      // también el perfil, que cuenta los cambios
 }
 
 /* el nicho y el generador de ideas */
@@ -781,9 +775,10 @@ function htmlBtnVoz() {
 // los dos botones y la etiqueta del formato, con lo que hay elegido ahora
 function pintaSelectores() {
   const b = S.borrador;
-  const mb = $("#modeloBtn"), vb = $("#vozBtn"), fc = $("#formaChip");
+  const mb = $("#modeloBtn"), vb = $("#vozBtn"), pb = $("#perfilBtn"), fc = $("#formaChip");
   if (mb) mb.innerHTML = htmlBtnModelo();
   if (vb) vb.innerHTML = htmlBtnVoz();
+  if (pb) pb.innerHTML = htmlBtnPerfil();
   if (fc) {
     const pf = perfilDe(b.perfil), k = pf?.formato?.clave, t = k && k !== "vertical" ? ({ horizontal: "16:9", cuadrado: "1:1", retrato: "4:5", libre: `${pf.formato.ancho}×${pf.formato.alto}` }[k] || "") : "";
     fc.hidden = !t; fc.textContent = t;
@@ -840,7 +835,7 @@ function pintaMenu(cual) {
   const m = $(`.menu-pop[data-menu="${cual}"]`); if (!m) return;
   const enBusca = document.activeElement?.id === "mvBusca", pos = enBusca ? document.activeElement.selectionStart : 0;
   const lista = $(".mv-lista", m)?.scrollTop || 0;
-  m.innerHTML = cual === "modelo" ? htmlMenuModelo() : htmlMenuVoz();
+  m.innerHTML = cual === "modelo" ? htmlMenuModelo() : cual === "perfil" ? htmlMenuPerfil() : htmlMenuVoz();
   const l = $(".mv-lista", m); if (l) l.scrollTop = lista;
   if (enBusca) { const i = $("#mvBusca"); i?.focus(); i?.setSelectionRange(pos, pos); }
 }
@@ -852,15 +847,47 @@ function ajustaMenu(m) {
   if (debajo < Math.min(r.height, 260) && encima > debajo) { m.classList.add("arriba"); m.style.maxHeight = encima + "px"; }
   else m.style.maxHeight = Math.max(200, debajo) + "px";
 }
-function cierraMenus() { $$(".menu-pop").forEach((m) => m.remove()); $$("#modeloBtn, #vozBtn").forEach((x) => x.setAttribute("aria-expanded", "false")); }
+// El perfil del canal: de dónde sale lo que lleva el vídeo. Lo que pone y no se cambia aquí (formato, plataformas, tono…) se
+// enseña en su menú, y lo que se ha cambiado para este vídeo respecto a él, también, con un botón para volver a lo suyo.
+function perfilActivo() { return perfilDe(S.borrador.perfil || S.ini.ajustes?.produccion?.perfil); }
+function cambiosDelPerfil() {
+  const b = S.borrador, pf = perfilActivo(); if (!pf) return [];
+  const idi = (k) => { const i = S.ini.idiomas[k] || {}; return `${i.idioma || k}${i.acento ? ` (${i.acento})` : ""}`; };
+  const voces = (v) => String(v || "").split(",").filter(Boolean).map(nombreVoz).join(", ") || "Automática";
+  const c = [];
+  if (b.idioma !== pf.idioma) c.push(["Idioma", idi(b.idioma), idi(pf.idioma)]);
+  if (b.idioma === pf.idioma && (b.voz || "") !== (pf.voz || "")) c.push(["Voz", voces(b.voz), voces(pf.voz)]);
+  if (b.modelo !== pf.modelo) c.push(["Modelo", S.ini.modelos[b.modelo]?.nombre || b.modelo, S.ini.modelos[pf.modelo]?.nombre || pf.modelo]);
+  if ((b.esfuerzo || "high") !== (pf.esfuerzo || "high")) c.push(["Razonamiento", S.ini.esfuerzos?.[b.esfuerzo || "high"]?.nombre, S.ini.esfuerzos?.[pf.esfuerzo || "high"]?.nombre]);
+  return c;
+}
+function htmlBtnPerfil() {
+  const pf = perfilActivo(), n = cambiosDelPerfil().length;
+  return `${ico("capas")}<span class="nom"><em class="et">${n ? `Perfil · ${n} ${n === 1 ? "cambio" : "cambios"}` : "Perfil del canal"}</em><b>${esc(pf?.nombre || "Sin perfil")}</b></span>${ico("abajo")}`;
+}
+function htmlMenuPerfil() {
+  const lista = S.ini.perfiles || [], pf = perfilActivo(), cambios = cambiosDelPerfil();
+  const elegir = lista.length > 1 ? `<div class="mm-cab">Perfiles<span>el perfil pone lo de partida</span></div>
+    ${lista.map((x) => `<button type="button" class="mm-op ${x.id === pf?.id ? "si" : ""}" role="menuitemradio" aria-checked="${x.id === pf?.id}" data-mp="${esc(x.id)}">
+      <span class="nom"><b>${esc(x.nombre)}</b><small>${esc((x.fijo || []).find(([q]) => q === "Formato")?.[1] || "")} · ${esc(S.ini.modelos[x.modelo]?.nombre || x.modelo)}</small></span>${x.id === pf?.id ? ico("check") : ""}</button>`).join("")}` : "";
+  const fijo = pf ? `<div class="mm-cab">Lo que pone «${esc(pf.nombre)}»<span>no se cambia desde aquí</span></div>
+    <dl class="mp-fijo">${(pf.fijo || []).map(([q, v]) => `<dt>${esc(q)}</dt><dd>${esc(v)}</dd>`).join("")}</dl>` : "";
+  const cam = cambios.length ? `<div class="mp-cambios"><div class="mm-cab">Cambiado para este vídeo<span>el perfil no cambia</span></div>
+      <ul>${cambios.map(([q, ahora, antes]) => `<li><b>${esc(q)}</b><span>${esc(ahora)}</span><small>el perfil: ${esc(antes)}</small></li>`).join("")}</ul>
+      <button type="button" class="btn fant peq" data-mp-volver>Volver a lo del perfil</button></div>`
+    : `<p class="faint mp-igual">Este vídeo va tal cual dice el perfil.</p>`;
+  return `${elegir}${fijo}${cam}<a class="mp-config" href="#/configuracion">${ico("ajustes")}Editar perfiles en Configuración</a>`;
+}
+const MENU_DE = { modelo: ["#selModelo", "#modeloBtn"], voz: ["#selVoz", "#vozBtn"], perfil: ["#selPerfil", "#perfilBtn"] };
+function cierraMenus() { $$(".menu-pop").forEach((m) => m.remove()); $$("#modeloBtn, #vozBtn, #perfilBtn").forEach((x) => x.setAttribute("aria-expanded", "false")); }
 function abreMenu(cual) {
   const ya = $(`.menu-pop[data-menu="${cual}"]`);
   cierraNichos(); cierraIdiomas(); cierraMenus(); if (ya) return;
   const m = document.createElement("div");
-  m.className = "menu-pop " + (cual === "voz" ? "ancho" : ""); m.dataset.menu = cual; m.setAttribute("role", cual === "modelo" ? "menu" : "dialog");
-  m.setAttribute("aria-label", cual === "modelo" ? "Modelo y razonamiento" : "Voces");
-  $(cual === "modelo" ? "#selModelo" : "#selVoz").append(m);
-  $(cual === "modelo" ? "#modeloBtn" : "#vozBtn").setAttribute("aria-expanded", "true");
+  m.className = "menu-pop " + (cual === "voz" ? "ancho" : cual === "perfil" ? "derecha" : ""); m.dataset.menu = cual; m.setAttribute("role", cual === "modelo" ? "menu" : "dialog");
+  m.setAttribute("aria-label", { modelo: "Modelo y razonamiento", voz: "Voces", perfil: "Perfil del canal" }[cual]);
+  $(MENU_DE[cual][0]).append(m);
+  $(MENU_DE[cual][1]).setAttribute("aria-expanded", "true");
   pintaMenu(cual);
   ajustaMenu(m);
   addEventListener("resize", () => ajustaMenu(m), { once: true });
@@ -874,13 +901,15 @@ function abreMenu(cual) {
     else if (d.mvQ != null) { const l = vozElegidas(b); l.splice(+d.mvQ, 1); b.voz = l.join(","); pintaSelectores(); }
     else if (d.mvSube != null) { const l = vozElegidas(b), i = +d.mvSube; [l[i - 1], l[i]] = [l[i], l[i - 1]]; b.voz = l.join(","); pintaSelectores(); }
     else if (d.mvLimpiar != null) { b.voz = ""; pintaSelectores(); }
+    else if (d.mp) eligePerfil(d.mp);                                      // repinta el compositor entero (y cierra el menú)
+    else if (d.mpVolver != null) eligePerfil(perfilActivo()?.id);
   };
   m.oninput = (e) => { if (e.target.id === "mvBusca") { S.vozBusca = e.target.value; pintaMenu("voz"); } };
 }
 let _enMenu = false;
-document.addEventListener("click", (e) => { _enMenu = !!e.target.closest(".menu-pop, #modeloBtn, #vozBtn"); }, true);
+document.addEventListener("click", (e) => { _enMenu = !!e.target.closest(".menu-pop, #modeloBtn, #vozBtn, #perfilBtn"); }, true);
 document.addEventListener("click", () => { if (!_enMenu) cierraMenus(); });
-document.addEventListener("keydown", (e) => { if (e.key === "Escape" && $(".menu-pop")) { const cual = $(".menu-pop").dataset.menu; cierraMenus(); $(cual === "modelo" ? "#modeloBtn" : "#vozBtn")?.focus(); } });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && $(".menu-pop")) { const cual = $(".menu-pop").dataset.menu; cierraMenus(); $(MENU_DE[cual]?.[1] || "#vozBtn")?.focus(); } });
 function usdPunto(cupo) {
   const b = (S.costes?.claude?.barras || []).find((x) => x.clave === cupo);
   return b?.usd_punto ?? (S.costes?.claude?.plan?.usd_punto || 0) * (cupo === "fable" ? 0.5 : 1);

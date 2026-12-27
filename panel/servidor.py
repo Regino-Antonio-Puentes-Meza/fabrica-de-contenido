@@ -173,11 +173,32 @@ def ajustes_malos(cambios: dict) -> str:
     return ""
 
 
+def _fijo_de(p: dict) -> list[list[str]]:
+    """Lo que el perfil pone en cada vídeo y el Estudio no deja cambiar, ya en palabras: [[qué, valor], ...]. Para que se vea
+    desde el Estudio con qué se va a hacer el vídeo, sin ir a Configuración."""
+    import formatos
+    import plataformas as _plataformas
+    f = p["formato"]
+    forma = (formatos.FORMATOS.get(f["clave"]) or {}).get("nombre") or f["clave"]
+    if f["clave"] == "libre":
+        forma = f"{int(f['ancho'])}×{int(f['alto'])}"
+    dur = (f"unos {f['duracion']:g} s" + (f", nunca más de {f['duracion_max']:g} s" if f.get("duracion_max") else "")).replace(".", ",")
+    activas = p["plataformas"]["activas"]
+    plat = ", ".join((_plataformas.PLATAFORMAS.get(k) or {}).get("nombre", k) for k in activas) or "Ninguna (vídeo suelto)"
+    cont = (formatos.CONTENIDOS.get(p["contenido"]["tipo"]) or {}).get("nombre") or p["contenido"]["tipo"]
+    tono = (formatos.TONOS.get(p["tono"]["clave"]) or {}).get("nombre") or p["tono"]["clave"]
+    salida = [["Formato", forma], ["Duración", dur], ["Plataformas", plat], ["Contenido", cont], ["Tono", tono]]
+    tope = p["costes"].get("tope_vast") or 0
+    salida.append(["Tope en máquinas", f"{tope:g} $ por vídeo" if tope else "El del día (sin tope propio)"])
+    salida.append(["Programación", "Encendida" if p["programacion"]["activa"] else "Apagada"])
+    return salida
+
+
 def resumen_perfil(p: dict) -> dict:
     """Lo que el Estudio necesita de un perfil para encargar con él (el perfil entero, en /api/perfiles)."""
     return {"id": p["id"], "nombre": p["nombre"], "idioma": p["canal"]["idioma"], "voz": p["canal"]["voz"], "nicho": p["canal"]["nicho"], "esfuerzo": p["costes"].get("esfuerzo") or "high",
             "modelo": p["costes"]["modelo"], "formato": p["formato"], "plataformas": p["plataformas"]["activas"],
-            "contenido": p["contenido"]["tipo"], "programacion": p["programacion"]["activa"]}
+            "contenido": p["contenido"]["tipo"], "programacion": p["programacion"]["activa"], "fijo": _fijo_de(p)}
 
 
 def perfiles_y_turnos() -> dict:
