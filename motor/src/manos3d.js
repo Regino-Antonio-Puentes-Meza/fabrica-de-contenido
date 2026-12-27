@@ -32,7 +32,7 @@ function hueso(A, B, r) {
 
 // Gestos: por dedo (índice, corazón, anular, meñique), cuánto se dobla cada falange (radianes); `abre`, la separación;
 // `pulgar`: [hacia fuera, hacia la palma].
-const GESTOS = {
+export const GESTOS = {
   relajada: { dedos: [[0.3, 0.45], [0.4, 0.5], [0.5, 0.55], [0.6, 0.6]], abre: 0.05, pulgar: [0.55, 0.45] },
   abierta: { dedos: [[0.05, 0.12], [0, 0.1], [0.05, 0.12], [0.1, 0.18]], abre: 0.2, pulgar: [1.05, 0.15] },
   plana: { dedos: [[0, 0.04], [0, 0.04], [0, 0.04], [0, 0.04]], abre: 0.03, pulgar: [0.45, 0.1] },

@@ -40,3 +40,9 @@ reescrito. Lo que sale de ahí:
   lo pintado por debajo de 0,88 sale tal cual.
 - La referencia de estilo (un canal del formato, estudiado en privado) solo ha servido para sacar reglas y números. No se
   ha copiado ninguno de sus personajes, planos ni guiones, y su canal no se nombra.
+
+## Modelos del estilo «3D detallado» (`modelos/`)
+
+- `lola.glb`: malla base, ropa, ojos, pelo, calzado y gestos de la comunidad MakeHuman (makehumancommunity.org), todo **CC0**;
+  `taller/persona.py` se para si una pieza de su ficha no lo es. Las proporciones, las cejas y las pestañas son propias.
+- `perro.glb`: propio, modelado por `taller/animal.py`.

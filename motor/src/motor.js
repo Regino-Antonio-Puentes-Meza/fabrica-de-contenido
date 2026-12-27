@@ -5,6 +5,7 @@ import '../kit/index.js';
 import { Plato } from './plato.js';
 import { Actor, prepararFicha, evaluarActor } from './reparto.js';
 import { Actor3D } from './personaje3d.js';
+import { ActorDetallado } from './personaje_detallado.js';
 import { prepararCamara, evaluarCamara, aplicarCamara, PLANOS } from './camara.js';
 import { Tuberia } from './post.js';
 import { Subtitulos } from './subtitulos.js';
@@ -114,9 +115,10 @@ class Corto {
     // el estilo (plan de trabajo, F5): '2d', las tarjetas de siempre, o '3d', personajes 3D (personaje3d.js) con el mismo reparto
     // El de la historia o, si no lo dice, el `data-estilo` de index.html (lo pone fabrica.py con el del encargo)
     this.estilo = def.estilo || this.raiz.dataset.estilo || '2d';
-    if (!['2d', '3d'].includes(this.estilo)) throw new Error(`estilo desconocido: «${this.estilo}» (2d, 3d)`);
+    if (!['2d', '3d', 'detallado'].includes(this.estilo)) throw new Error(`estilo desconocido: «${this.estilo}» (2d, 3d, detallado)`);
+    if (this.estilo === 'detallado') { UNI.uSuave.value = 1; this.tuberia.tinta.activa = false; }      // sin línea de tinta ni escalones de luz
     this.reparto = {};
-    for (const [nombre, ad] of Object.entries(def.reparto || {})) this.reparto[nombre] = this.estilo === '3d' ? new Actor3D(nombre, ad) : new Actor(nombre, ad);
+    for (const [nombre, ad] of Object.entries(def.reparto || {})) this.reparto[nombre] = this.estilo === 'detallado' ? await ActorDetallado.crear(nombre, ad) : this.estilo === '3d' ? new Actor3D(nombre, ad) : new Actor(nombre, ad);
     // planos
     this._prepararPlanos();
     // subtítulos
@@ -151,10 +153,12 @@ class Corto {
     return w;
   }
   /** ¿Suena alguna palabra en t? (para mover la boca) */
-  palabraEn(t) {
+  palabraEn(t) { return this._palabraI(t) >= 0; }
+  /** La palabra que suena en t (su índice), o -1. */
+  _palabraI(t) {
     const p = this.palabras; let lo = 0, hi = p.length - 1, r = -1;
     while (lo <= hi) { const m = (lo + hi) >> 1; if (p[m].ini <= t + 0.03) { r = m; lo = m + 1; } else hi = m - 1; }
-    return r >= 0 && t <= p[r].fin + 0.05;
+    return r >= 0 && t <= p[r].fin + 0.05 ? r : -1;
   }
 
   _prepararPlanos() {
@@ -243,7 +247,7 @@ class Corto {
     }
     // en 3D, hacia dónde mira cada uno en el mundo: lo de frente es la cámara del principio del plano (así una cámara que
     // rodea al personaje le ve los lados); al andar, hacia donde va; con miraA, al otro
-    if (this.estilo === '3d') {
+    if (this.estilo !== '2d') {
       if (!pl._cam0) pl._cam0 = evaluarCamara(pl.camara, pl.de, sujeto, aspecto).pos;
       for (const [nombre, e] of Object.entries(estados)) {
         const f = pl.actores[nombre], c0 = pl._cam0;
@@ -264,11 +268,12 @@ class Corto {
           yaw += d * Math.min(1, e.anda * 1.2);
         }
         e.yaw = yaw;
+        if (e.boca) { const i = this._palabraI(t); if (i >= 0) { const w = this.palabras[i]; e.sonido = { texto: w.texto, k: limita((t - w.ini) / Math.max(0.05, w.fin - w.ini)) }; } }
       }
     }
     for (const [nombre, e] of Object.entries(estados)) {
       const actor = this.reparto[nombre];
-      if (e.miraA && this.estilo !== '3d') {
+      if (e.miraA && this.estilo === '2d') {
         const o = estados[e.miraA] ? { pos: estados[e.miraA].pos, altura: this.reparto[e.miraA].altura } : this._sujeto(pl, plato, e.miraA, t);
         const d = (o.pos[0] - e.pos[0]) * derecha.x + (o.pos[2] - e.pos[2]) * derecha.z;
         if (Math.abs(d) > 0.05 && Math.abs(e.lado) > 0.99) e.lado = Math.sign(d);

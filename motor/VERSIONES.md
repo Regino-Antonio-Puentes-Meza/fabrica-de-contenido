@@ -24,3 +24,11 @@
 - **27-12-2026, estilo 3D** (plan de trabajo, F5): `personaje3d.js`, con el esqueleto, la cara, la ropa y los objetos de
   `personaje.js`. `estilo: '3d'` o `data-estilo="3d"` en `index.html`. El 2D no cambia (referencias idénticas). Mismo coste. Con
   manos de cinco dedos (un gesto por pose) y calzado (`manos3d.js`).
+- **27-12-2026, prototipo del estilo «3D detallado»** (G1; no se ofrece aún en el panel ni lo copia `fabrica.py`): `estilo: 'detallado'`.
+  `personaje_detallado.js` mueve modelos con esqueleto (`modelos/<x>.glb`): personas (`{ modelo: 'lola' }`: dedos, 52 gestos de
+  cara y la boca según las letras de la palabra) y animales (`{ animal: 'perro' }`: trote, sentado, orejas y cola según la
+  expresión). Los objetos en la mano no están. El 2D y el 3D no cambian (referencias idénticas); el fotograma es repetible y
+  cuesta 0,56 veces el 2D pulido (Intel UHD, la demo; sin la pasada de la línea de tinta).
+- **Los modelos se hacen en `taller/`** con Blender 4.5.18 sin ventana (`persona.py`, `animal.py`, una ficha JSON por modelo). Las
+  personas necesitan la extensión MPFB 2.0.18 y sus paquetes; el perro se modela entero aquí. Nada de esto hace falta para un vídeo.
+- **`vendor/GLTFLoader.js` y `vendor/BufferGeometryUtils.js`**: de three 0.181.2 (MIT), con las rutas de `import` cambiadas y nada más.

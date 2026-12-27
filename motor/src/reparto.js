@@ -172,7 +172,7 @@ export function evaluarActor(f, t, ctx) {
       s.pos = [mezcla(de[0], a2[0], k), mezcla(de[1], a2[1], k), mezcla(de[2], a2[2], k)];
       if (k < 1) { s.andando = Math.min(escalon(0, 0.12, dt), escalon(dur, dur - 0.12, dt)); s.recorrido = dist * k; s.corre = (dist / dur) > 3 * (alt / 1.7); s.dirAnda = [a2[0] - de[0], a2[2] - de[2]]; }
     }
-    if (a.expresion && a.expresion !== s.expresion) { s.expresion = a.expresion; s.tExp = a.t; }
+    if (a.expresion && a.expresion !== s.expresion) { s.expDe = s.expresion; s.expresion = a.expresion; s.tExp = a.t; }
     if (a.pose && a.pose !== s.pose) { s.poseDe = s.pose; s.pose = a.pose; s.tPose = a.t; }
     if (a.objeto !== undefined) s.objeto = a.objeto;
     if (a.mano) s.mano = a.mano;
@@ -202,6 +202,7 @@ export function evaluarActor(f, t, ctx) {
     salto: s.salto, estiraX: s.estiraX, estiraY: s.estiraY, rotZ: s.rotZ, t, anda: s.andando, paso: 0, inclinacion: s.inclina, ladoFinal: s.lado,
     giro: s.giro === null ? null : s.giroDe === null ? s.giro : mezcla(s.giroDe, s.giro, CURVAS.suave(limita((t - s.tGiro) / 0.3))),
     dirAnda: s.andando > 0 ? s.dirAnda : null,
+    expresionDe: s.expDe || null, expK: CURVAS.suave(limita((t - s.tExp) / 0.25)),      // el 3D detallado pasa de una cara a otra
   };
   // media vuelta: la tarjeta se estrecha y se abre del otro lado
   const kv = limita((t - s.tLado) / 0.2);
