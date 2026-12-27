@@ -592,7 +592,7 @@ function htmlIdea(t, i) {
 /* el idioma: todos los acentos, con su bandera y un buscador */
 function htmlIdiomaBtn(k) {
   const i = S.ini.idiomas[k] || {};
-  return `${bandera(i.bandera)}<span class="nom"><b>${esc(i.idioma || k)}</b><small>${esc(i.acento || "")}</small></span>${ico("abajo")}`;
+  return `${bandera(i.bandera)}<span class="nom"><em class="et">Idioma</em><b>${esc(i.idioma || k)}${i.acento ? ` · ${esc(i.acento)}` : ""}</b></span>${ico("abajo")}`;
 }
 const sinTildes = (s) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 function abreIdiomas() {
@@ -768,13 +768,15 @@ const familiaModelo = (m) => String(m.nombre || "").split(" ")[0];
 const metroRazon = (e) => `<span class="razon" aria-hidden="true">${[1, 2, 3].map((i) => `<i class="${i <= (NIVEL[e] || 3) ? "on" : ""}"></i>`).join("")}</span>`;
 function htmlBtnModelo() {
   const b = S.borrador, m = S.ini.modelos[b.modelo] || {}, e = S.ini.esfuerzos?.[b.esfuerzo || "high"] || {};
-  return `<span class="nom"><b>${esc(m.nombre || "Modelo")}</b><small>Razonamiento ${esc((e.nombre || "").toLowerCase())}</small></span>${metroRazon(b.esfuerzo)}${ico("abajo")}`;
+  return `${ico("rayo")}<span class="nom"><em class="et">Modelo y razonamiento</em><b>${esc(m.nombre || "Modelo")} · ${esc((e.nombre || "").toLowerCase())}</b></span>${metroRazon(b.esfuerzo)}${ico("abajo")}`;
 }
 function htmlBtnVoz() {
   const b = S.borrador, sel = vozElegidas(b), auto = !sel.length, primera = (S.ini.voces?.[b.idioma] || [])[0];
-  const t1 = auto ? "Automática" : sel.length > 2 ? `${nombreVoz(sel[0])}, ${nombreVoz(sel[1])} +${sel.length - 2}` : sel.map(nombreVoz).join(", ");
-  const t2 = auto ? (primera ? `La de la casa · ${nombreVoz(primera)}` : "La de la casa") : sel.length === 1 ? "Un narrador" : `${sel.length} voces · diálogo`;
-  return `${ico("mic")}<span class="nom"><b>${esc(t1)}</b><small>${esc(t2)}</small></span>${ico("abajo")}`;
+  // la etiqueta dice qué se elige (un narrador o el reparto) y el valor, quién: así cabe en el botón sin cortarse
+  const valor = auto ? (primera ? `Automática · ${nombreVoz(primera)}` : "Automática")
+    : sel.length > 2 ? `${nombreVoz(sel[0])}, ${nombreVoz(sel[1])} +${sel.length - 2}` : sel.map(nombreVoz).join(", ");
+  const et = sel.length > 1 ? `Voces · ${sel.length} personajes` : "Voz del narrador";
+  return `${ico("mic")}<span class="nom"><em class="et">${esc(et)}</em><b>${esc(valor)}</b></span>${ico("abajo")}`;
 }
 // los dos botones y la etiqueta del formato, con lo que hay elegido ahora
 function pintaSelectores() {
@@ -801,9 +803,10 @@ function htmlMenuModelo() {
   const lista = orden.map(([fam, ms]) => `<div class="mm-grupo"><div class="mm-cab">${esc(fam)}${ms.length > 1 ? `<span>${ms.length} versiones, la más reciente arriba</span>` : ""}</div>
     ${ms.sort((x, y) => y[0].localeCompare(x[0])).map(([k, m]) => filaModelo(k, m)).join("")}</div>`).join("");
   const e = b.esfuerzo || "high";
-  return `${lista}<div class="mm-razon"><div class="mm-cab">Razonamiento<span>cuánto piensa el director en cada paso</span></div>
-    <div class="segm" role="radiogroup" aria-label="Nivel de razonamiento">${Object.entries(I.esfuerzos || {}).map(([k, x]) => `<button type="button" role="radio" aria-checked="${e === k}" data-me="${k}" class="${e === k ? "si" : ""}">${metroRazon(k)}${esc(x.nombre)}</button>`).join("")}</div>
-    <small class="faint">${esc(ayudaEsfuerzo(e, b.modelo))}</small></div>`;
+  // el razonamiento, arriba: es lo que más se cambia y al final del menú pasaba desapercibido
+  return `<div class="mm-razon"><div class="mm-cab">Razonamiento<span>cuánto piensa el director en cada paso</span></div>
+    <div class="segm acento" role="radiogroup" aria-label="Nivel de razonamiento">${Object.entries(I.esfuerzos || {}).map(([k, x]) => `<button type="button" role="radio" aria-checked="${e === k}" data-me="${k}" class="${e === k ? "si" : ""}">${metroRazon(k)}${esc(x.nombre)}</button>`).join("")}</div>
+    <small class="faint">${esc(ayudaEsfuerzo(e, b.modelo))}</small></div>${lista}`;
 }
 function htmlMenuVoz() {
   const b = S.borrador, sel = vozElegidas(b), info = S.ini.voces_info?.[b.idioma] || {}, vs = S.ini.voces?.[b.idioma] || [];
@@ -816,7 +819,7 @@ function htmlMenuVoz() {
   const hayF = filtros.find(([k]) => k === f)?.[2];
   if (!hayF && f !== "todas") S.vozFiltro = f = "todas";          // un filtro que se queda sin voces (al cambiar de idioma) vuelve a «todas»
   return `<div class="mv-cab"><b>Voces</b><span class="faint">${vs.length} para ${esc(S.ini.idiomas[b.idioma]?.acento || b.idioma)}</span>${sel.length ? `<button type="button" class="btn fant peq" data-mv-limpiar>Quitar todas</button>` : ""}</div>
-    <div class="mv-filtros"><div class="segm" role="radiogroup" aria-label="Género">${filtros.map(([k, nom, c]) => `<button type="button" role="radio" aria-checked="${f === k}" data-mv-f="${k}" class="${f === k ? "si" : ""}" ${c ? "" : "disabled"} title="${c ? "" : "Ninguna voz de este acento"}">${nom}<small>${c}</small></button>`).join("")}</div>
+    <div class="mv-filtros"><div class="segm acento" role="radiogroup" aria-label="Género">${filtros.map(([k, nom, c]) => `<button type="button" role="radio" aria-checked="${f === k}" data-mv-f="${k}" class="${f === k ? "si" : ""}" ${c ? "" : "disabled"} title="${c ? "" : "Ninguna voz de este acento"}">${nom}<small>${c}</small></button>`).join("")}</div>
       <label class="mv-busca">${ico("lupa")}<input id="mvBusca" type="search" placeholder="Buscar voz" value="${esc(S.vozBusca || "")}" autocomplete="off" spellcheck="false" aria-label="Buscar voz"></label></div>
     <div class="mv-lista" role="listbox" aria-multiselectable="true" aria-label="Voces disponibles">${lista.length ? lista.map(fila).join("")
       : `<p class="muted mv-vacio">${vs.length ? "Ninguna voz con ese filtro." : esc(S.ini.voces_aviso || "Sin voces para este acento: se usará la de la casa.")}</p>`}</div>

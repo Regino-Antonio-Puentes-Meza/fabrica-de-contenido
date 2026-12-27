@@ -158,6 +158,12 @@ select.entrada { appearance: none; background-image: linear-gradient(45deg, tran
 .segm { display: inline-flex; padding: 4px; border-radius: 12px; background: rgb(var(--hondo-rgb) / .55); border: 1px solid var(--line2); gap: 2px; flex-wrap: wrap; }
 .segm button { border: 0; background: transparent; color: var(--muted); padding: 7px 12px; border-radius: 9px; font-weight: 650; font-size: 13px; cursor: pointer; }
 .segm button.si { background: var(--s3); color: var(--text); box-shadow: inset 0 0 0 1px var(--line2); }
+/* la variante que se ve de lejos (el razonamiento, el género de las voces): lo elegido va en ámbar, como el resto de la casa */
+.segm.acento button.si { background: rgb(var(--acento-rgb) / .16); color: var(--acento-texto); box-shadow: inset 0 0 0 1px rgb(var(--acento-rgb) / .55); }
+.segm.acento button.si small { color: inherit; opacity: .8; }
+.segm.acento button.si .razon i { background: rgb(var(--tinta-rgb) / .3); }
+.segm.acento button.si .razon i.on { background: var(--amber); }
+.segm button[disabled] { opacity: .4; cursor: not-allowed; }
 .segm button small { font-weight: 600; opacity: .75; margin-left: 3px; }
 .interruptor { position: relative; display: inline-block; width: 44px; height: 26px; flex: none; }      /* inline-block: en una rejilla (Configuración) un label en línea ignoraba el ancho y el alto */
 .interruptor input { opacity: 0; width: 0; height: 0; }
@@ -1339,7 +1345,10 @@ select.entrada.mini { background-position: right 8px center; background-size: 14
 .sel-pop { position: relative; }
 .sel-btn { min-width: 0; }
 .sel-btn .nom b, .sel-btn .nom small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.sel-btn .nom { max-width: 176px; }
+.sel-btn .nom { max-width: 190px; }
+.idioma-btn .nom .et { font-style: normal; font-size: 10px; font-weight: 800; letter-spacing: .07em; text-transform: uppercase; color: var(--faint);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-bottom: 1px; }
+.idioma-btn[aria-expanded="true"] .nom .et { color: var(--acento-texto); }
 .sel-btn svg.i:first-child { width: 20px; height: 20px; color: var(--amber); flex: none; }
 .sel-btn[aria-expanded="true"] svg.i { transform: none; }
 .sel-btn[aria-expanded="true"] svg.i:last-child { transform: rotate(180deg); }
@@ -1367,7 +1376,7 @@ select.entrada.mini { background-position: right 8px center; background-size: 14
 .mm-op svg.i { width: 16px; height: 16px; color: var(--amber); flex: none; }
 .mm-op.fuera { opacity: .55; cursor: not-allowed; }
 .mm-no { font: 700 11px var(--sans); font-style: normal; color: var(--amarillo-texto); background: rgb(var(--amarillo-rgb) / .12); border: 1px solid rgb(var(--amarillo-rgb) / .3); padding: 1px 7px; border-radius: 99px; }
-.mm-razon { margin-top: 4px; padding: 6px 10px 10px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.mm-razon { margin: 0 0 6px; padding: 4px 10px 10px; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
 .mm-razon .mm-cab { padding: 6px 0 0; }
 .mm-razon .segm button { display: inline-flex; align-items: center; gap: 7px; }
 .mv-cab { display: flex; align-items: baseline; gap: 10px; padding: 11px 14px 3px; }
