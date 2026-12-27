@@ -11,6 +11,16 @@
     python voz.py catalogo es-MX [palabra] [--genero f|m|n] [--cuantas 15] [--actualizar]
                                                             todas las voces de Cartesia de un idioma o acento (es, es-MX, en-GB...),
                                                             las mejores para dialogar primero; el catálogo se guarda una semana
+    python voz.py emocion es-CO [--voz catalina] [--frase "..."]
+                                                            la misma frase neutra y con cada emoción, para oír si Cartesia hace
+                                                            caso en ese idioma (pruebas/emocion-<acento>/; unos 1.000 caracteres)
+
+**Expresiones** (sorpresa, risa, duda…). Una por intervención, en su etiqueta: `[LUCÍA · sorpresa] ¡¿En serio?!`; la risa,
+también dentro de la frase: `No me lo puedo creer [risa]`. Las de la casa están en EMOCIONES (con la cara y el efecto que
+pone el motor). En inglés van a Cartesia como su emoción; en los demás idiomas Cartesia no las atiende (su documentación),
+así que la expresión se escribe en el texto y aquí solo cambia el volumen (susurro, grito). turnos.json lleva `emociones`:
+quién, cuál, desde qué palabra y la cara y el efecto, listos para las `acciones` del plano. Avisa (sin parar) de una que la
+casa no conoce y de dos fuertes a menos de 8 s.
 
 **Varios personajes** (diálogo). Si el guion lleva etiquetas al principio de línea, cada personaje habla con su voz:
 
@@ -95,18 +105,74 @@ VOCES = {
 }
 
 
+# Las expresiones de la casa (plan de trabajo, F2): una por intervención, en la etiqueta del guion (`[LUCÍA · sorpresa]`).
+# Cada una dice cómo la pide la voz y qué cara y qué efecto pone el motor a quien habla (sus nombres, los de motor/API.md
+# § 14). clave: (emoción de Cartesia, volumen, cara, efecto, fuerte). «Fuerte»: de las que gritan; si todo grita, nada
+# sorprende (no más de una cada 8 s).
+EMOCIONES = {
+    "sorpresa": ("surprised", None, "sorpresa", "exclamacion", True),
+    "risa": ("happy", None, "risa", None, True),
+    "miedo": ("scared", None, "miedo", "sudor", True),
+    "enfado": ("angry", None, "enfado", "enfado", True),
+    "grito": ("outraged", 1.4, "grito", "exclamacion", True),
+    "triste": ("sad", None, "triste", None, False),
+    "duda": ("confused", None, "pensativo", "interrogacion", False),
+    "contento": ("happy", None, "contento", None, False),
+    "orgullo": ("proud", None, "orgulloso", None, False),
+    "nervios": ("anxious", None, "nervioso", "sudor", False),
+    "asco": ("disgusted", None, "asco", None, False),
+    "susurro": ("calm", 0.65, "sospecha", None, False),
+    "calma": ("calm", None, "neutro", None, False),
+}
+FUERTE_CADA = 8.0          # segundos entre dos expresiones fuertes, como poco
+# Lo que no se dice con palabras, dentro de una frase: `¡No me digas! [risa]`. En los idiomas de EMOCION_IDIOMAS va a
+# Cartesia como su `[laughter]`; en los demás se quita (no se sabe si la lee en voz alta) y queda la cara.
+NO_VERBALES = {"risa": "[laughter]"}
+# Dónde hace caso Cartesia a la emoción pedida. Su documentación (27-12-2026): «Emotion tags are supported only for
+# English», y la emoción está en beta. En los demás idiomas sonic-3.6 entona según el texto: la expresión se escribe
+# («¡¿Qué?!», «Ay…») y aquí solo se cambia el volumen (susurro, grito). `python voz.py emocion <acento>` lo prueba.
+EMOCION_IDIOMAS = ("en",)
+SEP_EMOCION = re.compile(r"\s*[·|:,]\s*")
+
+
+def config_de(idioma: str, emocion: str | None) -> dict:
+    """El `generation_config` de una intervención con esa emoción en ese idioma ({} si no hay nada que pedir)."""
+    e = EMOCIONES.get(emocion or "")
+    if not e:
+        return {}
+    cfg = {}
+    if idioma.split("-")[0] in EMOCION_IDIOMAS:
+        cfg["emotion"] = e[0]
+    if e[1]:
+        cfg["volume"] = e[1]
+    return cfg
+
+
+def texto_cartesia(texto: str, idioma: str) -> str:
+    """El texto tal como va a Cartesia: los no verbales de la casa, en su forma o fuera."""
+    para = idioma.split("-")[0] in EMOCION_IDIOMAS
+    for k, v in NO_VERBALES.items():
+        texto = re.sub(rf"\s*\[{k}\]\s*", f" {v} " if para else " ", texto, flags=re.I)
+    return re.sub(r"\s{2,}", " ", texto).strip()
+
+
 def _cabeceras() -> dict:
     return {"X-Api-Key": clave("CARTESIA_API_KEY"), "Cartesia-Version": VERSION, "Content-Type": "application/json",
             "User-Agent": "fabrica-shorts/0.1"}
 
 
-def locuta(texto: str, voz_id: str, idioma: str) -> tuple[bytes, list[dict]]:
-    """El audio (PCM de 16 bits, 44,1 kHz, mono) y las palabras con su tiempo, de una sola llamada."""
+def locuta(texto: str, voz_id: str, idioma: str, emocion: str | None = None, config: dict | None = None,
+           crudo: bool = False) -> tuple[bytes, list[dict]]:
+    """El audio (PCM de 16 bits, 44,1 kHz, mono) y las palabras con su tiempo, de una sola llamada. Con `emocion` (una de
+    EMOCIONES), lo que Cartesia admite de ella en ese idioma; `config` y `crudo` (el texto tal cual, con sus etiquetas) son
+    para la prueba de `voz.py emocion`."""
     # los tres idiomas de la casa, como siempre (el idioma y el acento de su voz); los demás, con su `locale` si Cartesia lo
     # admite (si no, el idioma base, y el acento lo pone la voz, que es nativa de él)
     loc = (idiomas.IDIOMAS.get(idioma) or {}).get("locale") if idioma not in VOCES else None
-    cuerpo = {"model_id": MODELO, "transcript": texto, "voice": {"mode": "id", "id": voz_id},
+    cfg = config if config is not None else config_de(idioma, emocion)
+    cuerpo = {"model_id": MODELO, "transcript": texto if crudo else texto_cartesia(texto, idioma), "voice": {"mode": "id", "id": voz_id},
               **({"locale": loc} if loc else {"language": idioma.split("-")[0]}), "add_timestamps": True,
+              **({"generation_config": cfg} if cfg else {}),
               "output_format": {"container": "raw", "encoding": "pcm_s16le", "sample_rate": 44100}}
     req = urllib.request.Request(API + "/tts/sse", data=json.dumps(cuerpo).encode(), headers=_cabeceras())
     trozos, palabras = [], []
@@ -134,6 +200,8 @@ def locuta(texto: str, voz_id: str, idioma: str) -> tuple[bytes, list[dict]]:
         sys.exit(f"Cartesia {e.code}: {e.read()[:300].decode('utf-8', 'replace')}")
     if not trozos or not palabras:
         sys.exit("Cartesia no devolvió audio o no devolvió las marcas de las palabras")
+    # una risa ([laughter]) no es una palabra: no lleva subtítulo
+    palabras = [p for p in palabras if not re.fullmatch(r"\[[^\]]*\]", str(p["texto"]).strip())] or palabras
     return b"".join(trozos), palabras
 
 
@@ -281,24 +349,52 @@ def _clave(nombre: str) -> str:
     return formatos.clave_personaje(nombre).lower()
 
 
+def _etiqueta(linea: str) -> tuple[str, str | None, str] | None:
+    """(personaje, emoción o None, texto) de una línea que empieza por `[PERSONAJE]` o `[PERSONAJE · emoción]`; None si no
+    empieza por una etiqueta de personaje (sin etiqueta, o con un no verbal como `[risa]`, que va dentro de la frase)."""
+    m = ETIQUETA.match(linea)
+    if not m:
+        return None
+    partes = [x for x in SEP_EMOCION.split(m.group(1).strip()) if x]
+    if not partes or (len(partes) == 1 and partes[0].lower() in NO_VERBALES):
+        return None
+    quien = _clave(partes[0]) or partes[0].strip().lower()
+    emocion = formatos.clave_personaje(partes[1]).lower() if len(partes) > 1 else None
+    return quien, emocion or None, m.group(2).strip()
+
+
 def turnos_de(guion: str) -> list[dict]:
-    """Las intervenciones de un guion con `[PERSONAJE] texto`: [{personaje, texto}]. Sin ninguna etiqueta, [] (una sola voz).
-    Una línea sin etiqueta sigue con el último que habló (o con `narrador`, si va antes de todas)."""
+    """Las intervenciones de un guion con `[PERSONAJE] texto` o `[PERSONAJE · emoción] texto`: [{personaje, emocion, texto}].
+    Sin ninguna etiqueta, [] (una sola voz). Una línea sin etiqueta sigue con el último que habló, con su misma emoción (o con
+    `narrador`, si va antes de todas). Dos líneas seguidas del mismo personaje se juntan si llevan la misma emoción: cada
+    emoción se pide aparte, como recomienda Cartesia."""
     lineas = [x.strip() for x in guion.splitlines() if x.strip()]
-    if not any(ETIQUETA.match(x) for x in lineas):
+    if not any(_etiqueta(x) for x in lineas):
         return []
-    turnos, quien = [], "narrador"
+    turnos, quien, emocion = [], "narrador", None
     for x in lineas:
-        m = ETIQUETA.match(x)
-        if m:
-            quien, x = _clave(m.group(1)) or m.group(1).strip().lower(), m.group(2).strip()
+        e = _etiqueta(x)
+        if e:
+            quien, emocion, x = e
         if not x:
             continue
-        if turnos and turnos[-1]["personaje"] == quien:
+        if turnos and turnos[-1]["personaje"] == quien and turnos[-1]["emocion"] == emocion:
             turnos[-1]["texto"] += " " + x
         else:
-            turnos.append({"personaje": quien, "texto": x})
+            turnos.append({"personaje": quien, "emocion": emocion, "texto": x})
     return turnos
+
+
+def avisos_emociones(turnos: list[dict], final: list[dict]) -> list[str]:
+    """Lo que no cuadra en las expresiones del guion: una que la casa no conoce y dos fuertes demasiado juntas."""
+    avisos = [f"«{t['emocion']}» no es una expresión de la casa ({', '.join(EMOCIONES)}): se graba sin ella"
+              for t in turnos if t.get("emocion") and t["emocion"] not in EMOCIONES]
+    fuertes = [final[t["desde"]]["ini"] for t in turnos if EMOCIONES.get(t.get("emocion") or "", (0, 0, 0, 0, False))[4]
+               and t.get("desde") is not None and t["desde"] < len(final)]
+    for a, b in zip(fuertes, fuertes[1:]):
+        if b - a < FUERTE_CADA:
+            avisos.append(f"dos expresiones fuertes a {b - a:.1f} s (en {a:.1f} y {b:.1f} s): lo bueno es una cada {FUERTE_CADA:g} s o más")
+    return avisos
 
 
 def _pares(valor: str | None) -> dict[str, str]:
@@ -319,6 +415,9 @@ def reparto_del_encargo(video: Path) -> dict:
     v = formatos.voces_de(e)
     salida = {"modo": v["modo"], "pedidas": {}, "grupo": [], "esperadas": []}
     if v["modo"] == "narrador":
+        # un guion de narrador con etiquetas (para marcar sus expresiones, `[NARRADOR · duda]`): su voz, la del encargo
+        if v.get("narrador"):
+            salida["pedidas"]["narrador"] = v["narrador"]
         return salida
     if v["modo"] == "dialogo_narrador" and v.get("narrador"):
         salida["pedidas"]["narrador"] = v["narrador"]
@@ -388,11 +487,14 @@ def ensambla(turnos: list[dict], voces: dict[str, tuple[str, str]], idioma: str,
     pcm_total, palabras, t0, llamadas = b"", [], 0.0, 0
     for n, t in enumerate(turnos):
         _, voz_id = voces[t["personaje"]]
-        clave = hashlib.sha1(f"{idioma}|{voz_id}|{t['texto']}".encode("utf-8")).hexdigest()
+        # la emoción cuenta solo si cambia lo que se pide (así, una intervención de antes sin emoción no se vuelve a pedir)
+        cfg = config_de(idioma, t.get("emocion"))
+        clave = hashlib.sha1(f"{idioma}|{voz_id}|{texto_cartesia(t['texto'], idioma)}{'|' + json.dumps(cfg, sort_keys=True) if cfg else ''}"
+                             .encode("utf-8")).hexdigest()
         wav, ficha = carpeta / f"{n:02d}.wav", carpeta / f"{n:02d}.json"
         hecho = json.loads(ficha.read_text(encoding="utf-8")) if ficha.is_file() and wav.is_file() else {}
         if rehacer or hecho.get("clave") != clave:
-            pcm, pal = locuta(t["texto"], voz_id, idioma)
+            pcm, pal = locuta(t["texto"], voz_id, idioma, t.get("emocion"))
             _wav(wav, pcm)
             ficha.write_text(json.dumps({"clave": clave, "palabras": pal}, ensure_ascii=False), encoding="utf-8")
             llamadas += 1
@@ -421,8 +523,12 @@ def escribe_turnos(dvoz: Path, turnos: list[dict], voces: dict[str, tuple[str, s
         t["ini"], t["fin"] = final[t["desde"]]["ini"], final[t["hasta"]]["fin"]
         t["habla"] = [f"p{t['desde']}", f"p{t['hasta']}f"]
         habla.setdefault(t["personaje"], []).append(t["habla"])
+    # las expresiones, listas para el plano: en `t`, la cara (y el efecto) de quien habla, desde su primera palabra
+    emociones = [{"personaje": t["personaje"], "emocion": t["emocion"], "t": f"p{t['desde']}", "hasta": f"p{t['hasta']}f",
+                  "cara": EMOCIONES[t["emocion"]][2], "efecto": EMOCIONES[t["emocion"]][3]}
+                 for t in turnos if t.get("emocion") in EMOCIONES]
     datos = {"personajes": {p: {"voz": voces[p][0], "voz_id": voces[p][1], "habla": h} for p, h in habla.items()},
-             "turnos": turnos}
+             "turnos": turnos, **({"emociones": emociones} if emociones else {})}
     (dvoz / "turnos.json").write_text(json.dumps(datos, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     return habla
 
@@ -441,6 +547,38 @@ def catalogo(idioma: str, palabra: str = "", genero: str = "", cuantas: int = 15
         print(f"{v['id']}  {sexo}  {v.get('name')} ({nativa}, {idiomas.puntua(v, idioma):+d}): {ficha}")
     if len(voces) > cuantas:
         print(f"... y {len(voces) - cuantas} más (--cuantas {len(voces)} para verlas todas)")
+
+
+FRASES_PRUEBA = {"es": "¿En serio has vendido la casa para comprar un barco? No me lo puedo creer.",
+                  "en": "You really sold the house to buy a boat? I can't believe it."}
+
+
+def prueba_emocion(idioma: str, voz: str | None, frase: str | None) -> None:
+    """La misma frase sin emoción y con cada una de las principales, pedidas a Cartesia de dos formas (generation_config y
+    la etiqueta <emotion/>), y con su risa: para oír en qué idiomas hace caso. Deja los .wav y lo que costó en
+    pruebas/emocion-<acento>/ (fuera del repositorio). Gasta unos 1.000 caracteres."""
+    nombre, voz_id = _voz_de(idioma, voz)
+    frase = frase or FRASES_PRUEBA.get(idioma.split("-")[0]) or FRASES_PRUEBA["en"]
+    carpeta = Path(__file__).resolve().parents[1] / "pruebas" / f"emocion-{idioma}"
+    carpeta.mkdir(parents=True, exist_ok=True)
+    tomas = [("0-neutra", frase, {})]
+    for e in ("surprised", "angry", "sad", "scared", "happy"):
+        tomas.append((f"1-config-{e}", frase, {"emotion": e}))
+        tomas.append((f"2-etiqueta-{e}", f'<emotion value="{e}"/>{frase}', {}))
+    tomas += [("3-risa", f"{frase} [laughter]", {}), ("4-susurro", frase, {"volume": 0.65}), ("4-grito", frase, {"volume": 1.4})]
+    informe, caracteres = [], 0
+    for clave_t, texto, cfg in tomas:
+        pcm, pal = locuta(texto, voz_id, idioma, config=cfg, crudo=True)
+        _wav(carpeta / f"{clave_t}.wav", pcm)
+        caracteres += len(texto)
+        informe.append({"toma": clave_t, "texto": texto, "config": cfg, "dura": round(len(pcm) / 2 / 44100, 2),
+                        "palabras": [p["texto"] for p in pal]})
+        print(f"  {clave_t:24} {len(pcm) / 2 / 44100:5.2f} s")
+    (carpeta / "informe.json").write_text(json.dumps({"idioma": idioma, "voz": nombre, "modelo": MODELO, "caracteres": caracteres,
+                                                      "tomas": informe}, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    print(f"{len(tomas)} tomas con la voz {nombre} en {carpeta} · {caracteres} caracteres de Cartesia.\n"
+          "Escúchalas comparando cada una con 0-neutra: si las de 1-config suenan distintas en este idioma, añádelo a "
+          "EMOCION_IDIOMAS en herramientas/voz.py. Si 3-risa lee «laughter» en voz alta, la risa no vale en este idioma.")
 
 
 def main() -> None:
@@ -465,6 +603,12 @@ def main() -> None:
         except ValueError as e:
             sys.exit(str(e))
         return
+    if sys.argv[1] == "emocion":
+        pos = [x for x in sys.argv[2:] if not x.startswith("--") and x not in (_arg("--voz"), _arg("--frase"))]
+        if not pos or pos[0] not in idiomas.IDIOMAS:
+            sys.exit("python voz.py emocion <acento> [--voz nombre] [--frase \"...\"]")
+        prueba_emocion(pos[0], _arg("--voz"), _arg("--frase"))
+        return
     video = Path(sys.argv[1]).resolve()
     guion = video / "guion.txt"
     if not guion.is_file():
@@ -481,6 +625,8 @@ def main() -> None:
     cruda, crudas = dvoz / "voz-cartesia.wav", dvoz / "palabras-cartesia.json"
     voces: dict[str, tuple[str, str]] = {}
     rep = reparto_del_encargo(video)
+    if rep["modo"] == "narrador" and _arg("--voz"):
+        rep["pedidas"].pop("narrador", None)          # con narrador, la voz que se pida aquí manda sobre la del encargo
     if turnos or rep["modo"] != "narrador":
         # lo que se pida aquí manda sobre el reparto del encargo; el encargo, sobre la vez anterior
         grupo = [x.strip() for x in (_arg("--voz") or "").split(",") if x.strip()] or rep["grupo"]
@@ -557,6 +703,8 @@ def main() -> None:
         sys.exit(3)
     (dvoz / "palabras.json").write_text(json.dumps(final, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     habla = escribe_turnos(dvoz, turnos, voces, final) if turnos else {}
+    for a in avisos_emociones(turnos, final) if turnos else []:
+        print(f"  ⚠ {a}")
     if not turnos:
         (dvoz / "turnos.json").unlink(missing_ok=True)
     if (video / "escena").is_dir():         # la escena lleva su copia: el motor la lee de su propia carpeta

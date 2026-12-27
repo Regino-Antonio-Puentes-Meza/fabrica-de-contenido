@@ -69,7 +69,7 @@ comprueba("y --voces/--voz entienden el nombre de una de esas (laura) aunque no 
 llamadas = []
 
 
-def falsa(texto: str, voz_id: str, idioma: str):
+def falsa(texto: str, voz_id: str, idioma: str, emocion=None):
     llamadas.append((texto, voz_id))
     pal = texto.split()
     n = int(44100 * 0.3 * len(pal))

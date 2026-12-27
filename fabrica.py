@@ -323,7 +323,8 @@ def _carta_voces(e: dict, rel: str) -> list[str]:
            if v["modo"] == "dialogo_narrador" else ""),
         "En `guion.txt`, cada línea empieza por la etiqueta de quien habla (`formato/CONTENIDOS.md` § Varios personajes). "
         "**Habla cada personaje del reparto, al menos dos veces**, y con su voz: en el plan de planos y en la escena, el actor "
-        "que habla lleva el nombre de su etiqueta en minúsculas.",
+        "que habla lleva el nombre de su etiqueta en minúsculas. Marca las expresiones que importen (`[LUCIA · sorpresa]`, "
+        "`[risa]`; `formato/CONTENIDOS.md` § Expresiones): pocas, y escritas también en la frase.",
         f"En la puerta 3, `python herramientas/voz.py {rel} --idioma {e['idioma']}` toma el reparto del encargo sola (no le "
         "pases `--voz`)"
         + (". Si nombras tú a los personajes, dile qué voz lleva cada uno: `--voces " + ",".join(

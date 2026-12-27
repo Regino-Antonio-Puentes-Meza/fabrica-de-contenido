@@ -114,3 +114,28 @@ En un diálogo:
   rápidas, de una o dos palabras, dan el ritmo; el hueco entre dos intervenciones se recorta como cualquier pausa.
 - Solo habla en cada plano quien tiene la palabra: `habla: [...]` con sus tramos de `turnos.json`, y los demás, con la boca
   cerrada (`mira` al que habla).
+
+## Expresiones
+
+Una intervención puede llevar **una expresión**, en su etiqueta: `[LUCÍA · sorpresa] ¡¿En serio?!`. La risa va también
+dentro de la frase: `Has vendido la casa [risa]`. Valen en un diálogo y con narrador (`[NARRADOR · duda]`). Las de la casa:
+
+| Expresión | Se oye | Se ve (cara · efecto) |
+|---|---|---|
+| sorpresa | sorprendida | sorpresa · exclamación |
+| risa | contenta, con su risa | risa |
+| miedo | asustada | miedo · sudor |
+| enfado | enfadada | enfado · enfado |
+| grito | más fuerte | grito · exclamación |
+| triste | triste | triste |
+| duda | dudando | pensativo · interrogación |
+| contento, orgullo, nervios, asco | lo que dicen | su cara (nervios, con sudor) |
+| susurro | más baja | sospecha |
+| calma | tranquila | neutra |
+
+- **La expresión se escribe, además de marcarse.** Cartesia solo atiende la emoción pedida en inglés; en los demás idiomas
+  entona según el texto. Así que la frase tiene que sonar a lo que es: «¡¿Cómo?!», «Ay, no…», «Je, je, je». La marca pone la
+  cara, el efecto y el volumen (susurro, grito).
+- **Pocas y donde importan**: una fuerte (sorpresa, risa, miedo, enfado, grito) cada 8 s como mucho. Si todo grita, nada
+  sorprende. `voz.py` avisa si se juntan.
+- Sin marca, como siempre: el montador elige la cara por lo que dice la frase.

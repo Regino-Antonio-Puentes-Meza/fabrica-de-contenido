@@ -28,6 +28,10 @@ Te dicen: el vídeo (`videos/<nombre>/`, `V`), el nombre de tu acto y sus planos
   imagen dentro del plano) son una clave de cámara nueva o una acción de un actor en su palabra.
 - **Nada quieto**: toda parada lleva su `empuje`, y en cada plano alguien reacciona (una expresión que cambia, un efecto, un
   gesto) en la palabra que toca. Quien dice una frase, con `habla`.
+- **Las expresiones del guion**: si `V/voz/turnos.json` trae `emociones`, cada una que caiga en tu acto va en el actor que
+  habla, en su palabra: `acciones: [{ t: 'p31', expresion: 'sorpresa' }]` (su `cara`) y, si trae `efecto`, ese efecto junto
+  a su cabeza en la misma palabra (`efectos: [{ tipo: 'exclamacion', … t: 'p31' }]`). Quien escucha reacciona con una cara
+  que le cuadre. Es lo que se oye en la voz: no la cambies por otra.
 - **La transición de entrada** de cada plano, la del plan (corte, destello, fundido, barrido).
 - Si el plan pide algo que el motor no hace, la forma más parecida que sí hace (y lo dices al final). Mover una pieza del
   plató: `alFotograma` sobre su `id` y sus `partes`, como función pura del tiempo.

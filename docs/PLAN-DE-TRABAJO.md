@@ -7,7 +7,8 @@ Estado: **aprobado** el 27-12-2026, con las decisiones del final como quedan en 
 | F0 | Hecha: imágenes de referencia, prueba de fotograma repetible, skill `dev-motor` |
 | F1 | Hecha en código y pruebas; **falta el vídeo de prueba real** en cada modo (lo lanza el dueño) |
 | F6 (selector) | Hecho con F1: 2D y 3D en «Pronto», en el Estudio y en el perfil |
-| F2-F5 | Pendientes |
+| F2 | Hecha en código y pruebas: marcas en el guion, volumen y emoción a Cartesia (emoción solo en inglés, como dice su documentación), cara y efecto para el montador. **Falta la prueba de oído en español** (`voz.py emocion`, la lanza el dueño: la clave es del usuario `fabrica`) |
+| F3-F5 | Pendientes |
 
 ## Lo decidido (27-12-2026)
 

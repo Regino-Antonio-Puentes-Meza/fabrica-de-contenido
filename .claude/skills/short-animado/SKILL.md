@@ -89,7 +89,9 @@ otro lado o se cambia, y se dice en el informe), o el hecho central tiene una so
    o `dialogo_narrador` (`[NARRADOR]` y los personajes). En un diálogo, cada línea empieza por `[PERSONAJE]` (el mismo nombre
    que el actor del plano, en minúsculas y sin tildes: `[LUCÍA]` es `lucia`), **habla cada personaje del reparto al menos dos
    veces**, y los nombres que trae el encargo se usan tal cual (`formato/CONTENIDOS.md` § Varios personajes). Un encargo de
-   antes, sin `voces`, es de narrador.
+   antes, sin `voces`, es de narrador. **Las expresiones** (sorpresa, risa, duda…) se marcan en la etiqueta,
+   `[LUCÍA · sorpresa]`, y la risa también dentro de la frase, `[risa]` (`formato/CONTENIDOS.md` § Expresiones); un narrador
+   también puede marcarlas (`[NARRADOR · duda]`). Solo valen las de la casa.
 5. `V/guion.md`: los tres ganchos y por qué ganó uno, el guion con su tramo al lado de cada frase (gancho, situación, burla,
    escalada, pregunta, mecanismo, remate) y la cuenta de palabras (`wc -w V/guion.txt`: se cuenta con la orden, no a ojo).
 6. Llama al **`verificador`** con el nombre del vídeo y aplica sus correcciones (`V/verificacion.md`).
@@ -107,7 +109,8 @@ python herramientas/voz.py V --idioma <el del encargo>        # la voz de la cas
 # un encargo de diálogo: el reparto (`voces` del encargo) lo toma voz.py solo, sin --voz. Si nombraste tú a un personaje que
 # el encargo dejaba sin nombre, di su voz: --voces marcos=alonso. Sin eso, las voces sin nombre van por orden de aparición
 # un encargo de narrador con varias voces de antes (solo `voz`): --voz con la 1.ª
-# deja V/voz/turnos.json: el `habla` de cada personaje, para pegarlo en sus `actores` (los tramos de palabras ya vienen hechos)
+# deja V/voz/turnos.json: el `habla` de cada personaje, para pegarlo en sus `actores` (los tramos de palabras ya vienen hechos),
+# y `emociones`: las expresiones del guion ([LUCÍA · sorpresa]) con su palabra, su cara y su efecto, para las `acciones`
 ```
 
 En un diálogo, `voz.py` **sale con 4 sin grabar ni gastar** si una voz del reparto no habla en el guion (o si el guion no
