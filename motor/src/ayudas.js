@@ -51,6 +51,15 @@ function fundir(lista) {
   return r;
 }
 
+/** Un suelo de cientos de metros, en trozos que crecen al alejarse del centro. Con dos triángulos, el dibujo (los adoquines)
+ *  perdía precisión y saltaba 5 o 6 píxeles al acercarse la cámara, con las casas y los personajes quietos (27-12-2026). */
+function planoGrande(w, h) {
+  const cortes = (L) => { const c = [0]; for (let d = 3; d < L / 2; d += Math.min(d, 120)) c.push(d, -d); c.push(L / 2, -L / 2); return c.sort((a, b) => a - b); };
+  const xs = cortes(w), ys = cortes(h), g = new THREE.PlaneGeometry(w, h, xs.length - 1, ys.length - 1), p = g.attributes.position, uv = g.attributes.uv;
+  for (let j = 0, k = 0; j < ys.length; j++) for (let i = 0; i < xs.length; i++, k++) { const y = ys[ys.length - 1 - j]; p.setXY(k, xs[i], y); uv.setXY(k, xs[i] / w + 0.5, y / h + 0.5); }
+  return g;
+}
+
 export class Pieza {
   /** `tinta`: 'objeto' (contorno completo, también donde toca el suelo), 'edificio' (sin línea contra el suelo) o 'suelo'. */
   constructor(nombre = 'pieza', { tinta = 'objeto' } = {}) {
@@ -189,8 +198,7 @@ export class Pieza {
   /** Plano (centro en `en`). De pie mirando a +Z; `suelo: true` lo tumba mirando arriba. `dobleCara` lo hace visible por detrás. */
   plano(o = {}) {
     const [w, h] = o.tam || [1, 1];
-    const g = new THREE.PlaneGeometry(w, h);
-    const t = o.textura;
+    const t = o.textura, g = o.suelo && Math.max(w, h) > 60 ? planoGrande(w, h) : new THREE.PlaneGeometry(w, h);
     if (t && t.userData.metros) escalaUV(g, w / t.userData.metros[0], h / t.userData.metros[1]);
     if (o.suelo) g.rotateX(-Math.PI / 2);
     this._mete(g, o, true);

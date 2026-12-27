@@ -1,0 +1,77 @@
+{
+ "cuerpo": {
+  "gender": 0.0,
+  "age": 0.86,
+  "muscle": 0.4,
+  "weight": 0.6,
+  "proportions": 0.8,
+  "height": 0.42,
+  "cupsize": 0.35,
+  "firmness": 0.6,
+  "race": {
+   "asian": 0.1,
+   "caucasian": 0.85,
+   "african": 0.05
+  }
+ },
+ "dibujo": {
+  "cabeza": 1.5,
+  "ojos": [
+   1.45,
+   1.45,
+   1.7
+  ],
+  "separa": 0.12,
+  "nariz": 0.9,
+  "boca": [
+   0.85,
+   0.9,
+   0.65
+  ],
+  "alisa": 8,
+  "luzSuave": 0.6
+ },
+ "rasgos": {
+  "chin/chin-width-decr": 0.4,
+  "chin/chin-height-decr": 0.35,
+  "nose/nose-hump-decr": 0.5,
+  "nose/nose-point-up": 0.5,
+  "nose/nose-nostrils-width-decr": 0.5,
+  "mouth/mouth-angles-up": 0.5,
+  "mouth/mouth-scale-horiz-decr": 0.15,
+  "mouth/mouth-trans-up": 0.25,
+  "cheek/l-cheek-volume-incr": 0.5,
+  "cheek/r-cheek-volume-incr": 0.5,
+  "cheek/l-cheek-bones-decr": 0.4,
+  "cheek/r-cheek-bones-decr": 0.4,
+  "eyes/l-eye-bag-decr": 1.0,
+  "eyes/r-eye-bag-decr": 1.0,
+  "neck/neck-scale-horiz-decr": 0.5,
+  "neck/neck-scale-depth-decr": 0.4,
+  "eyes/l-eye-height2-incr": 0.5,
+  "eyes/r-eye-height2-incr": 0.5,
+  "head/head-oval": 0.5,
+  "head/head-round": 0.35
+ },
+ "ropa": [
+  "female_elegantsuit01"
+ ],
+ "calzado": "toigo_ballet_flats",
+ "pelo": "toigo_curled_under_bob",
+ "ceja": {
+  "alto": 0.021
+ },
+ "colores": {
+  "arriba": "#8e4a86",
+  "abajo": "#4a4660",
+  "contraste": 0.45,
+  "rayas": true
+ },
+ "gafas": "#7a2f3a",
+ "pinta": {
+  "piel": "#f0c4a8",
+  "pelo": "#d9d6d2",
+  "ojos": "#5b7f9a",
+  "altura": 1.58
+ }
+}

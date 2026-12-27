@@ -175,9 +175,9 @@ export function matPersonaje(color, { mapa = null, alfa = 0, dosCaras = false } 
 }
 
 /** Material del estilo «3D detallado». tipo: 'piel' (labios y rubor por la máscara del modelo), 'tela', 'pelo' u 'ojo' (el
- *  iris, pintado hacia donde mira). `brillo` y `dureza`: el reflejo. */
-export function matDetalle({ tipo, color, mapa = null, normal = null, alfa = 0, brillo = 0, dureza = 20, dosCaras = tipo === 'pelo', labios = '#c4545a', mira = null, vertices = false }) {
-  const m = new THREE.MeshLambertMaterial({ color, vertexColors: vertices, map: mapa, normalMap: normal, side: dosCaras ? THREE.DoubleSide : THREE.FrontSide });
+ *  iris, pintado hacia donde mira). `partes`: [[color, el de su textura], [ídem de la prenda de abajo]]; `vaiven`: { mueve, cuelga }. `brillo` y `dureza`: el reflejo. */
+export function matDetalle({ tipo, color, mapa = null, normal = null, alfa = 0, brillo = 0, dureza = 20, dosCaras = tipo === 'pelo', labios = '#c4545a', mira = null, vertices = false, partes = null, vaiven = null }) {
+  const m = new THREE.MeshLambertMaterial({ color, vertexColors: vertices, map: mapa, normalMap: normal, normalScale: new THREE.Vector2(0.6, 0.6), side: dosCaras ? THREE.DoubleSide : THREE.FrontSide });
   if (alfa) { m.alphaTest = alfa; m.alphaToCoverage = true; }
   dibujos(m, false, true); const antes = m.onBeforeCompile;
   m.onBeforeCompile = (sh) => {
@@ -188,7 +188,22 @@ export function matDetalle({ tipo, color, mapa = null, normal = null, alfa = 0, 
       sh.uniforms.uLabios = { value: new THREE.Color(labios) };
       v = sustituye(v, '#include <common>', '#include <common>\nattribute vec4 mascara;\nvarying vec4 vMascara;'); v = sustituye(v, '#include <begin_vertex>', '#include <begin_vertex>\nvMascara = mascara;');
       f = sustituye(f, '#include <common>', '#include <common>\nvarying vec4 vMascara;\nuniform vec3 uLabios;');
-      f = sustituye(f, '#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb = mix( diffuseColor.rgb, diffuseColor.rgb * vec3( 1.0, 0.62, 0.58 ), vMascara.g * 0.55 );\ndiffuseColor.rgb = mix( diffuseColor.rgb, uLabios, vMascara.r * 0.85 );');
+      f = sustituye(f, '#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb = mix( diffuseColor.rgb, diffuseColor.rgb * vec3( 1.0, 0.62, 0.58 ), vMascara.g * 0.4 );\ndiffuseColor.rgb = mix( diffuseColor.rgb, uLabios, vMascara.r * 0.85 );');
+    }
+    if (partes) {                                      // la ropa: su prenda de arriba (máscara.r) y la de abajo (máscara.g), de otro color
+      const luz = (c) => 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b, par = ([c, base]) => { const q = new THREE.Color(c || '#ffffff'); return new THREE.Vector4(q.r, q.g, q.b, c ? 1 / luz(new THREE.Color(base || '#5f7d99')) : 0); };
+      sh.uniforms.uArriba = { value: par(partes[0]) }; sh.uniforms.uAbajo = { value: par(partes[1]) };
+      v = sustituye(v, '#include <common>', '#include <common>\nattribute vec4 mascara;\nvarying vec4 vMascara;'); v = sustituye(v, '#include <begin_vertex>', '#include <begin_vertex>\nvMascara = mascara;');
+      f = sustituye(f, '#include <common>', '#include <common>\nvarying vec4 vMascara;\nuniform vec4 uArriba, uAbajo;');
+      f = sustituye(f, '#include <map_fragment>', `#include <map_fragment>
+        float luzTela = dot( diffuseColor.rgb, vec3( 0.2126, 0.7152, 0.0722 ) );
+        if ( uArriba.a > 0.0 ) diffuseColor.rgb = mix( diffuseColor.rgb, uArriba.rgb * luzTela * uArriba.a, step( 0.5, vMascara.r ) );
+        if ( uAbajo.a > 0.0 ) diffuseColor.rgb = mix( diffuseColor.rgb, uAbajo.rgb * luzTela * uAbajo.a, step( 0.5, vMascara.g ) );`);
+    }
+    if (vaiven) {                                      // el pelo se mueve: más, cuanto más cuelga. uVaiven: [x, y, z] y uCuelga: [desde dónde, cuánto]
+      sh.uniforms.uVaiven = vaiven.mueve; sh.uniforms.uCuelga = vaiven.cuelga;
+      v = sustituye(v, '#include <common>', '#include <common>\nuniform vec3 uVaiven;\nuniform vec2 uCuelga;');
+      v = sustituye(v, '#include <begin_vertex>', '#include <begin_vertex>\nfloat cuelga = clamp( ( uCuelga.x - position.y ) / uCuelga.y, 0.0, 1.6 ); transformed += uVaiven * cuelga * cuelga;');
     }
     if (tipo === 'ojo') {
       sh.uniforms.uMira = mira;
@@ -209,7 +224,7 @@ export function matDetalle({ tipo, color, mapa = null, normal = null, alfa = 0, 
     }
     sh.vertexShader = v; sh.fragmentShader = f;
   };
-  m.customProgramCacheKey = () => 'detalle-1-' + tipo;
+  m.customProgramCacheKey = () => 'detalle-2-' + tipo + (partes ? '-ropa' : '') + (vaiven ? '-vaiven' : '');
   return m;
 }
 

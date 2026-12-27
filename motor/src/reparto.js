@@ -4,6 +4,7 @@ import * as THREE from './tres.js';
 import { CAPA, matTarjeta, matSombraTarjeta, matContacto } from './materiales.js';
 import { LIENZO, crearAspecto, dibujarPersonaje, anclas } from './personaje.js';
 import { azar, limita, mezcla, escalon, ruido1, semillaDe, CURVAS } from './util.js';
+import { avance, durPostura, vueloDe, IMPULSO, AMORTIGUA, TOCA, POSTURAS } from './movimiento.js';
 
 const NIVELES = [0.5, 1, 2];                         // px de textura por unidad de diseño
 const CON_TIEMPO = new Set(['saludar', 'teclear', 'celebrar', 'frotar', 'rascar', 'llorando', 'mareado', 'dormido', 'nervioso', 'antorcha', 'bandera']);
@@ -130,6 +131,7 @@ export function prepararFicha(ficha, T, P, t0) {
     const b = { ...a, t: T(a.t ?? t0) };
     if (a.anda) b.anda = P(a.anda);
     if (a.en) b.en = P(a.en);
+    for (const k of ['de', 'deja', 'hasta', 'tirate']) if (a[k] && a[k] !== true) b[k] = P(a[k]);
     return b;
   }).sort((a, b) => a.t - b.t);
   if (Array.isArray(f.habla)) f.habla = (typeof f.habla[0] === 'number' || typeof f.habla[0] === 'string' ? [f.habla] : f.habla).map(([a, b]) => [T(a), T(b)]);
@@ -152,10 +154,41 @@ export function evaluarActor(f, t, ctx) {
     // en 3D: `mira` en grados (0 de frente, 90 de perfil hacia la derecha, 180 de espaldas) y hacia dónde anda
     giro: typeof f.mira === 'number' ? f.mira : null, giroDe: null, tGiro: -99, dirAnda: null,
   };
-  for (const a of f.acciones) {
-    if (a.t > t) break;
-    const dt = t - a.t;
+  // un cuerpo de verdad (estilo «3D detallado», movimiento.js): pasos con distancia, posturas, saltos con impulso y manos que cogen
+  const cu = !!actor.cuerpo, postura0 = f.postura || (f.agachado ? 'cuclillas' : 'pie'), c = { postura: { de: postura0, a: postura0, dt: 99, asiento: f.asiento }, marcha: null, salta: null, mano3: null, puestos: {} };
+  if (cu) for (const a of f.acciones) if (a.coge && a.de && !(a.coge in c.puestos)) c.puestos[a.coge] = a.de;      // lo que va a coger, en su sitio desde el principio
+  const cambiaPostura = (a, dt, x) => { if (!POSTURAS[a]) throw new Error(`postura desconocida: «${a}» (pie, cuclillas, sentado, suelo, rodillas, tumbado, bocabajo)`); if (a !== c.postura.a) c.postura = { asiento: c.postura.asiento, ...x, de: c.postura.a, a, dt }; };
+  for (let ia = 0; ia < f.acciones.length; ia++) {
+    const a = f.acciones[ia]; if (a.t > t) break;
+    let dt = t - a.t;
     if (a.en) s.pos = a.en.slice();
+    if (cu) {
+      if (a.postura) cambiaPostura(a.postura, dt, { asiento: a.asiento ?? c.postura.asiento, dur: a.dur });
+      if (a.agacha !== undefined) cambiaPostura(a.agacha ? 'cuclillas' : 'pie', dt, {});
+      if (a.cae) cambiaPostura(a.cae === 'atras' ? 'tumbado' : 'bocabajo', dt, { cae: true });
+      if (a.levanta) cambiaPostura('pie', dt, {});
+      if (a.tirate) {                                           // de plancha: impulso, vuelo hasta el punto y al suelo, boca abajo
+        const de = s.pos, b = a.tirate, v = vueloDe(0.16 * alt), u = limita((dt - IMPULSO) / v), k = limita((dt - IMPULSO) / (v * 1.35));
+        s.pos = de.map((q, i) => mezcla(q, b[i], 1 - (1 - k) ** 1.6)); s.salto = 0.64 * alt * u * (1 - u);
+        s.dirMira = Math.hypot(b[0] - de[0], b[2] - de[2]) > 0.05 ? [b[0] - de[0], b[2] - de[2]] : null;
+        c.salta = dt < IMPULSO + 1.1 * v ? { dt, vuelo: v, plancha: true } : null; if (dt >= IMPULSO) cambiaPostura('bocabajo', dt - IMPULSO, { cae: true, dur: v * 1.05, plancha: true });
+      }
+      if (a.coge) { c.mano3 = { dt, punto: a.de || s.pos, mano: a.mano || s.mano, coge: true }; if (dt >= TOCA) { delete c.puestos[a.coge]; s.objeto = a.coge; if (a.colorObjeto) s.colorObjeto = a.colorObjeto; if (a.mano) s.mano = a.mano; if (a.pose === undefined && s.pose === 'abajo' && !a.colgando) { s.poseDe = 'abajo'; s.pose = 'sostener'; s.tPose = a.t + TOCA; } } }
+      if (a.deja) { c.mano3 = { dt, punto: a.deja, mano: s.mano, coge: false }; if (dt >= TOCA) { if (s.objeto) c.puestos[s.objeto] = a.deja; s.objeto = null; if (s.pose === 'sostener' && a.pose === undefined) { s.poseDe = 'sostener'; s.pose = 'abajo'; s.tPose = a.t + TOCA; } } }
+      if (a.anda) {                                             // si otra acción lo lleva a otro sitio antes de llegar, se queda donde esté
+        const otra = f.acciones.slice(ia + 1).find((q) => (q.anda || q.en) && q.t <= t), de = s.pos, b = a.anda, D = Math.hypot(b[0] - de[0], b[1] - de[1], b[2] - de[2]);
+        if (otra) dt = otra.t - a.t;
+        const dur = a.dur ?? Math.max(0.5, D / (a.vel ?? (a.corre ? 2.1 : 0.78) * alt * (actor.brio || 1)) + (a.corre ? 0.5 : 0.25)), rampa = Math.min(0.4, (a.corre ? 0.5 : 0.3) / dur + 0.03), k = limita(dt / dur), av = avance(k, rampa);
+        s.pos = de.map((q, i) => mezcla(q, b[i], av));
+        c.marcha = k < 1 && !otra && D > 0.03 ? { A: de, B: b, D, s: D * av, vel: D / (dur * (1 - rampa)), dt, dur, dir: Math.atan2(b[0] - de[0], b[2] - de[2]) } : null;
+        if (a.mira === undefined && Math.abs(b[0] - de[0]) > 0.05) s.lado = Math.sign(b[0] - de[0]);
+      } else if (a.en) c.marcha = null;
+      if (a.salta) {
+        const h = a.salta === true ? 0.35 : a.salta, v = a.dur ?? vueloDe(h), u = limita((dt - IMPULSO) / v), de = s.pos; s.salto = 4 * h * u * (1 - u);
+        if (a.hasta) { s.pos = de.map((q, i) => mezcla(q, a.hasta[i], u)); s.dirMira = Math.hypot(a.hasta[0] - de[0], a.hasta[2] - de[2]) > 0.05 && dt < IMPULSO + v + AMORTIGUA ? [a.hasta[0] - de[0], a.hasta[2] - de[2]] : null; }
+        c.salta = dt < IMPULSO + v + AMORTIGUA ? { dt, vuelo: v } : null;
+      }
+    }
     if (typeof a.mira === 'number' || (a.mira !== undefined && s.giro !== null)) {
       const g = typeof a.mira === 'number' ? a.mira : null;
       if (g !== s.giro) { s.giroDe = s.giro ?? (s.lado > 0 ? 35 : -35); s.giro = g; s.tGiro = a.t; }
@@ -164,7 +197,7 @@ export function evaluarActor(f, t, ctx) {
       const nuevo = a.gira ? -s.lado : (LADO[a.mira] ?? (typeof a.mira === 'number' ? Math.sign(a.mira) || s.lado : s.lado));
       if (nuevo !== s.lado) { s.ladoDe = s.lado; s.lado = nuevo; s.tLado = a.t; }
     }
-    if (a.anda) {
+    if (a.anda && !cu) {
       const de = s.pos, a2 = a.anda, dist = Math.hypot(a2[0] - de[0], a2[1] - de[1], a2[2] - de[2]);
       const dur = a.dur ?? Math.max(0.2, dist / (a.vel ?? 1.5 * (alt / 1.7)));
       const k = limita(dt / dur);
@@ -180,22 +213,22 @@ export function evaluarActor(f, t, ctx) {
     if (a.visible !== undefined) s.visible = !!a.visible;
     if (a.cara) s.cara = a.cara.slice();
     if (a.miraA !== undefined) s.miraA = a.miraA;
-    if (a.agacha !== undefined) { s.agachaDe = s.agacha; s.agacha = a.agacha ? 1 : 0; s.tAgacha = a.t; }
+    if (a.agacha !== undefined && !cu) { s.agachaDe = s.agacha; s.agacha = a.agacha ? 1 : 0; s.tAgacha = a.t; }
     if (a.escala !== undefined) { s.escalaDe = s.escala; s.escala = a.escala; s.tEscala = a.t; }
     if (a.inclinacion !== undefined) s.inclina = a.inclinacion;
-    if (a.salta) {
+    if (a.salta && !cu) {
       const dur = a.dur ?? 0.5, k = dt / dur;
       if (k < 1) { s.salto = 4 * a.salta * k * (1 - k); const e = Math.sin(k * Math.PI); s.estiraY *= 1 + 0.1 * e; s.estiraX *= 1 - 0.07 * e; }
       else if (k < 1.3) { const q = (k - 1) / 0.3; s.estiraY *= 1 - 0.12 * (1 - q); s.estiraX *= 1 + 0.1 * (1 - q); }
     }
-    if (a.cae) { const k = limita(dt / 0.42); const dir = a.cae === 'atras' ? 1 : -1; s.rotZ = dir * s.lado * (Math.PI / 2) * CURVAS.rebote(k) * 0.97; s.caido = true; }
-    if (a.levanta) { const k = limita(dt / 0.35); s.rotZ *= 1 - CURVAS.suave(k); s.caido = k < 1; }
+    if (a.cae && !cu) { const k = limita(dt / 0.42); const dir = a.cae === 'atras' ? 1 : -1; s.rotZ = dir * s.lado * (Math.PI / 2) * CURVAS.rebote(k) * 0.97; s.caido = true; }
+    if (a.levanta && !cu) { const k = limita(dt / 0.35); s.rotZ *= 1 - CURVAS.suave(k); s.caido = k < 1; }
     if (a.tiembla) { const dur = a.dur ?? 0.6; if (dt < dur) s.tiembla = a.tiembla === true ? 1 : a.tiembla; }
     if (a.bote) { const k = dt / 0.3; if (k < 1) { const e = Math.sin(k * Math.PI); s.estiraY *= 1 + 0.12 * e * (a.bote === true ? 1 : a.bote); s.estiraX *= 1 - 0.06 * e; } }
   }
   // derivados
   const e = {
-    pos: s.pos, expresion: s.expresion, pose: s.pose, poseDe: s.poseDe, poseK: CURVAS.sale(limita((t - s.tPose) / 0.2)),
+    pos: s.pos, expresion: s.expresion, pose: s.pose, poseDe: s.poseDe, poseK: cu ? limita((t - s.tPose) / 0.4) : CURVAS.sale(limita((t - s.tPose) / 0.2)),
     objeto: s.objeto, mano: s.mano, colorObjeto: s.colorObjeto, espaldas: s.espaldas, visible: s.visible, cara: s.cara, miraA: s.miraA,
     agachado: mezcla(s.agachaDe, s.agacha, CURVAS.sale(limita((t - s.tAgacha) / 0.18))),
     escala: mezcla(s.escalaDe, s.escala, CURVAS.rebote(limita((t - s.tEscala) / 0.25))),
@@ -204,6 +237,11 @@ export function evaluarActor(f, t, ctx) {
     dirAnda: s.andando > 0 ? s.dirAnda : null,
     expresionDe: s.expDe || null, expK: CURVAS.suave(limita((t - s.tExp) / 0.25)),      // el 3D detallado pasa de una cara a otra
   };
+  if (cu) {
+    Object.assign(e, c, { dirMira: s.dirMira || null, giroDt: t - s.tGiro, agachado: 0 });
+    e.giro = s.giro === null ? null : s.giroDe === null ? s.giro : mezcla(s.giroDe, s.giro, CURVAS.suave(limita((t - s.tGiro) / 0.55)));
+    const q = c.postura, k = limita(q.dt / Math.max(0.01, q.dur ?? durPostura(q.de, q.a, q.cae))); e.altoK = mezcla(POSTURAS[q.de].alto, POSTURAS[q.a].alto, k);
+  }
   // media vuelta: la tarjeta se estrecha y se abre del otro lado
   const kv = limita((t - s.tLado) / 0.2);
   let lado = kv < 1 ? mezcla(s.ladoDe, s.lado, CURVAS.suave(kv)) : s.lado;

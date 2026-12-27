@@ -116,7 +116,7 @@ class Corto {
     // El de la historia o, si no lo dice, el `data-estilo` de index.html (lo pone fabrica.py con el del encargo)
     this.estilo = def.estilo || this.raiz.dataset.estilo || '2d';
     if (!['2d', '3d', 'detallado'].includes(this.estilo)) throw new Error(`estilo desconocido: «${this.estilo}» (2d, 3d, detallado)`);
-    if (this.estilo === 'detallado') { UNI.uSuave.value = 1; this.tuberia.tinta.activa = false; }      // sin línea de tinta ni escalones de luz
+    if (this.estilo === 'detallado') { UNI.uSuave.value = 1; this.tuberia.tinta.activa = false; this.tuberia.ao.minimo = 0.012; this.tuberia.ao.calido = 1; }      // sin línea de tinta ni escalones de luz
     this.reparto = {};
     for (const [nombre, ad] of Object.entries(def.reparto || {})) this.reparto[nombre] = this.estilo === 'detallado' ? await ActorDetallado.crear(nombre, ad) : this.estilo === '3d' ? new Actor3D(nombre, ad) : new Actor(nombre, ad);
     // planos
@@ -211,7 +211,7 @@ class Corto {
     if (pl.actores[nombre]) {
       const actor = this.reparto[nombre];
       const e = evaluarActor(pl.actores[nombre], t, { actor, t0: pl.de, t1: pl.a });
-      return { pos: e.pos, altura: actor.altura * (e.escala ?? 1) * (1 - 0.3 * e.agachado), rotZ: e.rotZ };
+      return { pos: e.pos, altura: actor.altura * (e.escala ?? 1) * (1 - 0.3 * e.agachado) * (e.altoK ?? 1), rotZ: e.rotZ };
     }
     if (plato.piezas[nombre]) {
       const b = new THREE.Box3().setFromObject(plato.piezas[nombre]);
@@ -266,6 +266,11 @@ class Corto {
           const va = Math.atan2(e.dirAnda[0], e.dirAnda[1]);
           let d = va - yaw; d = Math.atan2(Math.sin(d), Math.cos(d));
           yaw += d * Math.min(1, e.anda * 1.2);
+        }
+        const va2 = e.marcha ? e.marcha.dir : e.dirMira ? Math.atan2(e.dirMira[0], e.dirMira[1]) : null;      // un cuerpo de verdad: gira al salir y al llegar
+        if (va2 !== null) {
+          const m = e.marcha, d = Math.atan2(Math.sin(va2 - yaw), Math.cos(va2 - yaw)), sv = (x) => { const q = limita(x); return q * q * (3 - 2 * q); };
+          e.yaw0 = yaw; e.yawVa = yaw + d; yaw += d * (m ? sv(m.dt / 0.4) * sv((m.dur - m.dt) / 0.4) : 1);
         }
         e.yaw = yaw;
         if (e.boca) { const i = this._palabraI(t); if (i >= 0) { const w = this.palabras[i]; e.sonido = { texto: w.texto, k: limita((t - w.ini) / Math.max(0.05, w.fin - w.ini)) }; } }

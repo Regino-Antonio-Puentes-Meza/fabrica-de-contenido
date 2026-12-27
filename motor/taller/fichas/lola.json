@@ -6,7 +6,7 @@
   "weight": 0.42,
   "proportions": 0.8,
   "height": 0.5,
-  "cupsize": 0.35,
+  "cupsize": 0.2,
   "firmness": 0.6
  },
  "dibujo": {
@@ -53,5 +53,15 @@
  "pelo": "toigo_blunt_bob_with_bangs",
  "ceja": {
   "alto": 0.0225
+ },
+ "colores": {
+  "arriba": "#2f6fb5",
+  "contraste": 0.25
+ },
+ "pinta": {
+  "piel": "#f2c3a4",
+  "pelo": "#8a4526",
+  "ojos": "#4f9a86",
+  "altura": 1.68
  }
 }

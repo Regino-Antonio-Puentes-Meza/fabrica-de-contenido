@@ -76,7 +76,7 @@ const HACIA = (n, s) => ({ dentro: [-s, 0, 0], frente: [0, 0, 1], atras: [0, 0, 
  *  que sujeta el codo del otro. */
 export function mano(pose, { s, dir, cuelga, apoya, objeto }, destino = new THREE.Quaternion()) {
   let [gesto, palma, dedos] = (!cuelga && MANO_POSE[apoya ? 'cruzados' : pose]) || ['relajada', 'dentro'];
-  if (objeto) { gesto = 'agarra'; palma = cuelga ? 'dentro' : 'atras'; dedos = undefined; }
+  if (objeto) { gesto = 'agarra'; palma = cuelga || objeto === '3d' ? 'dentro' : 'atras'; dedos = undefined; }
   const y = dedos ? new THREE.Vector3(...HACIA(dedos, s)).lerp(dir, 0.3).normalize() : dir.clone();
   const z = new THREE.Vector3(...HACIA(palma, s)); z.addScaledVector(y, -z.dot(y));
   if (z.lengthSq() < 0.05) { z.set(0, 0, 1); z.addScaledVector(y, -z.dot(y)); if (z.lengthSq() < 0.05) z.set(-s, 0, 0).addScaledVector(y, s * y.x); }

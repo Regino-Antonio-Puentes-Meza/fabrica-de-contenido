@@ -1,0 +1,71 @@
+{
+ "cuerpo": {
+  "gender": 1.0,
+  "age": 0.115,
+  "muscle": 0.4,
+  "weight": 0.5,
+  "proportions": 0.6,
+  "height": 0.5,
+  "race": {
+   "asian": 0.1,
+   "caucasian": 0.85,
+   "african": 0.05
+  }
+ },
+ "dibujo": {
+  "cabeza": 1.75,
+  "ojos": [
+   1.5,
+   1.5,
+   1.95
+  ],
+  "separa": 0.12,
+  "nariz": 0.5,
+  "boca": [
+   0.8,
+   0.9,
+   0.62
+  ]
+ },
+ "rasgos": {
+  "chin/chin-width-decr": 0.4,
+  "chin/chin-height-decr": 0.35,
+  "nose/nose-hump-decr": 0.5,
+  "nose/nose-point-up": 0.5,
+  "nose/nose-nostrils-width-decr": 0.5,
+  "mouth/mouth-angles-up": 0.5,
+  "mouth/mouth-scale-horiz-decr": 0.15,
+  "mouth/mouth-trans-up": 0.25,
+  "cheek/l-cheek-volume-incr": 0.35,
+  "cheek/r-cheek-volume-incr": 0.35,
+  "cheek/l-cheek-bones-decr": 0.4,
+  "cheek/r-cheek-bones-decr": 0.4,
+  "eyes/l-eye-bag-decr": 1.0,
+  "eyes/r-eye-bag-decr": 1.0,
+  "neck/neck-scale-horiz-decr": 0.5,
+  "neck/neck-scale-depth-decr": 0.4,
+  "eyes/l-eye-height2-incr": 0.5,
+  "eyes/r-eye-height2-incr": 0.5,
+  "head/head-oval": 0.5,
+  "head/head-round": 0.35
+ },
+ "ropa": [
+  "male_casualsuit04"
+ ],
+ "calzado": "shoes06",
+ "pelo": "short02",
+ "ceja": {
+  "alto": 0.02,
+  "grueso": 0.004
+ },
+ "colores": {
+  "arriba": "#3f9b6c",
+  "contraste": 0.25
+ },
+ "pinta": {
+  "piel": "#f6cbb0",
+  "pelo": "#c98a3f",
+  "ojos": "#4a7fb5",
+  "altura": 1.1
+ }
+}
