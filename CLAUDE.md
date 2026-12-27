@@ -25,7 +25,8 @@ tipos de contenido (explicación, anuncio, presentación o a medida). El cerebro
 | La ayuda del panel (cita las secciones de los markdown, no las copia) | `panel/ayuda/*.md`, `panel/ayuda.py` |
 | Los contratos de las integraciones: proveedores de render y publicadores (diseño; sin publicadores aún) | `integraciones/LEEME.md` |
 | Las pruebas, todas a la vez y aisladas (en Windows, desde WSL) | `python panel/pruebas/todas.py` |
-| Para quien cambia el código (no para hacer vídeos): pruebas, revisión antes del commit, añadir una integración | `.claude/skills/dev-*` |
+| Para quien cambia el código (no para hacer vídeos): pruebas, revisión antes del commit, añadir una integración, cambiar el motor | `.claude/skills/dev-*` |
+| El plan de trabajo en marcha (fases, decisiones del dueño) y los borradores de skills y agentes que aún no están en su sitio | `docs/` |
 
 ## Reglas que valen siempre
 

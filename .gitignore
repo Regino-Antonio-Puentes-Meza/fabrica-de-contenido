@@ -41,3 +41,6 @@ voces-cartesia.json
 motor/demo/renders/
 motor/demo/fotos/
 motor/demo/fotos-sin-gpu/
+
+# las hojas de comparar acabados del motor (herramientas/referencias.py comparar): se rehacen
+motor/referencias/comparaciones/
