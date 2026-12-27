@@ -93,6 +93,15 @@ function Configuracion({ ctx }) {
       ctx.aviso({ duplicar: "Perfil duplicado", archivar: "Perfil archivado", restaurar: "Perfil restaurado" }[que], "done");
     } catch (e) { ctx.aviso(e.message, "err"); }
   }
+  async function elimina() {
+    if (!(await ctx.pregunta(`¿Eliminar «${guardado.nombre}»?`, "Se borra el perfil y su programación. Los vídeos que ya hizo no se tocan. Si solo quieres dejar de usarlo, mejor archívalo.", "Eliminar", true))) return;
+    try {
+      const r = await ctx.api(`/api/perfiles/${guardado.id}/accion`, { accion: "eliminar" });
+      borradores.delete(guardado.id);
+      ponDatos({ perfiles: r.perfiles, programacion: r.programacion }); ctx.refresca();
+      elige("principal"); ctx.aviso("Perfil eliminado", "done");
+    } catch (e) { ctx.aviso(e.message, "err"); }
+  }
   async function crea() {
     const base = structuredClone(datos.perfiles.find((x) => x.id === "principal") || guardado);
     for (const k of ["id", "archivado", "creado", "cambiado"]) delete base[k];
@@ -128,6 +137,7 @@ function Configuracion({ ctx }) {
           <div class="conf-acciones">
             <button class="btn peq fant" onClick=${() => accion("duplicar")}>Duplicar</button>
             ${guardado.id !== "principal" ? html`<button class="btn peq fant" onClick=${() => accion(guardado.archivado ? "restaurar" : "archivar")}>${guardado.archivado ? "Restaurar" : "Archivar"}</button>` : ""}
+            ${guardado.id !== "principal" ? html`<button class="btn peq fant peligro" onClick=${elimina}>Eliminar</button>` : ""}
           </div>
         </div>
         <nav class="pestanas" role="tablist">${esq.secciones.map((s) => html`<button role="tab" aria-selected=${s.clave === seccion} class=${(s.clave === seccion ? "si" : "") + (conError.has(s.clave) ? " con-error" : "")} onClick=${() => ponSeccion(s.clave)}>${s.titulo}</button>`)}</nav>

@@ -326,6 +326,7 @@ const MODULOS = {
 const OYENTES = new Set();
 const CONTEXTO = {
   api, tostada, esc,
+  pregunta,                                                       // el cuadro de «¿seguro?» de siempre (titulo, texto, si, peligro) → Promise<bool>
   aviso: (texto, tono = "info") => tostada(esc(texto), tono),     // un texto cualquiera (tostada() recibe HTML)
   refresca,                                                    // vuelve a pedir /api/inicio (los perfiles del Estudio, por ejemplo)
   estado: () => S,
@@ -524,21 +525,13 @@ function pintaCompositor() {
     <div class="comp-barra">
       ${htmlPerfil()}
       <div class="sel-idioma" id="selIdioma"><button type="button" class="idioma-btn" id="idiomaBtn" aria-haspopup="listbox" aria-expanded="false" title="Idioma del vídeo">${htmlIdiomaBtn(b.idioma)}</button></div>
-      <button type="button" class="mas-btn" id="masBtn" aria-expanded="${S.masAbierto ? "true" : "false"}" aria-controls="masCont" title="Modelo, voz y revisión del guion">${ico("ajustes")}<span id="resumenMas"></span>${ico("abajo")}</button>
+      <div class="sel-pop" id="selModelo"><button type="button" class="idioma-btn sel-btn" id="modeloBtn" aria-haspopup="menu" aria-expanded="false" title="Modelo de Claude y nivel de razonamiento">${htmlBtnModelo()}</button></div>
+      <div class="sel-pop" id="selVoz"><button type="button" class="idioma-btn sel-btn" id="vozBtn" aria-haspopup="dialog" aria-expanded="false" title="Voz del narrador, o una por personaje">${htmlBtnVoz()}</button></div>
+      <label class="rev-chip" title="Para leer y cambiar el guion antes de hacer el vídeo"><span class="interruptor"><input type="checkbox" id="revisar" ${b.seguido ? "" : "checked"}><span></span></span><span>Revisar guion</span></label>
+      <span class="chip peq" id="formaChip" hidden></span>
       <button class="btn fant peq" id="otraIdea">${ico("mas")}Otra idea</button>
       <span class="estim" id="estim"></span>
       <button class="btn prim" id="generar">${ico("chispa")}<span id="txtGenerar">Generar vídeo</span></button>
-    </div>
-    <div class="mas-cont" id="masCont" ${S.masAbierto ? "" : "hidden"}>
-      <div class="rejilla">
-        <div class="campo"><label id="vozEt">Voz</label><div class="voces" id="voz" role="group" aria-labelledby="vozEt">${chipsVoz(b.idioma, b.voz)}</div><small class="faint" id="vozAyuda">${ayudaVoz(b.idioma, b.voz)}</small></div>
-        <label class="ajuste-rev"><span class="interruptor"><input type="checkbox" id="revisar" ${b.seguido ? "" : "checked"}><span></span></span>
-          <span class="txt"><b>Revisar el guion antes del vídeo</b><small>Para leerlo y cambiarlo antes</small></span></label>
-      </div>
-      <div class="modelos" id="modelos">${Object.entries(I.modelos).map(([k, m]) => htmlModelo(k, m)).join("")}</div>
-      <div class="campo esfuerzo-campo"><label id="esfEt">Esfuerzo del director</label>
-        <div class="segm" id="esfuerzos" role="group" aria-labelledby="esfEt">${Object.entries(I.esfuerzos || {}).map(([k, e]) => `<button type="button" data-e="${k}" class="${b.esfuerzo === k ? "si" : ""}" aria-pressed="${b.esfuerzo === k}" title="${esc(e.lema)}">${esc(e.nombre)}</button>`).join("")}</div>
-        <small class="faint" id="esfAyuda">${esc(ayudaEsfuerzo(b.esfuerzo, b.modelo))}</small></div>
     </div>
     <div class="err" id="errComp" role="alert"></div>`;
   const comp = $("#comp");
@@ -549,13 +542,7 @@ function pintaCompositor() {
   };
   comp.onchange = (e) => {
     if (e.target.id === "perfil") eligePerfil(e.target.value);
-    if (e.target.matches("#voz input")) {       // una voz o varias: el orden en que se eligen es el de los personajes
-      const l = (b.voz || "").split(",").filter(Boolean), n = e.target.value;
-      b.voz = (e.target.checked ? [...l.filter((x) => x !== n), n] : l.filter((x) => x !== n)).join(",");
-      $("#voz").innerHTML = chipsVoz(b.idioma, b.voz); $("#vozAyuda").textContent = ayudaVoz(b.idioma, b.voz);
-      $(`#voz input[value="${n}"]`)?.focus(); resumenMas();
-    }
-    if (e.target.id === "revisar") { b.seguido = !e.target.checked; recuerda({ revisar: e.target.checked }); actualizaEstimacion(); resumenMas(); }
+    if (e.target.id === "revisar") { b.seguido = !e.target.checked; recuerda({ revisar: e.target.checked }); actualizaEstimacion(); pintaSelectores(); }
   };
   comp.onclick = (e) => {
     const t = e.target.closest("button"); if (!t) return;
@@ -565,26 +552,13 @@ function pintaCompositor() {
     else if (t.id === "otraIdea") { b.ideas.push(""); b.nichos.push("sorpresa"); b.ids.push(++S.ideaSeq); repinta(); $(`textarea[data-i="${b.ideas.length - 1}"]`).focus(); }
     else if (t.dataset.q) { const q = +t.dataset.q; delete S.pensando[b.ids[q]]; b.ideas.splice(q, 1); b.nichos.splice(q, 1); b.ids.splice(q, 1); repinta(); }
     else if (t.id === "idiomaBtn") { $(".menu-idiomas") ? cierraIdiomas() : abreIdiomas(); }
-    else if (t.id === "masBtn") { S.masAbierto = !S.masAbierto; $("#masCont").hidden = !S.masAbierto; t.setAttribute("aria-expanded", S.masAbierto); }
     else if (t.dataset.idi) eligeIdioma(t.dataset.idi);
-    else if (t.dataset.m) { b.modelo = t.dataset.m; $$("#modelos .modelo").forEach((x) => x.classList.toggle("si", x === t)); $("#esfAyuda").textContent = ayudaEsfuerzo(b.esfuerzo, b.modelo); actualizaEstimacion(); resumenMas();
-      S.modeloVisto = null; pintaLateral(); pintaTop(); }
-    else if (t.dataset.e) {
-      b.esfuerzo = t.dataset.e;
-      $$("#esfuerzos button").forEach((x) => { x.classList.toggle("si", x === t); x.setAttribute("aria-pressed", String(x === t)); });
-      $("#esfAyuda").textContent = ayudaEsfuerzo(b.esfuerzo, b.modelo); actualizaModelos();
-    }
+    else if (t.id === "modeloBtn") abreMenu("modelo");
+    else if (t.id === "vozBtn") abreMenu("voz");
     else if (t.id === "generar") generar();
   };
   $$("#ideas textarea").forEach(ajustaAlto);
-  actualizaEstimacion(); resumenMas();
-}
-// lo elegido, en una línea junto a «Más opciones», para verlo sin abrirlo
-function resumenMas() {
-  const b = S.borrador, el = $("#resumenMas"); if (!el) return;
-  const voz = (b.voz || "").split(",").filter(Boolean).map(nombreVoz).join(" + ") || nombreVoz((S.ini.voces?.[b.idioma] || [])[0] || "");
-  const pf = perfilDe(b.perfil), forma = pf && pf.formato?.clave !== "vertical" ? " · " + ({ horizontal: "16:9", cuadrado: "1:1", retrato: "4:5", libre: `${pf.formato.ancho}×${pf.formato.alto}` }[pf.formato.clave] || "") : "";
-  el.textContent = `${S.ini.modelos[b.modelo]?.nombre || ""}${b.esfuerzo && b.esfuerzo !== "high" ? " · esfuerzo " + (S.ini.esfuerzos?.[b.esfuerzo]?.nombre || "").toLowerCase() : ""}${voz ? " · " + voz : ""}${forma} · ${b.seguido ? "directo" : "con revisión"}`;
+  actualizaEstimacion(); pintaSelectores();
 }
 // se guarda lo que se elige, para la próxima vez
 let _recuerda = null, _pendiente = {};
@@ -663,8 +637,7 @@ function eligeIdioma(k) {
   const bt = $("#idiomaBtn"); if (!bt) return;
   bt.innerHTML = htmlIdiomaBtn(k);
   bt.animate([{ transform: "scale(.94)" }, { transform: "scale(1.04)" }, { transform: "none" }], { duration: 340, easing: "cubic-bezier(.3,1.4,.5,1)" });
-  $("#voz").innerHTML = chipsVoz(k, b.voz); $("#vozAyuda").textContent = ayudaVoz(k, b.voz);
-  resumenMas();
+  cierraMenus(); pintaSelectores();
 }
 
 /* el nicho y el generador de ideas */
@@ -777,31 +750,122 @@ function textoGasto(k) {
 }
 // un modelo que no entra en el plan de la cuenta conectada (Fable con Pro: nucleo.modelo_en_plan); sin plan conocido, entra
 const fueraDelPlan = (k) => { const pl = S.ini.claude?.plan; return !!(pl?.detectado && (S.ini.modelos[k]?.no_en_planes || []).includes(pl.clave)); };
-function htmlModelo(k, m) {
-  const fable = m.cupo === "fable", fuera = fueraDelPlan(k);
-  return `<button type="button" class="modelo luz ${S.borrador.modelo === k ? "si" : ""} ${fuera ? "fuera" : ""}" data-m="${k}" aria-pressed="${S.borrador.modelo === k}" ${fuera ? "disabled" : ""}>
-    <b>${esc(m.nombre)} <span class="chip ${fable ? "fable" : "opus"}">${fuera ? "No entra en tu plan" : fable ? "Máxima calidad" : "Rinde más"}</span></b>
-    <span class="lema">${fuera ? `Tu plan ${esc(S.ini.claude.plan.nombre)} no lo incluye: solo pagando aparte con créditos de uso` : esc(m.lema)}</span><span class="gasto" data-g="${k}">${fuera ? "" : textoGasto(k)}</span></button>`;
-}
-function actualizaModelos() { $$("[data-g]").forEach((el) => (el.textContent = textoGasto(el.dataset.g))); actualizaEstimacion(); }
+function actualizaModelos() { actualizaEstimacion(); pintaSelectores(); }
 const nombreVoz = (v) => String(v || "").replace(/(^|[-\s])(\p{L})/gu, (m, a, b) => a.replace("-", " ") + b.toUpperCase());
-// las voces del acento (las de la casa y las del catálogo de Cartesia), para elegir una o varias; sin elegir, la de la casa.
-// `sel` es la lista separada por comas, en el orden en que se eligieron (el orden de los personajes de un diálogo)
+/* ------------------------------------------------------------------ selectores del compositor: modelo + razonamiento, y voces */
+// Menús como el del idioma: un botón de dos líneas que dice lo elegido, y al pulsarlo, una lista. El modelo se agrupa por familia
+// (lo más reciente arriba, como en Claude) y lleva debajo el nivel de razonamiento; las voces se filtran por género y por nombre,
+// y las elegidas se ven y se ordenan dentro de su propio menú.
+const NIVEL = { low: 1, medium: 2, high: 3 };
 const GENERO = { F: "femenina", M: "masculina", N: "neutra" };
-function chipsVoz(idioma, sel) {
-  const vs = S.ini.voces?.[idioma] || [], info = S.ini.voces_info?.[idioma] || {}, elegidas = String(sel || "").split(",").filter(Boolean);
-  if (!vs.length) return `<span class="faint">Automática</span>`;
-  return vs.map((v) => {
-    const k = elegidas.indexOf(v), g = info[v]?.g;
-    return `<label class="chip-elige ${k >= 0 ? "si" : ""}" title="${esc(nombreVoz(v))}${g ? " · " + (GENERO[g] || "") : ""}${info[v]?.n ? " · acento nativo" : ""}"><input type="checkbox" value="${esc(v)}" ${k >= 0 ? "checked" : ""}>${k >= 0 ? `<b class="voz-n">${k + 1}</b>` : ""}${esc(nombreVoz(v))}${g ? ` <small>${g}</small>` : ""}</label>`;
-  }).join("");
+const vozElegidas = (b) => String(b.voz || "").split(",").filter(Boolean);
+const familiaModelo = (m) => String(m.nombre || "").split(" ")[0];
+const metroRazon = (e) => `<span class="razon" aria-hidden="true">${[1, 2, 3].map((i) => `<i class="${i <= (NIVEL[e] || 3) ? "on" : ""}"></i>`).join("")}</span>`;
+function htmlBtnModelo() {
+  const b = S.borrador, m = S.ini.modelos[b.modelo] || {}, e = S.ini.esfuerzos?.[b.esfuerzo || "high"] || {};
+  return `<span class="nom"><b>${esc(m.nombre || "Modelo")}</b><small>Razonamiento ${esc((e.nombre || "").toLowerCase())}</small></span>${metroRazon(b.esfuerzo)}${ico("abajo")}`;
 }
-function ayudaVoz(idioma, sel) {
-  const n = String(sel || "").split(",").filter(Boolean).length;
-  if (!(S.ini.voces?.[idioma] || []).length) return S.ini.voces_aviso || "Sin voces para este acento: se usará la de la casa.";
-  return n === 0 ? "Automática: la de la casa. Elige una para el narrador, o varias para un diálogo."
-    : n === 1 ? "Una voz: un solo narrador." : `${n} voces: una por personaje, en el orden en que aparecen en el guion.`;
+function htmlBtnVoz() {
+  const b = S.borrador, sel = vozElegidas(b), auto = !sel.length, primera = (S.ini.voces?.[b.idioma] || [])[0];
+  const t1 = auto ? "Automática" : sel.length > 2 ? `${nombreVoz(sel[0])}, ${nombreVoz(sel[1])} +${sel.length - 2}` : sel.map(nombreVoz).join(", ");
+  const t2 = auto ? (primera ? `La de la casa · ${nombreVoz(primera)}` : "La de la casa") : sel.length === 1 ? "Un narrador" : `${sel.length} voces · diálogo`;
+  return `${ico("mic")}<span class="nom"><b>${esc(t1)}</b><small>${esc(t2)}</small></span>${ico("abajo")}`;
 }
+// los dos botones y la etiqueta del formato, con lo que hay elegido ahora
+function pintaSelectores() {
+  const b = S.borrador;
+  const mb = $("#modeloBtn"), vb = $("#vozBtn"), fc = $("#formaChip");
+  if (mb) mb.innerHTML = htmlBtnModelo();
+  if (vb) vb.innerHTML = htmlBtnVoz();
+  if (fc) {
+    const pf = perfilDe(b.perfil), k = pf?.formato?.clave, t = k && k !== "vertical" ? ({ horizontal: "16:9", cuadrado: "1:1", retrato: "4:5", libre: `${pf.formato.ancho}×${pf.formato.alto}` }[k] || "") : "";
+    fc.hidden = !t; fc.textContent = t;
+  }
+  const abierto = $(".menu-pop"); if (abierto) pintaMenu(abierto.dataset.menu);
+}
+function filaModelo(k, m) {
+  const fuera = fueraDelPlan(k), sel = S.borrador.modelo === k;
+  const lema = fuera ? `Tu plan ${S.ini.claude.plan.nombre} no lo incluye: solo pagando aparte con créditos de uso` : m.lema;
+  return `<button type="button" class="mm-op ${sel ? "si" : ""} ${fuera ? "fuera" : ""}" role="menuitemradio" aria-checked="${sel}" data-mm="${esc(k)}" ${fuera ? "disabled" : ""}>
+    <span class="nom"><b>${esc(m.nombre)}${fuera ? ` <em class="mm-no">No entra en tu plan</em>` : ""}</b><small>${esc(lema)}</small>${fuera ? "" : `<small class="mm-gasto">${esc(textoGasto(k))}</small>`}</span>${sel ? ico("check") : ""}</button>`;
+}
+function htmlMenuModelo() {
+  const b = S.borrador, I = S.ini, grupos = {};
+  Object.entries(I.modelos).forEach(([k, m]) => (grupos[familiaModelo(m)] ||= []).push([k, m]));
+  const orden = Object.entries(grupos).sort((x, y) => (x[1].every(([k]) => fueraDelPlan(k)) - y[1].every(([k]) => fueraDelPlan(k))) || y[0].localeCompare(x[0]));
+  const lista = orden.map(([fam, ms]) => `<div class="mm-grupo"><div class="mm-cab">${esc(fam)}${ms.length > 1 ? `<span>${ms.length} versiones, la más reciente arriba</span>` : ""}</div>
+    ${ms.sort((x, y) => y[0].localeCompare(x[0])).map(([k, m]) => filaModelo(k, m)).join("")}</div>`).join("");
+  const e = b.esfuerzo || "high";
+  return `${lista}<div class="mm-razon"><div class="mm-cab">Razonamiento<span>cuánto piensa el director en cada paso</span></div>
+    <div class="segm" role="radiogroup" aria-label="Nivel de razonamiento">${Object.entries(I.esfuerzos || {}).map(([k, x]) => `<button type="button" role="radio" aria-checked="${e === k}" data-me="${k}" class="${e === k ? "si" : ""}">${metroRazon(k)}${esc(x.nombre)}</button>`).join("")}</div>
+    <small class="faint">${esc(ayudaEsfuerzo(e, b.modelo))}</small></div>`;
+}
+function htmlMenuVoz() {
+  const b = S.borrador, sel = vozElegidas(b), info = S.ini.voces_info?.[b.idioma] || {}, vs = S.ini.voces?.[b.idioma] || [];
+  const f = S.vozFiltro || "todas", q = sinTildes(S.vozBusca || ""), n = (g) => vs.filter((v) => info[v]?.g === g).length;
+  const lista = vs.filter((v) => (f === "todas" || info[v]?.g === f) && (!q || sinTildes(nombreVoz(v)).includes(q)));
+  const fila = (v) => { const k = sel.indexOf(v), g = info[v]?.g;
+    return `<button type="button" role="option" aria-selected="${k >= 0}" class="mv-op ${k >= 0 ? "si" : ""}" data-mv-v="${esc(v)}"><span class="mv-n">${k >= 0 ? k + 1 : ""}</span>
+      <span class="nom"><b>${esc(nombreVoz(v))}</b><small>${esc(GENERO[g] || "")}${info[v]?.n ? " · acento nativo" : ""}</small></span></button>`; };
+  const filtros = [["todas", "Todas", vs.length], ["F", "Femeninas", n("F")], ["M", "Masculinas", n("M")]];
+  const hayF = filtros.find(([k]) => k === f)?.[2];
+  if (!hayF && f !== "todas") S.vozFiltro = f = "todas";          // un filtro que se queda sin voces (al cambiar de idioma) vuelve a «todas»
+  return `<div class="mv-cab"><b>Voces</b><span class="faint">${vs.length} para ${esc(S.ini.idiomas[b.idioma]?.acento || b.idioma)}</span>${sel.length ? `<button type="button" class="btn fant peq" data-mv-limpiar>Quitar todas</button>` : ""}</div>
+    <div class="mv-filtros"><div class="segm" role="radiogroup" aria-label="Género">${filtros.map(([k, nom, c]) => `<button type="button" role="radio" aria-checked="${f === k}" data-mv-f="${k}" class="${f === k ? "si" : ""}" ${c ? "" : "disabled"} title="${c ? "" : "Ninguna voz de este acento"}">${nom}<small>${c}</small></button>`).join("")}</div>
+      <label class="mv-busca">${ico("lupa")}<input id="mvBusca" type="search" placeholder="Buscar voz" value="${esc(S.vozBusca || "")}" autocomplete="off" spellcheck="false" aria-label="Buscar voz"></label></div>
+    <div class="mv-lista" role="listbox" aria-multiselectable="true" aria-label="Voces disponibles">${lista.length ? lista.map(fila).join("")
+      : `<p class="muted mv-vacio">${vs.length ? "Ninguna voz con ese filtro." : esc(S.ini.voces_aviso || "Sin voces para este acento: se usará la de la casa.")}</p>`}</div>
+    <div class="mv-sel"><div class="mm-cab">Elegidas${sel.length ? ` · ${sel.length}` : ""}<span>${sel.length > 1 ? "El orden es el de los personajes" : "Una para el narrador, varias para un diálogo"}</span></div>
+      ${sel.length ? `<ol class="mv-orden">${sel.map((v, i) => `<li><b>${i + 1}</b><span>${esc(nombreVoz(v))}<small>${esc(GENERO[info[v]?.g] || "")}</small></span>
+        ${i ? `<button type="button" class="mv-ic" data-mv-sube="${i}" aria-label="Subir ${esc(nombreVoz(v))}" title="Subir">↑</button>` : `<span class="mv-ic vacio"></span>`}
+        <button type="button" class="mv-ic" data-mv-q="${i}" aria-label="Quitar ${esc(nombreVoz(v))}" title="Quitar">${ico("x")}</button></li>`).join("")}</ol>`
+        : `<p class="faint mv-auto">Automática: la voz de la casa.</p>`}</div>`;
+}
+function pintaMenu(cual) {
+  const m = $(`.menu-pop[data-menu="${cual}"]`); if (!m) return;
+  const enBusca = document.activeElement?.id === "mvBusca", pos = enBusca ? document.activeElement.selectionStart : 0;
+  const lista = $(".mv-lista", m)?.scrollTop || 0;
+  m.innerHTML = cual === "modelo" ? htmlMenuModelo() : htmlMenuVoz();
+  const l = $(".mv-lista", m); if (l) l.scrollTop = lista;
+  if (enBusca) { const i = $("#mvBusca"); i?.focus(); i?.setSelectionRange(pos, pos); }
+}
+function ajustaMenu(m) {
+  if (!m.isConnected) return;
+  m.classList.remove("arriba"); m.style.maxHeight = "";
+  const r = m.getBoundingClientRect(), btn = m.parentElement.querySelector("button").getBoundingClientRect(), aire = 16;
+  const debajo = innerHeight - btn.bottom - aire - 8, encima = btn.top - aire - 8;
+  if (debajo < Math.min(r.height, 260) && encima > debajo) { m.classList.add("arriba"); m.style.maxHeight = encima + "px"; }
+  else m.style.maxHeight = Math.max(200, debajo) + "px";
+}
+function cierraMenus() { $$(".menu-pop").forEach((m) => m.remove()); $$("#modeloBtn, #vozBtn").forEach((x) => x.setAttribute("aria-expanded", "false")); }
+function abreMenu(cual) {
+  const ya = $(`.menu-pop[data-menu="${cual}"]`);
+  cierraNichos(); cierraIdiomas(); cierraMenus(); if (ya) return;
+  const m = document.createElement("div");
+  m.className = "menu-pop " + (cual === "voz" ? "ancho" : ""); m.dataset.menu = cual; m.setAttribute("role", cual === "modelo" ? "menu" : "dialog");
+  m.setAttribute("aria-label", cual === "modelo" ? "Modelo y razonamiento" : "Voces");
+  $(cual === "modelo" ? "#selModelo" : "#selVoz").append(m);
+  $(cual === "modelo" ? "#modeloBtn" : "#vozBtn").setAttribute("aria-expanded", "true");
+  pintaMenu(cual);
+  ajustaMenu(m);
+  addEventListener("resize", () => ajustaMenu(m), { once: true });
+  m.onclick = (e) => {
+    const b = S.borrador, t = e.target.closest("button"); if (!t || t.disabled) return;
+    const d = t.dataset;
+    if (d.mm) { b.modelo = d.mm; S.modeloVisto = null; pintaLateral(); pintaTop(); actualizaEstimacion(); pintaSelectores(); }
+    else if (d.me) { b.esfuerzo = d.me; actualizaEstimacion(); pintaSelectores(); }
+    else if (d.mvF) { S.vozFiltro = d.mvF; pintaMenu("voz"); }
+    else if (d.mvV) { const l = vozElegidas(b); b.voz = (l.includes(d.mvV) ? l.filter((x) => x !== d.mvV) : [...l, d.mvV]).join(","); pintaSelectores(); }
+    else if (d.mvQ != null) { const l = vozElegidas(b); l.splice(+d.mvQ, 1); b.voz = l.join(","); pintaSelectores(); }
+    else if (d.mvSube != null) { const l = vozElegidas(b), i = +d.mvSube; [l[i - 1], l[i]] = [l[i], l[i - 1]]; b.voz = l.join(","); pintaSelectores(); }
+    else if (d.mvLimpiar != null) { b.voz = ""; pintaSelectores(); }
+  };
+  m.oninput = (e) => { if (e.target.id === "mvBusca") { S.vozBusca = e.target.value; pintaMenu("voz"); } };
+}
+let _enMenu = false;
+document.addEventListener("click", (e) => { _enMenu = !!e.target.closest(".menu-pop, #modeloBtn, #vozBtn"); }, true);
+document.addEventListener("click", () => { if (!_enMenu) cierraMenus(); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && $(".menu-pop")) { const cual = $(".menu-pop").dataset.menu; cierraMenus(); $(cual === "modelo" ? "#modeloBtn" : "#vozBtn")?.focus(); } });
 function usdPunto(cupo) {
   const b = (S.costes?.claude?.barras || []).find((x) => x.clave === cupo);
   return b?.usd_punto ?? (S.costes?.claude?.plan?.usd_punto || 0) * (cupo === "fable" ? 0.5 : 1);
@@ -1056,15 +1120,12 @@ function pintaLateral() {
     S.obsLateral.disconnect();
     [...el.children, $("#vista")].forEach((n) => S.obsLateral.observe(n));
   }
-  el.onclick = (e) => {
+  const alClic = (e) => {
     const b = e.target.closest("[data-acc]"); if (!b) return;
     if (b.dataset.acc === "conectar") abreBienvenida(1);
     if (b.dataset.acc === "refrescar") refrescaCostes(b);
-    if (b.dataset.acc === "modelo-vista") {         // salta al siguiente modelo con OTRO cupo: dos Opus se leen en la misma barra
-      const ks = Object.keys(S.ini.modelos), ahora = modeloVisto(), otro = ks.find((k) => S.ini.modelos[k].cupo !== S.ini.modelos[ahora].cupo);
-      S.modeloVisto = otro || ahora; pintaLateral(); pintaTop();
-    }
   };
+  el.onclick = alClic;
 }
 async function refrescaCostes(b) {
   if (b) { b.disabled = true; b.innerHTML = `<span class="giro"></span>`; }
@@ -1110,20 +1171,27 @@ function htmlRecursos() {
   } else if (!c.barras.length) {
     claude.push({ id: "claude", marca: "claude", nombre: "Claude", sub: esc(c.error || "Leyendo tu uso…"), vids: null });
   } else {
-    const mv = modeloVisto();
+    const mv = modeloVisto(), cupoElegido = S.ini.modelos[mv]?.cupo;
     c.barras.forEach((b) => {
       if (b.clave === "sesion") {
         cuando5h = `<div class="rec-nota">${ico("reloj")}<span>Tope de 5 horas: <b>${pct(b.pct)}</b>${b.reinicio ? ` · vuelve a cero ${cuando(b.reinicio)}` : ""}</span></div>`;
         return;
       }
-      const k = mv;                                  // solo el modelo elegido: el otro se mira tocando su nombre
-      if (S.ini.modelos[k]?.cupo !== b.clave) return;   // (los dos Opus comparten la barra semanal)
-      claude.push({ id: "cl-" + b.clave, marca: "claude", nombre: `<button type="button" class="mod-vista" data-acc="modelo-vista" title="Ver el uso con el otro modelo">${esc(S.ini.modelos[k].nombre)}${Object.keys(S.ini.modelos).length > 1 ? ico("abajo") : ""}</button>`,
-        sub: `<b>${pct(b.pct)}</b> usado esta semana`,
-        vids: c.capacidad?.[k] ?? null, alto: b.pct >= 85, claude: true, carril: reparto(b),
+      // todas las barras de uso, siempre a la vista (antes un botón escondía la que no era del modelo elegido); los «vídeos que
+      // caben» son los del modelo elegido si gasta de esa barra, y si no, los del más reciente que sí
+      const delCupo = Object.keys(S.ini.modelos).filter((m) => S.ini.modelos[m].cupo === b.clave).sort().reverse();
+      const k = cupoElegido === b.clave ? mv : delCupo[0];
+      claude.push({ id: "cl-" + b.clave, marca: "claude", nombre: esc(b.nombre), elegido: cupoElegido === b.clave,
+        sub: `<b>${pct(b.pct)}</b> usado${k ? ` · ${esc(S.ini.modelos[k].nombre)}` : ""}`,
+        vids: k ? c.capacidad?.[k] ?? null : null, alto: b.pct >= 85, claude: true, carril: reparto(b),
         izq: b.fabrica != null ? `<span class="ley"><i class="fab"></i>Fábrica ${pct(b.fabrica, 1)}</span><span class="ley"><i class="otr"></i>Otros usos ${pct(b.otros, 1)}</span>` : "",
         der: b.usd_usado != null ? `≈ ${usd(b.usd_usado)}` : "" });
     });
+    // Una cuenta recién conectada solo trae la ventana de 5 horas: sin esto el grupo del uso semanal se quedaba vacío.
+    if (!claude.length) claude.push({ id: "cl-" + cupoElegido, marca: "claude", elegido: true,
+      nombre: cupoElegido === "fable" ? "Uso semanal de Fable" : "Uso semanal (todos los modelos)",
+      sub: `<b>0 %</b> usado · ${esc(S.ini.modelos[mv].nombre)}`, vids: c.capacidad?.[mv] ?? null, claude: true,
+      carril: reparto({ pct: 0 }), izq: "Aún sin uso esta semana", der: "" });
   }
   const reinicio = (c?.barras || []).find((b) => b.clave === "semanal")?.reinicio;
   grupos.push({ titulo: `Claude · uso semanal${c?.plan?.nombre ? ` <span class="chip peq">${esc(c.plan.nombre)}</span>` : ""}`,
@@ -1142,7 +1210,7 @@ function htmlRecursos() {
   // lo que limita: de Claude cuenta el modelo que más da (se elige al lanzar); del resto, cada uno
   const filas = grupos.flatMap((g) => g.filas);
   const cl = filas.filter((f) => f.claude && f.vids != null);
-  const mejorClaude = cl.length ? cl[0] : null;
+  const mejorClaude = cl.length ? (cl.find((f) => f.elegido) || cl[0]) : null;
   const cuentan = [mejorClaude, ...filas.filter((f) => !f.claude && f.vids != null)].filter(Boolean);
   const limite = cuentan.length ? cuentan.reduce((a, b) => (b.vids < a.vids ? b : a)) : null;
   if (limite) limite.frena = true;
@@ -1153,12 +1221,10 @@ function htmlRecursos() {
       ${f.vids === undefined ? "" : `<div class="rec-vid">${f.vids == null ? "<b>—</b>" : `<b class="num" ${num("rec-" + f.id, f.vids, "int")}>${entero(f.vids)}</b>`}<small>${f.vids === 1 ? "vídeo más" : "vídeos más"}</small></div>`}</div>
     ${f.carril ? `<div class="carril ${f.alto ? "alto" : ""}">${f.carril}</div>` : ""}
     ${f.izq || f.der ? `<div class="pie"><span class="izq">${f.izq || ""}</span><span>${f.der || ""}</span></div>` : ""}${f.extra || ""}</div>`;
-  const total = limite ? `<div class="rec-total"><b class="num" ${num("rec-total", limite.vids, "int")}>${entero(limite.vids)}</b>
-    <span>${limite.vids === 1 ? "vídeo más" : "vídeos más"}<small>Lo primero que se acaba: ${limite.claude ? `Claude (${esc(S.ini.modelos[modeloVisto()]?.nombre || "")})` : limite.nombre}</small></span></div>` : "";
   const viejo = c?.ts && Date.now() / 1000 - c.ts > 1800 ? `<p class="faint" style="font-size:12px;margin:10px 0 0">Última lectura de Claude ${hace(c.ts)}${c.error ? ` · ${esc(c.error)}` : ""}</p>` : "";
   return `<div class="titulo-sec"><h3>${ico("capas")}Te da para</h3>
       <button class="btn fant peq" data-acc="refrescar" title="Volver a leer el uso">${ico("recargar")}</button></div>
-    ${total}${grupos.map((g) => `<div class="rec-grupo"><div class="rec-tit"><b>${g.titulo}</b>${g.nota ? `<span>${g.nota}</span>` : ""}</div>${g.filas.map(fila).join("")}${g.pie || ""}</div>`).join("")}${viejo}`;
+    ${grupos.map((g) => `<div class="rec-grupo"><div class="rec-tit"><b>${g.titulo}</b>${g.nota ? `<span>${g.nota}</span>` : ""}</div>${g.filas.map(fila).join("")}${g.pie || ""}</div>`).join("")}${viejo}`;
 }
 function htmlSemana() {
   const t = S.costes?.totales?.mes; if (!t) return "";
@@ -1893,6 +1959,8 @@ function vistaAjustes() {
       <div class="ajuste"><div class="txt"><b>Seguir solo cuando vuelva el cupo</b></div>
         <div class="ctl"><label class="interruptor"><input type="checkbox" data-aj="produccion.reanudar_solo" ${a.produccion.reanudar_solo ? "checked" : ""}><span></span></label></div></div>
       <div class="ajuste"><div class="txt"><b>Idioma, voz, modelo, formato y plataformas</b><span>Van con cada perfil de canal</span></div><div class="ctl"><a class="btn peq" href="#/configuracion">Configuración</a></div></div>
+      <div class="ajuste"><div class="txt"><b>Dónde se guardan los vídeos</b><span>Cada vídeo, en su carpeta. No se borran al actualizar.</span></div>
+        <div class="ctl"><code class="ruta" title="Para cambiarla, vuelve a lanzar el instalador con NOCTURNO_VIDEOS=/tu/ruta">${esc(I.carpeta_videos || "videos/")}</code></div></div>
       <div class="ajuste"><div class="txt"><b>Saldo bajo en Vast.ai</b><span>Avisa por debajo de</span></div>
         <div class="ctl"><div class="con-unidad"><input class="entrada num" data-aj="vast.aviso_saldo" type="number" min="0" step="0.5" value="${a.vast.aviso_saldo}" aria-label="Saldo mínimo"><span>$</span></div></div></div>
     </div>
@@ -1934,11 +2002,17 @@ function celdasALaVez(k, x) {
   const pon = (v, manda, que) => `<span class="lim-n num ${col} ${manda ? "manda" : ""}" data-lim="${que}-${k}">${v == null ? "—" : v}</span>`;
   return { vps: pon(m, c == null || m <= c, "vps"), cupo: pon(c, c != null && c <= m, "cupo") };
 }
+// los modelos de una misma familia (dos Opus) comparten cupo y máquina: salen una vez, con el más reciente
+function modsALaVez() {
+  const grupos = new Map();
+  Object.entries(S.ini.a_la_vez || {}).forEach(([k, x]) => { const g = S.ini.modelos[k]?.cupo || k; if (!grupos.has(g) || k > grupos.get(g)[0]) grupos.set(g, [k, x]); });
+  return [...grupos.values()];
+}
 function htmlALaVez() {
-  const I = S.ini, a = I.ajustes, mods = Object.entries(I.a_la_vez || {});
+  const I = S.ini, a = I.ajustes, mods = modsALaVez();
   const celdas = mods.map(([k, x]) => celdasALaVez(k, x));
   return `<div class="a-la-vez-bloque" id="aLaVez">
-      <div class="fila cab"><b>Vídeos a la vez</b>${mods.map(([k, x]) => `<span class="chip ${k.includes("fable") ? "fable" : "opus"}" data-lim="n-${k}">${esc(I.modelos[k]?.nombre || k)} · <b class="num">${x.n}</b></span>`).join("")}</div>
+      <div class="fila cab"><b>Vídeos a la vez</b>${mods.map(([k, x]) => `<span class="chip ${k.includes("fable") ? "fable" : "opus"}" data-lim="n-${k}">${esc(familiaModelo(I.modelos[k] || {}) || k)} · <b class="num">${x.n}</b></span>`).join("")}</div>
       <div class="fila lim" title="Lo que aguanta tu VPS"><span class="que">${textoMaquina(I.maquina)}</span>${celdas.map((c) => c.vps).join("")}</div>
       <div class="fila lim" title="Lo que deja tu cupo de Claude hasta el tope"><span class="que"><b>Tope del cupo de Claude: <span class="sin-corte"><span id="vTope">${a.produccion.tope_cupo}</span> %</span></b>
         <input type="range" min="40" max="100" step="1" data-aj="produccion.tope_cupo" value="${a.produccion.tope_cupo}" aria-label="Tope del cupo de Claude"></span>${celdas.map((c) => c.cupo).join("")}</div>
@@ -1947,7 +2021,7 @@ function htmlALaVez() {
 // al mover el tope cambia lo que deja el cupo: se rehacen los números sin volver a pintar el deslizador (no pierde el foco)
 function numerosALaVez() {
   const el = $("#aLaVez"); if (!el) return;
-  for (const [k, x] of Object.entries(S.ini.a_la_vez || {})) {
+  for (const [k, x] of modsALaVez()) {
     const n = $(`[data-lim="n-${k}"] b`, el); if (n) n.textContent = x.n;
     const c = celdasALaVez(k, x);
     for (const que of ["vps", "cupo"]) {
@@ -2149,7 +2223,7 @@ function htmlDiagrama() {
       ${FLUJO.map(([i, t, ms], k) => nodo(i, t, ms.map((m) => marca(m)).join(""), k)).join("")}
       ${nodo("play", "Tu vídeo", ["youtubeshorts", "tiktok", "instagram", "facebook"].map((m) => marca(m, false)).join(""), FLUJO.length, "fin")}
     </ol>
-    <div class="base">${marca("hostinger", false)}<span>Todo corre en tu servidor</span></div></div>`;
+    <div class="base">${["localhost", "127.0.0.1", "[::1]"].includes(location.hostname) ? `<span class="base-ico">${ico("inicio")}</span><span>Todo corre en este equipo</span>` : `${marca("hostinger", false)}<span>Todo corre en tu servidor</span>`}</div></div>`;
 }
 function pie(atras, siguiente, saltar) {
   $("#pasoPie").innerHTML = `${atras ? `<button class="btn fant atras" data-p="atras" aria-label="Atrás">${ico("atras")}<span>Atrás</span></button>` : `<button class="btn fant" data-p="cerrar">Ahora no</button>`}

@@ -139,7 +139,7 @@ def codigo() -> str:
 
 def inicio() -> dict:
     v = lista()
-    return {"marca": MARCA, "lema": LEMA, "version": VERSION, "codigo": codigo(), "pc_dueno": PC_DUENO, "modelos": MODELOS, "esfuerzos": ESFUERZOS, "idiomas": IDIOMAS,
+    return {"marca": MARCA, "lema": LEMA, "version": VERSION, "codigo": codigo(), "pc_dueno": PC_DUENO, "modelos": MODELOS, "esfuerzos": ESFUERZOS, "carpeta_videos": str(VIDEOS.resolve()), "idiomas": IDIOMAS,
             "planes_claude": PLANES_CLAUDE, "planes_cartesia": PLANES_CARTESIA, "ajustes": AJUSTES.d, "voces": voces(), "voces_info": voces_todas()["info"], "voces_aviso": voces_todas()["aviso"],
             "claves": estado_claves(), "claude": CUENTAS.estado_claude(), "videos": v, "costes": COSTES.resumen(v),
             "onboarding": onboarding(), "avisos": TRABAJOS.avisos[-10:], "ahora": time.time(), "nichos": generador.lista(), "sonidos": sonidos(),
@@ -581,6 +581,9 @@ class Panel(BaseHTTPRequestHandler):
                     perfil = PERFILES.duplica(m.group(1))
                 elif accion in ("archivar", "restaurar"):
                     perfil = PERFILES.archiva(m.group(1), accion == "archivar")
+                elif accion == "eliminar":
+                    PERFILES.elimina(m.group(1))
+                    return self.json({"ok": True, "eliminado": m.group(1), **perfiles_y_turnos()})
                 else:
                     return self.error("Acción desconocida")
             except ErrorPerfil as e:

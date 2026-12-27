@@ -27,6 +27,8 @@
 #      NOCTURNO_LOCAL=1                    instalar en tu propio equipo (WSL, portátil): se abre en http://localhost:8420, sin dominio
 #                                          ni certificado. Se activa solo en WSL, en un contenedor y con un nombre de máquina sin dominio
 #                                          público (miequipo, pc.local, pc.localdomain...)
+#      NOCTURNO_VIDEOS=/ruta/absoluta      dónde se guardan los vídeos que se hagan (por defecto, datos/videos junto al código). Si
+#                                          ya había vídeos en datos/videos y la carpeta nueva está vacía, se COPIAN (no se borran)
 #      NOCTURNO_SIN_SERVICIO=1             en un contenedor sin systemd (para probar el instalador): arranca el panel a mano y
 #                                          se salta el servidor web, el certificado y el cortafuegos
 #
@@ -37,6 +39,7 @@ set -euo pipefail
 
 # De quién es esta fábrica: «usuario/repositorio» de GitHub. De aquí se instala y de aquí actualiza `fabrica actualizar`.
 REPO_CASA=""
+VIDEOS_DIR="${NOCTURNO_VIDEOS:-}"
 ORIGEN="${NOCTURNO_ORIGEN:-}"
 ORIGEN="${ORIGEN%/}"
 SONIDOS="${NOCTURNO_SONIDOS:-https://pub-4331b0c7b1d2460081c31009b7d400d5.r2.dev}"
@@ -175,6 +178,14 @@ bien "$(google-chrome-stable --version | sed 's/[[:space:]]*$//')"
 paso "El usuario del servicio y sus carpetas"
 id "$USUARIO" >/dev/null 2>&1 || useradd --system --home-dir "$RAIZ/home" --create-home --shell /bin/bash "$USUARIO"
 mkdir -p "$RAIZ"/{app,datos/videos,datos/panel,datos/manos,home/.ssh}
+if [ -n "$VIDEOS_DIR" ]; then
+  case "$VIDEOS_DIR" in /*) ;; *) fallo "NOCTURNO_VIDEOS tiene que ser una ruta absoluta (empieza por /), no «$VIDEOS_DIR»." ;; esac
+  mkdir -p "$VIDEOS_DIR" || fallo "No se pudo crear $VIDEOS_DIR."
+  # lo que ya hubiera en la carpeta de antes pasa a la nueva (copiado, no movido) si esta está vacía
+  if [ -z "$(ls -A "$VIDEOS_DIR" 2>/dev/null)" ] && [ -n "$(ls -A "$RAIZ/datos/videos" 2>/dev/null)" ] && [ "$(readlink -f "$VIDEOS_DIR")" != "$(readlink -f "$RAIZ/datos/videos")" ]; then
+    cp -a "$RAIZ/datos/videos/." "$VIDEOS_DIR/" && nota "los vídeos de antes se han copiado a $VIDEOS_DIR (los originales siguen en $RAIZ/datos/videos)"
+  fi
+fi
 chmod 700 "$RAIZ/datos" "$RAIZ/home/.ssh"
 bien "$RAIZ (el código en app/, lo tuyo en datos/)"
 
@@ -214,7 +225,7 @@ else
   bien "Versión $(cat "$RAIZ/app/VERSION" 2>/dev/null || echo 'sin número')"
 fi
 # Lo del usuario vive en datos/ y la fábrica lo encuentra donde lo busca: actualizar reemplaza app/ y no toca nada de esto
-rm -rf "$RAIZ/app/videos"; ln -sfn "$RAIZ/datos/videos" "$RAIZ/app/videos"
+rm -rf "$RAIZ/app/videos"; ln -sfn "${VIDEOS_DIR:-$RAIZ/datos/videos}" "$RAIZ/app/videos"
 touch "$RAIZ/datos/claves.env"; chmod 600 "$RAIZ/datos/claves.env"; ln -sfn "$RAIZ/datos/claves.env" "$RAIZ/app/claves.env"
 ln -sfn "$RAIZ/datos/manos" "$RAIZ/home/.fabrica-shorts"
 [ -f "$RAIZ/app/cupo.jsonl" ] || ln -sfn "$RAIZ/datos/cupo.jsonl" "$RAIZ/app/cupo.jsonl"
@@ -306,6 +317,7 @@ else
   LLAVE="Creada. El panel la da de alta en tu cuenta de vast.ai cuando pongas la clave."
 fi
 chown -R "$USUARIO:$USUARIO" "$RAIZ"
+[ -z "$VIDEOS_DIR" ] || chown -R "$USUARIO:$USUARIO" "$VIDEOS_DIR" 2>/dev/null || aviso "No pude dar $VIDEOS_DIR al usuario del servicio: si el disco no lo permite, los vídeos no se podrán guardar ahí."
 bien "$LLAVE"
 
 # -------------------------------------------------------------------------------------------------------- 8

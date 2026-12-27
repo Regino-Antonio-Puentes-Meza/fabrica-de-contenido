@@ -43,16 +43,17 @@ El instalador lo dice al empezar y al terminar, según dónde lo instales:
 
 ### Elegir la voz
 
-En el Estudio, **Más opciones → Voz** enseña las voces del catálogo de Cartesia para el acento elegido, de cualquier género
-(F, M o N), con las de la casa delante. Sin elegir ninguna, se usa la de la casa. Si el acento casi no tiene voces propias
-(la República Dominicana, por ejemplo), salen las del español en general: una voz de Cartesia habla cualquier acento de su
-idioma.
+En el Estudio, el botón **de la voz** (al lado del idioma y del modelo) abre el catálogo de Cartesia para el acento elegido:
+se filtra por **Femeninas / Masculinas / Todas** y se busca por nombre. Sin elegir ninguna, se usa la de la casa. Si el acento
+casi no tiene voces propias (la República Dominicana, por ejemplo), salen las del español en general: una voz de Cartesia habla
+cualquier acento de su idioma.
 
 - **Una voz**: un solo narrador.
-- **Varias** (marcándolas una tras otra): un diálogo. El número de cada voz es el orden de los personajes, por orden de
-  aparición en el guion.
-- Si no ves voces, debajo del selector aparece el motivo (casi siempre, la clave de Cartesia: ponla en Ajustes). Se reintenta
-  a los 20 segundos; con catálogo, la lista se guarda una semana.
+- **Varias**: un diálogo. Las elegidas salen numeradas abajo, en su propia lista, y ahí se reordenan (↑) o se quitan (×): ese
+  orden es el de los personajes, por orden de aparición en el guion.
+- El botón resume lo elegido («Carmen, Dorothy +1 · 3 voces · diálogo»), para verlo sin abrir el menú.
+- Si no ves voces, el menú dice el motivo (casi siempre, la clave de Cartesia: ponla en Ajustes). Se reintenta a los 20
+  segundos; con catálogo, la lista se guarda una semana.
 
 Desde la consola (en la carpeta de la fábrica; en la instalación de Ubuntu, `/opt/fabrica-de-contenido/app`):
 
@@ -94,9 +95,11 @@ Lo que conviene saber:
 - Las voces de la casa por defecto son todas masculinas: para una pareja con contraste, elige una femenina.
 - Cartesia no tiene un modo de diálogo en una sola petición; por eso es una llamada por intervención.
 
-### Modelo y esfuerzo
+### Modelo y razonamiento
 
-En Más opciones se elige el **modelo** y el **esfuerzo del director** para ese vídeo, y en Configuración, el de cada perfil.
+El botón **del modelo** abre la lista agrupada por familia (Opus arriba, con la versión más reciente primero) y, debajo, el
+**nivel de razonamiento**. El botón enseña siempre los dos («Opus 5.6 · Razonamiento medio»), con un medidor de tres barras.
+En Configuración se elige el de cada perfil.
 
 | Modelo | Cupo que gasta |
 |---|---|
@@ -122,6 +125,28 @@ voz; cada vídeo cuenta el día de su última actividad) y **lo que cuesta un v�
 ratón (o enfoca con el teclado) por una columna o una fila para ver cada valor; **Ver como tabla** da los mismos números. Los
 colores son los de la paleta validada de la guía de visualización (Claude naranja, Vast.ai azul, voz aguamarina): el azul y el
 violeta de antes se confundían.
+
+### Dónde se guardan los vídeos
+
+Cada vídeo vive en su propia carpeta dentro de `videos/`. En una instalación de Ubuntu eso es un enlace a
+`/opt/fabrica-de-contenido/datos/videos/`, fuera del código: `fabrica actualizar` **no los toca**. Ajustes → Producción enseña
+la ruta exacta de tu instalación.
+
+Para guardarlos en otro disco, lanza el instalador con la ruta (absoluta):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Regino-Antonio-Puentes-Meza/fabrica-de-contenido/main/panel/instalar.sh \
+  | sudo NOCTURNO_REPO=Regino-Antonio-Puentes-Meza/fabrica-de-contenido NOCTURNO_VIDEOS=/mnt/datos/videos bash
+```
+
+Si la carpeta nueva está vacía y ya había vídeos, se **copian** (los originales se quedan donde estaban, por si acaso).
+
+### Perfiles de canal
+
+Cada perfil es un canal: su idioma, su voz, su modelo, su formato y sus plataformas. En Configuración se **duplican**,
+se **archivan** (dejan de encargar, pero siguen ahí) y se **eliminan** (se borra el perfil y su programación; los vídeos que
+ya hizo no se tocan, porque cada uno guarda su propia copia de lo que el perfil decía). El perfil **Principal** no se puede
+eliminar: es el que se usa si no eliges otro.
 
 ## Después
 

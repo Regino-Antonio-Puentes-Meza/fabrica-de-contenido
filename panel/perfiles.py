@@ -110,6 +110,17 @@ class Perfiles:
         copia["programacion"] = {**copia["programacion"], "activa": False}      # dos perfiles no encargan lo mismo sin querer
         return self.guarda(None, copia)
 
+    def elimina(self, pid: str) -> None:
+        """Borra un perfil. El principal no (es el que se usa si no eliges otro). Los vídeos que ya hizo no se tocan: cada uno
+        lleva su propia copia de lo que el perfil decía cuando se encargó (`--perfil`)."""
+        with self._cerrojo:
+            if pid == ID_PRINCIPAL:
+                raise ErrorPerfil("El perfil principal no se elimina (es el que se usa si no eliges otro)")
+            ruta = self._ruta(pid)
+            if not isinstance(lee_json(ruta), dict):
+                raise ErrorPerfil("Ese perfil no existe")
+            ruta.unlink()
+
     def archiva(self, pid: str, si: bool = True) -> dict:
         with self._cerrojo:
             d = lee_json(self._ruta(pid))
