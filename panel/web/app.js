@@ -815,11 +815,11 @@ function htmlBtnVoz() {
     : m === "dialogo_narrador" ? `Diálogo con narrador · ${sel.length}` : "Voz del narrador";
   return `${ico("mic")}<span class="nom"><em class="et">${esc(et)}</em><b${falta ? ' class="mal"' : ""}>${esc(valor)}</b></span>${ico("abajo")}`;
 }
-// el estilo de la imagen: 2D (el de siempre) o 3D (sale, pero no se puede elegir hasta que el motor lo sepa hacer)
+// el estilo de la imagen: 2D (el de siempre) o 3D; al pasar por encima, lo que han tardado los vídeos hechos con cada uno
 function htmlEstilo() {
   const e = S.borrador.estilo || "2d";
   return Object.entries(S.ini.estilos || {}).map(([k, x]) => `<button type="button" role="radio" aria-checked="${e === k}" data-estilo="${esc(k)}"
-    class="${e === k ? "si" : ""}" ${x.disponible ? "" : "disabled"} title="${esc(x.lema + (x.disponible ? "" : ". Pronto: llega más adelante"))}">${esc(x.nombre)}${x.disponible ? "" : "<small>Pronto</small>"}</button>`).join("");
+    class="${e === k ? "si" : ""}" ${x.disponible ? "" : "disabled"} title="${esc(x.lema + (x.disponible ? "" : ". Pronto: llega más adelante") + (x.medido ? `. De media, ${dur(x.medido.minutos)} (${x.medido.videos} hechos)` : ""))}">${esc(x.nombre)}${x.disponible ? "" : "<small>Pronto</small>"}</button>`).join("");
 }
 // los dos botones y la etiqueta del formato, con lo que hay elegido ahora
 function pintaSelectores() {

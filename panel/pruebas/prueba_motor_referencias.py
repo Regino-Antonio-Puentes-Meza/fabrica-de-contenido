@@ -20,8 +20,8 @@ def comprueba(que: str, ok: bool, detalle: object = "") -> None:
         fallos.append(que)
 
 
-refs = sorted((R / "motor" / "referencias" / "clasico").glob("t*.jpg"))
-comprueba("las 12 fotos de referencia del acabado clásico están guardadas", len(refs) == 12, len(refs))
+refs = {a: len(list((R / "motor" / "referencias" / a).glob("t*.jpg"))) for a in ("clasico", "pulido", "3d")}
+comprueba("las 12 fotos de referencia del clásico, del pulido y del 3D están guardadas", set(refs.values()) == {12}, refs)
 
 if not (shutil.which("npx") and shutil.which("ffmpeg")):
     print("  (sin node o ffmpeg: no se pinta nada)")

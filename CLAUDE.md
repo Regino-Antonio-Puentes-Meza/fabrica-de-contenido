@@ -1,6 +1,6 @@
 # La Fábrica de Contenido
 
-Un sistema que hace vídeos cortos verticales para YouTube Shorts, TikTok, Instagram Reels y Facebook Reels: animados y narrados (personajes 2D en un mundo 3D de dibujos, unos 60 s) a partir de una idea, un
+Un sistema que hace vídeos cortos verticales para YouTube Shorts, TikTok, Instagram Reels y Facebook Reels: animados y narrados (personajes de dibujo, 2D o 3D, en un mundo 3D de dibujos, unos 60 s) a partir de una idea, un
 enlace o solo un nicho; y, si el encargo no va a ninguna plataforma, en otros tamaños (horizontal, cuadrado…), duraciones y
 tipos de contenido (explicación, anuncio, presentación o a medida). El cerebro corre aquí (y cabrá en una VPS sin tarjeta); el render pesado va a máquinas alquiladas.
 
@@ -15,6 +15,7 @@ tipos de contenido (explicación, anuncio, presentación o a medida). El cerebro
 | Si tienes material de estudio propio (ganchos, transcripciones, fotogramas; no viene en el repositorio): se estudia, no se copia | `formato/referencias/` |
 | El procedimiento de un vídeo, de la idea al máster, con sus puertas | `.claude/skills/short-animado/SKILL.md` |
 | El motor de render (three.js sobre HyperFrames) y todo lo que una historia puede usar | `motor/API.md` |
+| El estilo 3D (personajes con cuerpo): lo que cambia al hacer un vídeo así | `.claude/skills/estilo-3d/SKILL.md`, `motor/API.md` § 5b |
 | Las herramientas: voz (Cartesia), sonido (la biblioteca de la fábrica, `sonidos/`), fotos, manos (vast.ai), mezcla, textos para publicar, hoja | `herramientas/*.py`, cada una con su ayuda arriba |
 | Los cinco subagentes de la casa: el verificador de hechos, el constructor de platós, el montador de actos, el sonidista y el crítico; y el analista, que lanza la fábrica al acabar cada vídeo | `.claude/agents/` |
 | Lo que la fábrica aprende de sus vídeos: medidas, lecciones y la biblioteca de piezas que pasaron la crítica | `herramientas/aprendizaje.py`, skill `aprendizaje` |

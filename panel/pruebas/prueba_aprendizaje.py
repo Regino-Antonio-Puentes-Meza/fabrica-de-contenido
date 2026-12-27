@@ -175,6 +175,36 @@ except (ValueError, IndexError):
     d = {"error": (r.stdout + r.stderr)[-900:]}
 comprueba("la carta del director lleva «Lo aprendido» y se apunta qué lecciones se le dieron",
           d.get("tiene") is True and len(d.get("usos") or []) == 15, d)
+
+# ---- 6. el analista entero, con un Claude de mentira que lee su carta y deja propuestas donde se le dice
+falso = T / "claude-analista.py"
+falso.write_text('''#!/usr/bin/env python3
+import json, re, sys
+carta = sys.stdin.read()
+ruta = re.search(r"Escribe tus propuestas en `([^`]+)`", carta).group(1)
+json.dump({"args": sys.argv[1:], "papel": "Eres el analista" in carta, "medidas": '"minutos": 50.5' in carta}, open(ruta + ".visto", "w"))
+json.dump({"lecciones": [{"texto": "En la puerta 4, planear los contraplanos antes de montar los actos ahorra una vuelta", "cuando": {"puerta": 4, "estilo": "3d"}}],
+           "biblioteca": [{"tipo": "plato", "ruta": "escena/platos/banco.js"}]}, open(ruta, "w"))
+print(json.dumps({"subtype": "success", "is_error": False, "total_cost_usd": 0.21, "num_turns": 6, "result": "ok"}))
+''', encoding="utf-8")
+falso.chmod(0o755)
+video("cuatro", estilo="3d")
+r = subprocess.run([sys.executable, "fabrica.py", "analizar", "cuatro"], cwd=R, env={**ENV, "FABRICA_CLAUDE_BIN": str(falso)},
+                   capture_output=True, text=True, encoding="utf-8", timeout=120)
+prop = T / "datos" / "aprendizaje" / "propuestas" / "cuatro.json"
+visto = json.loads(Path(str(prop) + ".visto").read_text(encoding="utf-8")) if Path(str(prop) + ".visto").is_file() else {}
+comprueba("`fabrica.py analizar` lanza al analista con Sonnet 5.6 y esfuerzo bajo, con su papel y las medidas del vídeo",
+          r.returncode == 0 and visto.get("papel") and visto.get("medidas") and "claude-sonnet-5-6" in visto.get("args", []) and "low" in visto.get("args", []),
+          (r.stdout + r.stderr)[-400:])
+d = py("print(json.dumps({'l': [x for x in a.lecciones()['lecciones'] if 'contraplanos' in x['texto']], 'b': [p['video'] for p in a.biblioteca()]}))")
+ses = [json.loads(x) for x in (R / "videos" / "cuatro" / "sesiones.jsonl").read_text(encoding="utf-8").splitlines()]
+comprueba("y lo que propone acaba en las lecciones y en la biblioteca, con su coste apuntado en el vídeo",
+          len(d.get("l") or []) == 1 and "cuatro" in (d.get("b") or []) and ses[-1].get("tipo") == "analista" and ses[-1].get("coste_api_usd") == 0.21, (d, ses[-1]))
+falso.write_text("#!/usr/bin/env python3\nprint('{}')\n", encoding="utf-8")
+r = subprocess.run([sys.executable, "fabrica.py", "analizar", "cuatro"], cwd=R, env={**ENV, "FABRICA_CLAUDE_BIN": str(falso)},
+                   capture_output=True, text=True, encoding="utf-8", timeout=120)
+comprueba("si el analista no deja nada, se dice y no se rompe", r.returncode == 1 and "no dejó propuestas" in r.stdout, (r.stdout + r.stderr)[-300:])
+
 r = subprocess.run([sys.executable, "fabrica.py", "analizar", "no-existe"], cwd=R, env=ENV, capture_output=True, text=True, encoding="utf-8", timeout=60)
 comprueba("`fabrica.py analizar` no mira un vídeo sin terminar", r.returncode != 0 and "no está terminado" in r.stderr, r.stderr[-200:])
 

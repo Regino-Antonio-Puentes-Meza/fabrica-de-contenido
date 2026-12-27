@@ -4,6 +4,7 @@ import * as THREE from './tres.js';
 import '../kit/index.js';
 import { Plato } from './plato.js';
 import { Actor, prepararFicha, evaluarActor } from './reparto.js';
+import { Actor3D } from './personaje3d.js';
 import { prepararCamara, evaluarCamara, aplicarCamara, PLANOS } from './camara.js';
 import { Tuberia } from './post.js';
 import { Subtitulos } from './subtitulos.js';
@@ -110,8 +111,12 @@ class Corto {
       this.tiempos['plato:' + nombre] = Math.round(performance.now() - t1);
     }
     // reparto
+    // el estilo (plan de trabajo, F5): '2d', las tarjetas de siempre, o '3d', personajes 3D (personaje3d.js) con el mismo reparto
+    // El de la historia o, si no lo dice, el `data-estilo` de index.html (lo pone fabrica.py con el del encargo)
+    this.estilo = def.estilo || this.raiz.dataset.estilo || '2d';
+    if (!['2d', '3d'].includes(this.estilo)) throw new Error(`estilo desconocido: «${this.estilo}» (2d, 3d)`);
     this.reparto = {};
-    for (const [nombre, ad] of Object.entries(def.reparto || {})) this.reparto[nombre] = new Actor(nombre, ad);
+    for (const [nombre, ad] of Object.entries(def.reparto || {})) this.reparto[nombre] = this.estilo === '3d' ? new Actor3D(nombre, ad) : new Actor(nombre, ad);
     // planos
     this._prepararPlanos();
     // subtítulos
@@ -236,9 +241,34 @@ class Corto {
       const actor = this.reparto[nombre];
       estados[nombre] = evaluarActor(f, t, { actor, t0: pl.de, t1: pl.a, palabraEn: (x) => this.palabraEn(x) });
     }
+    // en 3D, hacia dónde mira cada uno en el mundo: lo de frente es la cámara del principio del plano (así una cámara que
+    // rodea al personaje le ve los lados); al andar, hacia donde va; con miraA, al otro
+    if (this.estilo === '3d') {
+      if (!pl._cam0) pl._cam0 = evaluarCamara(pl.camara, pl.de, sujeto, aspecto).pos;
+      for (const [nombre, e] of Object.entries(estados)) {
+        const f = pl.actores[nombre], c0 = pl._cam0;
+        const frente = Math.atan2(c0[0] - f.en[0], c0[2] - f.en[2]);
+        let yaw = frente + (e.giro !== null && e.giro !== undefined ? e.giro : e.lado * 35) * (Math.PI / 180) + (e.espaldas ? Math.PI : 0);
+        if (e.miraA) {
+          const o = estados[e.miraA] ? estados[e.miraA].pos : this._sujeto(pl, plato, e.miraA, t).pos;
+          if (Math.hypot(o[0] - e.pos[0], o[2] - e.pos[2]) > 0.05) {
+            // hacia el otro, pero abierto hacia la cámara: de perfil puro se pierde la cara (como mucho 28°, a 90° de ella;
+            // de frente o de espaldas, nada)
+            const d = Math.atan2(o[0] - e.pos[0], o[2] - e.pos[2]) - frente, s = Math.sin(d);
+            yaw = frente + d - 28 * (Math.PI / 180) * s * Math.abs(s);
+          }
+        }
+        if (e.dirAnda && Math.hypot(e.dirAnda[0], e.dirAnda[1]) > 0.01) {
+          const va = Math.atan2(e.dirAnda[0], e.dirAnda[1]);
+          let d = va - yaw; d = Math.atan2(Math.sin(d), Math.cos(d));
+          yaw += d * Math.min(1, e.anda * 1.2);
+        }
+        e.yaw = yaw;
+      }
+    }
     for (const [nombre, e] of Object.entries(estados)) {
       const actor = this.reparto[nombre];
-      if (e.miraA) {
+      if (e.miraA && this.estilo !== '3d') {
         const o = estados[e.miraA] ? { pos: estados[e.miraA].pos, altura: this.reparto[e.miraA].altura } : this._sujeto(pl, plato, e.miraA, t);
         const d = (o.pos[0] - e.pos[0]) * derecha.x + (o.pos[2] - e.pos[2]) * derecha.z;
         if (Math.abs(d) > 0.05 && Math.abs(e.lado) > 0.99) e.lado = Math.sign(d);

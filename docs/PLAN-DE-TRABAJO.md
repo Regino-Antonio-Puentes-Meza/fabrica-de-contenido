@@ -6,11 +6,11 @@ Estado: **aprobado** el 27-12-2026, con las decisiones del final como quedan en 
 |---|---|
 | F0 | Hecha: imágenes de referencia, prueba de fotograma repetible, skill `dev-motor` |
 | F1 | Hecha en código y pruebas; **falta el vídeo de prueba real** en cada modo (lo lanza el dueño) |
-| F6 (selector) | Hecho con F1: 2D y 3D en «Pronto», en el Estudio y en el perfil |
+| F6 | Hecha: 2D o 3D en el Estudio y en el perfil, con lo que ha tardado de media cada uno cuando haya vídeos medidos |
 | F2 | Hecha en código y pruebas: marcas en el guion, volumen y emoción a Cartesia (emoción solo en inglés, como dice su documentación), cara y efecto para el montador. **Falta la prueba de oído en español** (`voz.py emocion`, la lanza el dueño: la clave es del usuario `fabrica`) |
 | F3 | Hecha en código y pruebas: medidas, lecciones con su ciclo (D3), biblioteca, analista con Sonnet 5.6 bajo al acabar cada vídeo, «Lo aprendido» en la carta, pantalla Aprendizaje. Las medidas por parte son en minutos; el coste es del vídeo entero (no hay coste por puerta). **Falta verlo con vídeos reales** |
 | F4 | Hecha: acabado «pulido» por defecto (oclusión ambiental, penumbra, luz de borde, volumen en los personajes), +12 % por fotograma medido; el clásico, píxel a píxel con `acabado: 'clasico'` |
-| F5 | En marcha |
+| F5 | Hecha: personajes 3D del motor (`motor/src/personaje3d.js`) con la cara, la ropa, las poses y los objetos del 2D; skill `estilo-3d`. Mismo coste por fotograma que el 2D. **Falta un vídeo entero en 3D** (lo lanza el dueño) |
 
 ## Lo decidido (27-12-2026)
 
@@ -29,12 +29,12 @@ Estado: **aprobado** el 27-12-2026, con las decisiones del final como quedan en 
 |---|---|
 | `docs/PLAN-DE-TRABAJO.md` | Este plan: fases, orden, qué se toca, cómo se comprueba y las decisiones que hay que tomar |
 | `.claude/skills/aprendizaje/SKILL.md` | **Ya en su sitio (F3)**: cómo un vídeo usa lo aprendido de los anteriores y qué deja para el siguiente |
-| `docs/skills/estilo-3d/SKILL.md` | Borrador de skill: cómo se hace un vídeo en estilo 3D (lo que cambia respecto al 2D) |
+| `.claude/skills/estilo-3d/SKILL.md` | **Ya en su sitio (F5)**: cómo se hace un vídeo en estilo 3D (lo que cambia respecto al 2D) |
 | `.claude/skills/dev-motor/SKILL.md` | **Ya en su sitio (F0)**: la skill para quien cambia el motor (imágenes de referencia, fotograma repetible, coste de render) |
 | `.claude/agents/analista.md` | **Ya en su sitio (F3)**: el analista, que saca lecciones de cada vídeo terminado |
 
-Los borradores viven aquí para revisarlos. **Al aprobarlos se mueven** a `.claude/skills/` y `.claude/agents/`, que es donde
-Claude Code los carga; en `docs/` no los usa nadie. Cada uno se completa en la fase que lo necesita.
+Los borradores vivieron aquí hasta que cada fase los completó: ya están todos en `.claude/skills/` y `.claude/agents/`, que es
+donde Claude Code los carga.
 
 ## El punto de partida (lo que hay hoy)
 

@@ -36,6 +36,7 @@ for (const f of readdirSync(aqui)) {
 // el tamaño del vídeo, el de su index.html (fabrica.py lo pone del encargo: 1080x1920 si es vertical)
 const pagina = existsSync(join(aqui, 'index.html')) ? readFileSync(join(aqui, 'index.html'), 'utf8') : '';
 const W = +(pagina.match(/data-width="(\d+)"/) || [])[1] || 1080, H = +(pagina.match(/data-height="(\d+)"/) || [])[1] || 1920;
+const estilo = (pagina.match(/data-estilo="(2d|3d)"/) || [])[1] || '2d';   // los figurantes, en el estilo del vídeo
 const luz = op('luz', null);
 const tiempos = op('at', '0.5,1.5,2.5');
 const dur = Math.max(3, Math.ceil(Math.max(...tiempos.split(',').map(Number)) + 0.5));
@@ -49,7 +50,7 @@ writeFileSync(join(tmp, 'index.html'), `<!doctype html>
     <style>html, body { margin: 0; background: #000; } #root { position: relative; width: 100%; height: 100%; overflow: hidden; background: #000; }</style>
   </head>
   <body>
-    <div id="root" data-composition-id="main" data-start="0" data-width="${W}" data-height="${H}" data-duration="${dur}" data-fps="30" data-no-timeline></div>
+    <div id="root" data-composition-id="main" data-start="0" data-width="${W}" data-height="${H}" data-duration="${dur}" data-fps="30" data-estilo="${estilo}" data-no-timeline></div>
     <script type="module">
       import { crearBanco } from './motor/src/motor.js';
       import plato from './${rel.split(String.fromCharCode(92)).join('/').replace(/^[.][/]/, '')}';

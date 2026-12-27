@@ -178,6 +178,23 @@ actores: {
   sombra y sombra de contacto. No hay perfil ni espalda girada: para sentar a alguien ante un ordenador, pon la mesa de lado
   (`gira: -90`) y al personaje junto a ella mirando hacia la pantalla con `pose: 'teclear'`.
 
+## 5b. Personajes 3D (`estilo: '3d'`)
+
+El mismo `reparto` y las mismas fichas de actor, con cuerpo 3D (`src/personaje3d.js`): la silueta, la cara, la ropa con sus
+patrones y los objetos son los del dibujo, puestos sobre piezas 3D con línea de tinta gruesa. El estilo lo dice
+`crearCorto({ estilo: '3d' })` o, si no, el `data-estilo` de `index.html` (lo pone `fabrica.py` con el del encargo). Medido el
+27-12-2026: cuesta lo mismo por fotograma que el 2D. Cómo se planifica un vídeo así, en la skill `estilo-3d`.
+
+Lo que cambia en un actor:
+
+- `mira` acepta **grados** desde la cámara con la que empieza el plano: `0` de frente, `90` de perfil hacia la derecha, `-90`
+  hacia la izquierda, `180` de espaldas. `'der'` e `'izq'` son 35° (el tres cuartos de siempre); `espaldas: true`, media
+  vuelta. En una acción, `{ t, mira: 90 }` gira en 0,3 s. (En 2D, los grados solo dicen el lado: su signo.)
+- La dirección es del **mundo**, no de la cámara: una cámara que rodea al personaje le ve los costados y la espalda.
+- Quien **anda** mira hacia donde va; con **`miraA: 'otro'`** se vuelve hacia él (abierto hasta 28° hacia la cámara, para
+  que no se pierda la cara).
+- `cara: [x, y]`: solo cuenta `y`. Las multitudes siguen siendo tarjetas.
+
 ## 6. Cámara
 
 `camara` es una clave o una lista. La primera es la pose inicial; cada una de las siguientes lleva `t` = cuándo EMPIEZA el

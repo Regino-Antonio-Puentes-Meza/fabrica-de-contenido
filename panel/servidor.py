@@ -148,7 +148,7 @@ def inicio() -> dict:
             "a_la_vez": {m: TRABAJOS.a_la_vez(m) for m in MODELOS}, "maquina": maquina(), "tiempos": ESTADOS.tiempos(), "empuje": empuje.clave_publica(),
             "perfiles": [resumen_perfil(p) for p in PERFILES.lista()],
             "modos_voces": {k: {"nombre": m["nombre"], "lema": m["lema"], "minimo": m["minimo"]} for k, m in formatos.MODOS_VOCES.items()},
-            "estilos": formatos.ESTILOS}
+            "estilos": {k: {**x, "medido": aprendizaje.por_estilo().get(k)} for k, x in formatos.ESTILOS.items()}}
 
 
 def ajustes_malos(cambios: dict) -> str:

@@ -48,10 +48,15 @@ se filtra por **Femeninas / Masculinas / Todas** y se busca por nombre. Sin eleg
 casi no tiene voces propias (la República Dominicana, por ejemplo), salen las del español en general: una voz de Cartesia habla
 cualquier acento de su idioma.
 
-- **Una voz**: un solo narrador.
-- **Varias**: un diálogo. Las elegidas salen numeradas abajo, en su propia lista, y ahí se reordenan (↑) o se quitan (×): ese
-  orden es el de los personajes, por orden de aparición en el guion.
-- El botón resume lo elegido («Carmen, Dorothy +1 · 3 voces · diálogo»), para verlo sin abrir el menú.
+Arriba del menú se elige **quién habla** (y en cada perfil, el de partida):
+
+- **Narrador**: una voz cuenta la historia.
+- **Diálogo**: los personajes hablan entre ellos; una voz por personaje, al menos dos, con su nombre si quieres.
+- **Diálogo con narrador**: la primera voz es la del narrador y las demás, de los personajes.
+
+Las elegidas salen numeradas abajo, y ahí se reordenan (↑) o se quitan (×). En un diálogo **habla cada voz elegida**: si el
+guion se deja una, el vídeo se para antes de gastar en voz y en imagen, y el agente arregla el guion.
+
 - Si no ves voces, el menú dice el motivo (casi siempre, la clave de Cartesia: ponla en Ajustes). Se reintenta a los 20
   segundos; con catálogo, la lista se guarda una semana.
 
@@ -90,10 +95,22 @@ Detalle: `formato/CONTENIDOS.md` § Varios personajes.
 
 Lo que conviene saber:
 
-- Elegir varias voces solo tiene efecto si el guion lleva etiquetas. El agente solo lo escribe como diálogo si la idea pide que
-  los personajes hablen.
+- **Expresiones**: `[REINA · sorpresa] ¡¿Qué?!`, o `[risa]` dentro de la frase. Ponen la cara y el efecto del personaje. La
+  emoción de la voz, Cartesia solo la atiende en inglés; en los demás idiomas entona según el texto. Para oírlo con tus
+  voces: `python3 herramientas/voz.py emocion es-CO --voz catalina`.
 - Las voces de la casa por defecto son todas masculinas: para una pareja con contraste, elige una femenina.
 - Cartesia no tiene un modo de diálogo en una sola petición; por eso es una llamada por intervención.
+
+### Estilo 2D o 3D
+
+Junto al modelo, en el Estudio y en cada perfil: **2D** son los personajes de dibujo de siempre; **3D**, los mismos personajes
+con cuerpo, que se giran, andan de perfil y se miran al hablar. El render cuesta lo mismo.
+
+### Lo que aprende la fábrica
+
+Al acabar cada vídeo, un analista (Sonnet 5.6, razonamiento bajo) saca lecciones y guarda los decorados que pasaron la
+crítica; el vídeo siguiente los aprovecha. En la pantalla **Aprendizaje** se activan o retiran las lecciones y se ve si de
+verdad ahorra. Detalle: la ayuda del panel, «Aprendizaje».
 
 ### Modelo y razonamiento
 
@@ -111,7 +128,7 @@ En Configuración se elige el de cada perfil.
 Sonnet 5.6 cuesta la mitad por token, pero **nadie ha medido aún si saca vídeos a la altura**: por eso sale marcado «A probar»
 y no es el de por defecto. Pruébalo con un vídeo antes de dejarlo puesto; el panel irá midiendo lo que gasta de verdad.
 
-Los **Opus anteriores** (5, 4.8, 4.7, 4.6) no están, y no es un olvido: cuestan **5 $ / 25 *, o sea más que el 5.5 y el 5.6,
+Los **Opus anteriores** (5, 4.8, 4.7, 4.6) no están, y no es un olvido: cuestan **5 $ / 25 $**, o sea más que el 5.5 y el 5.6,
 y son de antes. Serían peores en calidad y más caros (precios de platform.claude.com, 26-12-2026).
 
 | Esfuerzo | Qué hace |

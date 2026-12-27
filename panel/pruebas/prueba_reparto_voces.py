@@ -3,8 +3,8 @@
 Quién habla (plan de trabajo, F1): narrador, diálogo o diálogo con narrador, elegido en el Estudio o en el perfil. Comprueba
 las reglas del reparto (cuántas voces, los nombres), lo que guarda el encargo (y que uno de antes se sigue leyendo igual), la
 orden al director, que `voz.py` toma el reparto del encargo y **no graba ni gasta** si una voz del reparto no habla, el perfil
-(con la migración de uno de antes con varias voces) y el paso del perfil y del Estudio al encargo. Y el estilo: 2D, y 3D aún
-no. Sin red, sin Claude y sin Cartesia."""
+(con la migración de uno de antes con varias voces) y el paso del perfil y del Estudio al encargo. Y el estilo: 2D o 3D,
+que llega a la página de la escena y a la carta. Sin red, sin Claude y sin Cartesia."""
 import json
 import os
 import shutil
@@ -92,7 +92,11 @@ print(json.dumps({
     r = nuevo("dialogo-mal", "--voz", "mateo", "--modo-voces", "dialogo")
     comprueba("un diálogo con una sola voz no se encarga, y dice por qué", r.returncode != 0 and "dos voces" in r.stderr, r.stderr[-200:])
     r = nuevo("tres-d", "--estilo", "3d")
-    comprueba("el 3D todavía no se puede encargar", r.returncode != 0 and "todavía no" in r.stderr, r.stderr[-200:])
+    pag = lambda n: (R / "videos" / n / "escena" / "index.html").read_text(encoding="utf-8")
+    comprueba("el 3D se encarga, y la página de la escena lo lleva puesto (la de un 2D, no)", r.returncode == 0 and encargo("tres-d").get("estilo") == "3d"
+              and pag("tres-d").count('data-estilo="3d"') == 1 and "data-estilo" not in pag("dialogo-uno"), r.stderr[-200:])
+    r = nuevo("cuatro-d", "--estilo", "4d")
+    comprueba("un estilo que no existe, no", r.returncode != 0 and "--estilo" in r.stderr, r.stderr[-200:])
     r = nuevo("como-antes", "--voz", "mateo,alonso")
     comprueba("sin --modo-voces, como antes: narrador con la 1.ª", r.returncode == 0 and encargo("como-antes").get("voces", {}).get("modo") == "narrador"
               and encargo("como-antes")["voces"]["narrador"] == "mateo", encargo("como-antes").get("voces"))
@@ -101,12 +105,14 @@ print(json.dumps({
     d = json_de(py("""import sys, json; sys.argv = ['fabrica.py']; sys.path.insert(0, '.'); import fabrica
 e = json.load(open('videos/dialogo-uno/encargo.json', encoding='utf-8'))
 v = json.load(open('videos/como-antes/encargo.json', encoding='utf-8'))
-print(json.dumps({'dia': '\\n'.join(fabrica._carta_voces(e, 'videos/dialogo-uno')), 'narr': fabrica._carta_voces(v, 'videos/como-antes')}))"""))
+print(json.dumps({'dia': '\\n'.join(fabrica._carta_voces(e, 'videos/dialogo-uno')), 'narr': fabrica._carta_voces(v, 'videos/como-antes'),
+  'tres': 'estilo-3d' in fabrica._carta(fabrica.VIDEOS / 'tres-d', False, 3), 'dos': 'estilo-3d' in fabrica._carta(fabrica.VIDEOS / 'como-antes', False, 3)}))"""))
     carta = d.get("dia") or ""
     comprueba("la carta dice que es un diálogo, quién habla con qué voz y que habla cada uno",
               "Este vídeo es un diálogo" in carta and "`[LUCIA]` (Lucía) con la voz «mateo»" in carta and "«alonso»" in carta
               and "Habla cada personaje del reparto" in carta, carta[:600])
     comprueba("y que voz.py toma el reparto sola y no graba si falta una voz", "toma el reparto del encargo sola" in carta and "no graba" in carta, carta[-400:])
+    comprueba("con 3D, la carta manda a la skill estilo-3d; con 2D, no la nombra", d.get("tres") is True and d.get("dos") is False, d)
     comprueba("de narrador, la carta no cambia", d.get("narr") == [], d.get("narr"))
 
     # ---- 4. voz.py: no graba ni gasta si una voz del reparto no habla
@@ -140,7 +146,7 @@ base = esquema.defectos(); base['canal']['voz'] = 'mateo,alonso'; del base['cana
 viejo, e1 = esquema.valida(base)
 b2 = esquema.defectos(); b2['canal']['voz'] = 'mateo'; b2['canal']['modo_voces'] = 'dialogo'
 _, e2 = esquema.valida(b2)
-b3 = esquema.defectos(); b3['contenido']['estilo'] = '3d'
+b3 = esquema.defectos(); b3['contenido']['estilo'] = '4d'
 _, e3 = esquema.valida(b3)
 p = esquema.defectos(); p['canal']['voz'] = 'diego,mateo,alonso'; p['canal']['modo_voces'] = 'dialogo_narrador'; p['canal']['personajes'] = ['Ana', '']
 limpio, e4 = esquema.valida(p); limpio['id'] = 'x'; limpio['nombre'] = 'x'
@@ -150,7 +156,7 @@ print(json.dumps({'modo_viejo': viejo['canal']['modo_voces'], 'e1': e1, 'e2': e2
                   'ocultos': [c['ruta'] for c in esquema.campos() if c.get('oculto')]}))"""))
     comprueba("un perfil de antes con varias voces pasa a «diálogo» (eso eran) y vale", d.get("modo_viejo") == "dialogo" and not d.get("e1"), d)
     comprueba("un perfil de diálogo con una voz da error en Voces", "canal.voz" in (d.get("e2") or {}), d.get("e2"))
-    comprueba("el perfil no deja guardar el 3D todavía", "contenido.estilo" in (d.get("e3") or {}), d.get("e3"))
+    comprueba("el perfil no deja guardar un estilo que no existe", "contenido.estilo" in (d.get("e3") or {}), d.get("e3"))
     a = d.get("a_perfil") or []
     comprueba("del perfil al encargo: voces, modo, nombres y estilo", not d.get("e4") and "--modo-voces" in a and a[a.index("--modo-voces") + 1] == "dialogo_narrador"
               and a[a.index("--personajes") + 1] == "Ana," and a[a.index("--voz") + 1] == "diego,mateo,alonso" and a[a.index("--estilo") + 1] == "2d", a)

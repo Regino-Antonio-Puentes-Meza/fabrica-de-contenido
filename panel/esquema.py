@@ -69,9 +69,9 @@ CAMPOS = [
     {"ruta": "tono.nota", "seccion": "contenido", "tipo": "texto", "titulo": "Un matiz del tono", "max_largo": 300, "defecto": "",
      "ayuda": "Opcional: «nada de bromas sobre la competencia», «tutea siempre»…"},
     {"ruta": "contenido.estilo", "seccion": "contenido", "tipo": "estilo", "opciones": "estilos", "titulo": "Estilo de imagen",
-     "defecto": "2d", "ayuda": "2D es el de siempre: personajes de dibujo en un mundo 3D. El 3D (dibujos animados 3D que se "
-                               "giran y andan de perfil y de espaldas) llega más adelante; mientras, sale como «Pronto». En el "
-                               "Estudio se puede cambiar para un vídeo."},
+     "defecto": "2d", "ayuda": "2D: personajes de dibujo, planos, en un mundo 3D (el de siempre). 3D: los mismos personajes con "
+                               "cuerpo, que se giran, andan de perfil y de espaldas y se miran al hablar. El render cuesta lo "
+                               "mismo. En el Estudio se puede cambiar para un vídeo."},
     # -- formato
     {"ruta": "formato.clave", "seccion": "formato", "tipo": "elige", "opciones": "formatos", "titulo": "Formato", "defecto": "vertical",
      "ayuda": "Con plataformas marcadas, solo vertical 9:16 (lo que piden Shorts, TikTok y Reels). Para otro tamaño, quita "

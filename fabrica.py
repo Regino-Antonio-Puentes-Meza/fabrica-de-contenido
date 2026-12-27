@@ -6,7 +6,7 @@
                                      [--modo-voces narrador|dialogo|dialogo_narrador --personajes "Mateo,Lucía"]   quién habla:
                                          un narrador (la 1.ª voz de --voz), un diálogo (una voz por personaje, en orden) o un
                                          narrador (la 1.ª) y los personajes (las demás); los nombres, opcionales, en el orden de sus voces
-                                     [--estilo 2d|3d]   el estilo de la imagen (2d, el de siempre; 3d, pronto)
+                                     [--estilo 2d|3d]   el estilo de la imagen (2d, el de siempre; 3d, dibujos animados 3D)
                                      [--plataformas youtube,tiktok,instagram,facebook|ninguna]   dónde se publicará (las cuatro)
                                      [--formato vertical|horizontal|cuadrado|retrato|libre --ancho 1920 --alto 1080]
                                      [--duracion-max 59.5]   el tope (con plataformas, 59,5 como mucho: vertical y < 60 s)
@@ -232,7 +232,7 @@ def _monta_escena(video: Path) -> bool:
 
 
 def _pon_tamano(video: Path) -> None:
-    """El tamaño del encargo en la página de la escena (la plantilla viene en 1080x1920): lo que leen el motor, el render
+    """El tamaño (y el estilo) del encargo en la página de la escena (la plantilla viene en 1080x1920): lo que leen el motor, el render
     y el banco de fotos. Un encargo de antes, sin formato, se queda en vertical."""
     pagina = video / "escena" / "index.html"
     if not pagina.is_file():
@@ -241,6 +241,10 @@ def _pon_tamano(video: Path) -> None:
     t = pagina.read_text(encoding="utf-8")
     t = re.sub(r'content="width=\d+, height=\d+"', f'content="width={r["ancho"]}, height={r["alto"]}"', t)
     t = re.sub(r'data-width="\d+" data-height="\d+"', f'data-width="{r["ancho"]}" data-height="{r["alto"]}"', t)
+    # y su estilo, 3D si lo pide (el motor y el banco de platós lo leen de aquí; sin él, 2D)
+    t = re.sub(r' data-estilo="\w+"', "", t)
+    if r["estilo"] != "2d":
+        t = t.replace(' data-width="', f' data-estilo="{r["estilo"]}" data-width="', 1)
     pagina.write_text(t, encoding="utf-8")
 
 
@@ -372,6 +376,10 @@ def _carta(video: Path, continuar: bool, hasta: int = 8) -> str:
     if r["tono"] != "jugueton" or r["tono_nota"]:
         lineas += [f"El tono: {r['tono_carta']}." + (f" Además: {r['tono_nota']}." if r["tono_nota"] else ""), ""]
     lineas += _carta_voces(e, rel)
+    if r["estilo"] == "3d":
+        lineas += ["**El estilo es 3D** (lo eligió quien lo encarga): los personajes son dibujos animados 3D, que se giran y se ven de "
+                   "perfil y de espaldas. Carga también la skill `estilo-3d` (`.claude/skills/estilo-3d/SKILL.md`): dice lo que cambia "
+                   "en el plan de planos y en la escena. `escena/index.html` ya lleva el estilo puesto; no lo quites.", ""]
     try:                                   # lo aprendido de los vídeos anteriores (F3); si falla, la carta sigue sin ello
         aprendido, ids = aprendizaje.para_carta(e)
         lineas += aprendido

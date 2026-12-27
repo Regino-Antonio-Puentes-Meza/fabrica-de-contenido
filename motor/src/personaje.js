@@ -531,7 +531,8 @@ function armar(A, E) {
     if (m[0] > 0) f = Math.min(f, (LIENZO.ancho - mg[1] - h[0]) / m[0]); else if (m[0] < 0) f = Math.min(f, (mg[0] - h[0]) / m[0]);
     if (m[1] > 0) f = Math.min(f, (SUELO - mg[3] - h[1]) / m[1]); else if (m[1] < 0) f = Math.min(f, (mg[2] - h[1]) / m[1]);
     f = limitar(f, 0, 1);
-    brazos.push({ hx: h[0], hy: h[1], cx: h[0] + c[0] * f, cy: h[1] + c[1] * f, mx: h[0] + m[0] * f, my: h[1] + m[1] * f, capa, obj });
+    brazos.push({ hx: h[0], hy: h[1], cx: h[0] + c[0] * f, cy: h[1] + c[1] * f, mx: h[0] + m[0] * f, my: h[1] + m[1] * f, capa, obj,
+      abs: (pb && k < 0.5 ? pb[i] : a).abs, bal });   // abs y bal: para el personaje 3D (personaje3d.js), que no dibuja aquí
   }
 
   // piernas y pies
@@ -590,6 +591,37 @@ function armar(A, E) {
     asim: 0.03 + 0.04 * E.mx,
     brazos, piernas, objeto,
   };
+}
+
+/** Medidas de diseño que usa el personaje 3D (personaje3d.js) para construirse con las mismas proporciones. */
+export const MEDIDAS = Object.freeze({ CX, SUELO, CW, CH, CA, CB, L_BRAZO, G_BRAZO, G_PIERNA, R_MANO, G_PIE, L_PIE, G, N_SUP, N_INF, HUEVO });
+
+/** El esqueleto de un instante en unidades de diseño (lo mismo con lo que se dibuja): brazos (hombro, codo, mano, capa,
+ *  abs, bal), piernas, cabeza, torso. Para el personaje 3D: así sus poses son las de siempre. */
+export function esqueleto(aspecto, estado) {
+  const A = completo(aspecto) ? aspecto : crearAspecto(aspecto);
+  return armar(A, leerEstado(estado));
+}
+
+/** Un objeto de la mano: { nombre, tipo ('largo' | 'cuelga' | 'plano'), color } o null si no existe. */
+export function objetoInfo(nombre) {
+  const k = nombre ? elegir(nombre, OBJ, null) : null;
+  return k ? { nombre: k, tipo: OBJ[k].tipo, color: OBJ[k].c, firme: !!OBJ[k].firme } : null;
+}
+
+/** Solo la ropa del torso (color, patrón, cinturón, cuello, corbata, letra), sin contorno ni recorte, centrada en el origen:
+ *  ocupa de -ta a ta y de -tb a tb (los del esqueleto). El personaje 3D la proyecta sobre su cuerpo. */
+export function dibujarRopa(ctx, aspecto, atras = false) {
+  const A = completo(aspecto) ? aspecto : crearAspecto(aspecto), S = armar(A, leerEstado({}));
+  ctx.fillStyle = A.ropa.color; ctx.fillRect(-S.ta * 1.4, -S.tb * 1.1, S.ta * 2.8, S.tb * 2.2);
+  dibRopa(ctx, A, S, atras);
+}
+
+/** Solo el objeto de la mano, derecho (o girado `ang` radianes), con la mano en (x, y). Para el personaje 3D. */
+export function dibujarObjeto(ctx, aspecto, nombre, { x, y, ang = 0, colorObjeto = null, t = 0, abierto = true } = {}) {
+  const k = elegir(nombre, OBJ, null); if (!k) return;
+  const A = completo(aspecto) ? aspecto : crearAspecto(aspecto), O = OBJ[k];
+  dibObjeto(ctx, A, { objeto: { nombre: k, O, x, y, ang, capa: LADO, s: 1, c: colorObjeto || O.c, t, abierto } });
 }
 
 /**

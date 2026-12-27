@@ -106,7 +106,7 @@ void main() {
 // en pantalla, giradas con una matriz de Bayer 4x4 (entera: sin ruido que dependa de la tarjeta gráfica, así cada máquina
 // del render repartido pinta lo mismo). Lo muy lejano no se toca.
 const F_AO = /* glsl */ `
-uniform sampler2D tColor; uniform sampler2D tProf; uniform vec2 texel; uniform float p00; uniform float p11;
+uniform sampler2D tProf; uniform vec2 texel; uniform float p00; uniform float p11;
 uniform float uRadio; uniform float uFuerza; uniform float pxEsc;
 varying vec2 vUv;
 ${PROF}
@@ -117,9 +117,8 @@ float bayer( vec2 p ) {
   return float( b[i] ) / 16.0;
 }
 void main() {
-  vec3 c = textureLod0( tColor, vUv ).rgb;
   float d0 = textureLod0( tProf, vUv ).x;
-  if ( d0 >= 0.99999 ) { gl_FragColor = vec4( c, 1.0 ); return; }
+  if ( d0 >= 0.99999 ) { gl_FragColor = vec4( 1.0 ); return; }
   float z = zLineal( d0 );
   vec3 P = posDe( vUv, z );
   vec3 N = normalize( cross( dFdx( P ), dFdy( P ) ) );
@@ -137,7 +136,22 @@ void main() {
   }
   float ao = max( 0.0, 1.0 - 2.0 * 0.22 * suma / 12.0 );
   ao = mix( 1.0, ao, uFuerza * ( 1.0 - smoothstep( 40.0, 90.0, z ) ) );
-  gl_FragColor = vec4( c * ao, 1.0 );
+  gl_FragColor = vec4( ao, 0.0, 0.0, 1.0 );
+}`;
+// …y su media en un cuadro de 4x4, el del giro: el punteado se cancela justo. Solo entre puntos a la misma distancia, para
+// que la sombra de un rincón no manche lo que pasa por delante.
+const F_AO_MEDIA = /* glsl */ `
+uniform sampler2D tColor; uniform sampler2D tAO; uniform sampler2D tProf; uniform vec2 texel;
+varying vec2 vUv;
+${PROF}
+void main() {
+  float z0 = zLineal( textureLod0( tProf, vUv ).x ), suma = 0.0, peso = 0.0;
+  for ( int i = -2; i < 2; i++ ) for ( int j = -2; j < 2; j++ ) {
+    vec2 uq = vUv + vec2( float( i ), float( j ) ) * texel;
+    float w = step( abs( zLineal( textureLod0( tProf, uq ).x ) - z0 ), 0.03 * z0 + 0.02 ) + 1e-4;
+    suma += textureLod0( tAO, uq ).r * w; peso += w;
+  }
+  gl_FragColor = vec4( textureLod0( tColor, vUv ).rgb * suma / peso, 1.0 );
 }`;
 
 const F_COC = /* glsl */ `
@@ -284,7 +298,9 @@ export class Tuberia {
       uConcavo: { value: 0.55 }, cosLo: { value: Math.cos(Math.PI * 30 / 180) }, cosHi: { value: Math.cos(Math.PI * 46 / 180) },
     });
     this.mPinta = mat(F_TINTA, { tColor: { value: null }, tMasc: { value: this.rtMasc.texture }, texel: { value: texel }, uTinta: { value: new THREE.Color('#0d0a12') }, uNiebla: { value: new THREE.Color() }, uVer: { value: 0 } });
-    this.mAO = mat(F_AO, { tColor: { value: null }, tProf: { value: this.rtColor.depthTexture }, texel: { value: texel }, cNear: { value: 0.1 }, cFar: { value: 1000 },
+    this.rtAO = acabado === 'pulido' ? rt(ancho, alto, { type: THREE.UnsignedByteType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }) : null;
+    this.mAOMedia = mat(F_AO_MEDIA, { tColor: { value: null }, tAO: { value: this.rtAO && this.rtAO.texture }, tProf: { value: this.rtColor.depthTexture }, texel: { value: texel }, cNear: { value: 0.1 }, cFar: { value: 1000 } });
+    this.mAO = mat(F_AO, { tProf: { value: this.rtColor.depthTexture }, texel: { value: texel }, cNear: { value: 0.1 }, cFar: { value: 1000 },
       p00: { value: 1 }, p11: { value: 1 }, uRadio: { value: 0.55 }, uFuerza: { value: 0 }, pxEsc: { value: this.px } });
     this.mCoc = mat(F_COC, { tProf: { value: this.rtColor.depthTexture }, texel: { value: texel }, cNear: { value: 0.1 }, cFar: { value: 1000 }, uFoco: { value: 5 }, uCinf: { value: 0 }, uMax: { value: 1 } });
     this.mLente = mat(F_LENTE, { tColor: { value: null }, tProf: { value: this.rtColor.depthTexture }, tCerca: { value: this.rtCerca.texture }, texel: { value: texel }, cNear: { value: 0.1 }, cFar: { value: 1000 }, uFoco: { value: 5 }, uCinf: { value: 0 }, uMax: { value: 1 } }, { TOMAS: baja ? 40 : 72 });
@@ -336,12 +352,14 @@ export class Tuberia {
       this._pase(this.mPinta, this.rtA); actual = this.rtA;
     }
     // 2b) oclusión ambiental (acabado «pulido»)
-    if (this.ao.fuerza > 0) {
-      const u = this.mAO.uniforms, e = camara.projectionMatrix.elements;
+    if (this.ao.fuerza > 0 && this.rtAO) {
+      const u = this.mAO.uniforms, v = this.mAOMedia.uniforms, e = camara.projectionMatrix.elements;
       u.cNear.value = camara.near; u.cFar.value = camara.far; u.p00.value = e[0]; u.p11.value = e[5];
-      u.uRadio.value = this.ao.radio; u.uFuerza.value = this.ao.fuerza; u.tColor.value = actual.texture;
+      u.uRadio.value = this.ao.radio; u.uFuerza.value = this.ao.fuerza;
+      v.cNear.value = camara.near; v.cFar.value = camara.far; v.tColor.value = actual.texture;
+      this._pase(this.mAO, this.rtAO);
       const destino = actual === this.rtA ? this.rtB : this.rtA;
-      this._pase(this.mAO, destino); actual = destino;
+      this._pase(this.mAOMedia, destino); actual = destino;
     }
     // 3) lente
     const cinf = (op.desenfoque || 0) * this.px;

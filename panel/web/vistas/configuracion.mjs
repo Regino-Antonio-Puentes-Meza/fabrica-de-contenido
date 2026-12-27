@@ -310,7 +310,7 @@ function Campo({ c, p, esq, ctx, cambia, error }) {
     ctl = html`<div class="conf-estilo" id=${id}><div class="segm acento" role="radiogroup" aria-label=${c.titulo}>${opciones.map(([k, o]) => html`
       <button type="button" role="radio" aria-checked=${v === k} class=${v === k ? "si" : ""} disabled=${!o.disponible} title=${o.lema}
         onClick=${() => cambia(c.ruta, k)}>${o.nombre}${o.disponible ? "" : html`<small>Pronto</small>`}</button>`)}</div>
-      <small class="faint">${(esq.catalogos.estilos?.[v] || {}).lema || ""}</small></div>`;
+      <small class="faint">${(esq.catalogos.estilos?.[v] || {}).lema || ""}${(ctx?.estado().ini?.estilos?.[v]?.medido) ? ` · de media, ${Math.round(ctx.estado().ini.estilos[v].medido.minutos)} min por vídeo` : ""}</small></div>`;
   } else if (c.tipo === "varios" || c.tipo === "dias") {
     const ops = c.tipo === "dias" ? Object.entries(esq.catalogos.dias) : opciones, lista = v || [];
     ctl = html`<div class="conf-varios" role="group" aria-labelledby=${id}>${ops.map(([k, o]) => html`<label class=${"chip-elige" + (lista.includes(k) ? " si" : "")} title=${o.lema || ""}>

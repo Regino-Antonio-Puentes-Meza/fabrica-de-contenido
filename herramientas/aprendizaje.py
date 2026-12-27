@@ -139,6 +139,15 @@ def metricas() -> list[dict]:
     return _filas(carpeta() / "metricas.jsonl")
 
 
+def por_estilo() -> dict:
+    """{estilo: {videos, minutos}}: cuántos vídeos medidos hay de cada estilo y la mediana de lo que tardaron."""
+    por: dict[str, list] = {}
+    for f in metricas():
+        if f.get("minutos"):
+            por.setdefault(f.get("estilo") or "2d", []).append(f["minutos"])
+    return {k: {"videos": len(x), "minutos": sorted(x)[len(x) // 2]} for k, x in por.items()}
+
+
 def tendencia(filas: list[dict] | None = None) -> dict:
     """La línea base (mediana de los 5 primeros vídeos medidos) contra lo de ahora (mediana de los 5 últimos), en minutos y
     en coste de API, por modelo. Con menos de 6 vídeos de un modelo no se compara (sería ruido)."""

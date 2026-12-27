@@ -149,13 +149,19 @@ export function evaluarActor(f, t, ctx) {
     agacha: f.agachado ? 1 : 0, agachaDe: f.agachado ? 1 : 0, tAgacha: -99, cara: f.cara ? f.cara.slice() : [0.15, 0], miraA: f.miraA || null,
     visible: f.visible !== false, escala: f.escala ?? 1, escalaDe: f.escala ?? 1, tEscala: -99,
     andando: 0, recorrido: 0, salto: 0, estiraX: 1, estiraY: 1, rotZ: 0, tiembla: 0, inclina: f.inclinacion || 0,
+    // en 3D: `mira` en grados (0 de frente, 90 de perfil hacia la derecha, 180 de espaldas) y hacia dónde anda
+    giro: typeof f.mira === 'number' ? f.mira : null, giroDe: null, tGiro: -99, dirAnda: null,
   };
   for (const a of f.acciones) {
     if (a.t > t) break;
     const dt = t - a.t;
     if (a.en) s.pos = a.en.slice();
+    if (typeof a.mira === 'number' || (a.mira !== undefined && s.giro !== null)) {
+      const g = typeof a.mira === 'number' ? a.mira : null;
+      if (g !== s.giro) { s.giroDe = s.giro ?? (s.lado > 0 ? 35 : -35); s.giro = g; s.tGiro = a.t; }
+    }
     if (a.mira !== undefined || a.gira) {
-      const nuevo = a.gira ? -s.lado : (LADO[a.mira] ?? s.lado);
+      const nuevo = a.gira ? -s.lado : (LADO[a.mira] ?? (typeof a.mira === 'number' ? Math.sign(a.mira) || s.lado : s.lado));
       if (nuevo !== s.lado) { s.ladoDe = s.lado; s.lado = nuevo; s.tLado = a.t; }
     }
     if (a.anda) {
@@ -164,7 +170,7 @@ export function evaluarActor(f, t, ctx) {
       const k = limita(dt / dur);
       if (a.mira === undefined && Math.abs(a2[0] - de[0]) > 0.05) { const nuevo = Math.sign(a2[0] - de[0]); if (nuevo !== s.lado) { s.ladoDe = s.lado; s.lado = nuevo; s.tLado = a.t; } }
       s.pos = [mezcla(de[0], a2[0], k), mezcla(de[1], a2[1], k), mezcla(de[2], a2[2], k)];
-      if (k < 1) { s.andando = Math.min(escalon(0, 0.12, dt), escalon(dur, dur - 0.12, dt)); s.recorrido = dist * k; s.corre = (dist / dur) > 3 * (alt / 1.7); }
+      if (k < 1) { s.andando = Math.min(escalon(0, 0.12, dt), escalon(dur, dur - 0.12, dt)); s.recorrido = dist * k; s.corre = (dist / dur) > 3 * (alt / 1.7); s.dirAnda = [a2[0] - de[0], a2[2] - de[2]]; }
     }
     if (a.expresion && a.expresion !== s.expresion) { s.expresion = a.expresion; s.tExp = a.t; }
     if (a.pose && a.pose !== s.pose) { s.poseDe = s.pose; s.pose = a.pose; s.tPose = a.t; }
@@ -194,6 +200,8 @@ export function evaluarActor(f, t, ctx) {
     agachado: mezcla(s.agachaDe, s.agacha, CURVAS.sale(limita((t - s.tAgacha) / 0.18))),
     escala: mezcla(s.escalaDe, s.escala, CURVAS.rebote(limita((t - s.tEscala) / 0.25))),
     salto: s.salto, estiraX: s.estiraX, estiraY: s.estiraY, rotZ: s.rotZ, t, anda: s.andando, paso: 0, inclinacion: s.inclina, ladoFinal: s.lado,
+    giro: s.giro === null ? null : s.giroDe === null ? s.giro : mezcla(s.giroDe, s.giro, CURVAS.suave(limita((t - s.tGiro) / 0.3))),
+    dirAnda: s.andando > 0 ? s.dirAnda : null,
   };
   // media vuelta: la tarjeta se estrecha y se abre del otro lado
   const kv = limita((t - s.tLado) / 0.2);

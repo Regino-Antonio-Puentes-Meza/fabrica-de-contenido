@@ -69,11 +69,11 @@ MODOS_VOCES = {
     "dialogo": {"nombre": "Diálogo", "lema": "Los personajes hablan entre ellos, sin narrador", "minimo": 2},
     "dialogo_narrador": {"nombre": "Diálogo con narrador", "lema": "Un narrador cuenta y los personajes hablan", "minimo": 2},
 }
-# El estilo de la imagen (plan de trabajo, docs/PLAN-DE-TRABAJO.md: F5 y F6). El 3D se puede ver, pero no elegir, hasta
-# que el motor lo sepa hacer.
+# El estilo de la imagen (plan de trabajo, docs/PLAN-DE-TRABAJO.md: F5 y F6). `disponible: False` lo enseña en el panel como
+# «Pronto», sin dejar elegirlo. Un encargo de antes, sin `estilo`, es 2D.
 ESTILOS = {
     "2d": {"nombre": "2D", "lema": "Personajes de dibujo en un mundo 3D: el de siempre", "disponible": True},
-    "3d": {"nombre": "3D", "lema": "Dibujos animados 3D que se giran y andan de perfil y de espaldas", "disponible": False},
+    "3d": {"nombre": "3D", "lema": "Dibujos animados 3D que se giran y andan de perfil y de espaldas", "disponible": True},
 }
 MAX_PERSONAJES = 6
 
@@ -235,7 +235,7 @@ def reglas(video_o_encargo) -> dict:
         "formato": clave, "nombre": FORMATOS[clave]["nombre"], "ancho": ancho, "alto": alto, "forma": forma(ancho, alto),
         "plataformas": bool(plataformas), "duracion_objetivo": obj, "duracion_min": minimo, "duracion_max": tope,
         "palabras": palabras, "palabras_ideal": ideal, "planos": planos, "subtitulos": subtitulos(ancho, alto),
-        "zonas_seguras": bool(plataformas),
+        "zonas_seguras": bool(plataformas), "estilo": e.get("estilo") if e.get("estilo") in ESTILOS else "2d",
         "contenido": tipo, "contenido_nombre": CONTENIDOS[tipo]["nombre"], "guia": CONTENIDOS[tipo]["guia"],
         "contenido_descripcion": (contenido.get("descripcion") or "").strip(),
         "tono": clave_tono, "tono_carta": TONOS[clave_tono]["carta"], "tono_nota": (tono.get("nota") or "").strip(),

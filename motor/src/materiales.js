@@ -38,6 +38,12 @@ void RE_Direct_Lambert( ${FIRMA} ) {
   #ifdef TARJETA
     vec3 dl = mix( vec3( dot( directLight.color, vec3( 0.3333 ) ) ), directLight.color, 0.55 );
     reflectedLight.directDiffuse += dl * uTarjetaDir * material.diffuseColor;
+  #elif defined( PERSONAJE )
+    // el personaje 3D: la luz de las tarjetas (se lee igual de bien en cualquier plató), pero con su lado de sombra
+    vec3 dp = mix( vec3( dot( directLight.color, vec3( 0.3333 ) ) ), directLight.color, 0.55 );
+    float np = dot( geometryNormal, directLight.direction );
+    float kp = 0.2 + 0.5 * smoothstep( -0.08, 0.1, np ) + 0.5 * smoothstep( 0.3, 0.55, np );
+    reflectedLight.directDiffuse += dp * uTarjetaDir * kp * 1.2 * material.diffuseColor;
   #else
     float ndl = dot( geometryNormal, directLight.direction );
     float k = 0.56 * smoothstep( 0.0, 0.07, ndl ) + 0.44 * smoothstep( 0.36, 0.52, ndl );
@@ -53,6 +59,9 @@ void RE_IndirectDiffuse_Lambert( ${FIRMA_I} ) {
   #ifdef TARJETA
     vec3 irr = mix( vec3( dot( irradiance, vec3( 0.3333 ) ) ), irradiance, 0.45 );
     reflectedLight.indirectDiffuse += irr * uTarjetaAmb * material.diffuseColor;
+  #elif defined( PERSONAJE )
+    vec3 irp = mix( vec3( dot( irradiance, vec3( 0.3333 ) ) ), irradiance, 0.45 );
+    reflectedLight.indirectDiffuse += irp * uTarjetaAmb * 0.8 * material.diffuseColor;
   #else
     reflectedLight.indirectDiffuse += irradiance * material.diffuseColor;
   #endif
@@ -88,7 +97,7 @@ if ( uVolumen > 0.0 ) {
   }
 }`;
 
-function dibujos(m, tarjeta) {
+function dibujos(m, tarjeta, personaje = false) {
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uTarjetaDir = UNI.uTarjetaDir;
     sh.uniforms.uTarjetaAmb = UNI.uTarjetaAmb;
@@ -99,14 +108,14 @@ function dibujos(m, tarjeta) {
     v = sustituye(v, '#include <common>', '#include <common>\nattribute vec3 emite;\nvarying vec3 vEmite;\nuniform vec3 uSolDir;');
     v = sustituye(v, '#include <color_vertex>', '#include <color_vertex>\nvEmite = emite;');
     if (tarjeta) v = sustituye(v, '#include <shadowmap_vertex>', SOMBRA_TARJETA);
-    f = sustituye(f, '#include <lights_lambert_pars_fragment>', (tarjeta ? '#define TARJETA\n' : '') + PARS_DIBUJOS);
+    f = sustituye(f, '#include <lights_lambert_pars_fragment>', (tarjeta ? '#define TARJETA\n' : personaje ? '#define PERSONAJE\n' : '') + PARS_DIBUJOS);
     f = sustituye(f, '#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vEmite;');
     if (tarjeta) f = sustituye(f, '#include <map_fragment>', '#include <map_fragment>\n' + VOLUMEN_TARJETA);
-    if (tarjeta) f = sustituye(f, 'vec3 outgoingLight = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse + totalEmissiveRadiance;',
+    if (tarjeta || personaje) f = sustituye(f, 'vec3 outgoingLight = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse + totalEmissiveRadiance;',
       'vec3 outgoingLight = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse; float picoT = max( outgoingLight.r, max( outgoingLight.g, outgoingLight.b ) ); if ( picoT > 1.0 ) outgoingLight *= ( 1.0 + 0.2 * ( 1.0 - exp( -( picoT - 1.0 ) * 2.0 ) ) ) / picoT;');   // la luz nunca quema una tarjeta
     sh.vertexShader = v; sh.fragmentShader = f;
   };
-  m.customProgramCacheKey = () => (tarjeta ? 'dibujos-tarjeta-6' : 'dibujos-mundo-4');
+  m.customProgramCacheKey = () => (tarjeta ? 'dibujos-tarjeta-6' : personaje ? 'dibujos-personaje-1' : 'dibujos-mundo-4');
   return m;
 }
 
@@ -130,6 +139,30 @@ export function matMundo({ mapa = null, emiteMapa = false, fuerza = 1.5, alfa = 
   if (cristal) { m.transparent = true; m.opacity = cristal; m.depthWrite = false; }
   dibujos(m, false);
   CACHE.set(k, m);
+  return m;
+}
+
+/** Material del personaje 3D: un color, o una textura (`mapa`; con `alfa`, recortada). Con caché por color. */
+export function matPersonaje(color, { mapa = null, alfa = 0, dosCaras = false } = {}) {
+  const k = 'personaje|' + color + (dosCaras ? '|2' : '');
+  if (!mapa && CACHE.has(k)) return CACHE.get(k);
+  const m = new THREE.MeshLambertMaterial({ color: mapa ? '#ffffff' : color, map: mapa, side: dosCaras ? THREE.DoubleSide : THREE.FrontSide });
+  if (alfa) { m.alphaTest = alfa; m.alphaToCoverage = true; }
+  dibujos(m, false, true);
+  if (!mapa) CACHE.set(k, m);
+  return m;
+}
+
+/** La línea de tinta del personaje 3D: la misma pieza vuelta del revés y engordada `grosor.value` metros. */
+export function matContorno(color, grosor) {
+  const m = new THREE.MeshBasicMaterial({ color, side: THREE.BackSide });
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.uGrosor = grosor;
+    sh.vertexShader = sustituye(sh.vertexShader, '#include <common>', '#include <common>\nuniform float uGrosor;');
+    sh.vertexShader = sustituye(sh.vertexShader, '#include <project_vertex>',
+      'vec4 mvPosition = modelViewMatrix * vec4( transformed, 1.0 );\nmvPosition.xyz += normalize( normalMatrix * normal ) * uGrosor;\ngl_Position = projectionMatrix * mvPosition;');
+  };
+  m.customProgramCacheKey = () => 'contorno-1';
   return m;
 }
 
