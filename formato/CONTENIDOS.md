@@ -88,15 +88,28 @@ algo sea verdad, no copiar), la regla de la casa gana, y se dice en el `INFORME.
 
 ## Varios personajes con voz propia
 
-Por defecto el vídeo lleva **un solo narrador** (§ 3 de la biblia). Si el encargo pide que los personajes hablen (un diálogo,
-una escena, una entrevista), cada uno tiene su voz:
+Por defecto el vídeo lleva **un solo narrador** (§ 3 de la biblia). Quién habla lo elige quien encarga, en el Estudio o en el
+perfil, y va en el encargo (`"voces": {"modo", "narrador", "reparto": [{personaje, voz}]}`):
 
-- En `guion.txt`, cada línea empieza por `[PERSONAJE]`, con el mismo nombre que el actor del plano (`[REY]` ↔ `rey`). La línea
-  sin etiqueta sigue con quien hablaba. Si hay narrador, es `[NARRADOR]`.
-- `python herramientas/voz.py V --idioma es-MX --voces rey=laura,reina=ramon` pide a Cartesia una intervención por voz, las junta y
-  escribe `voz/turnos.json`: de qué palabra a qué palabra habla cada personaje (`habla`), listo para el `actores` de los planos.
-  Las voces: las de la casa (`voz.py voces`) o cualquiera del catálogo (`voz.py catalogo es-MX --genero f`). Dos personajes que
-  se hablan, con voces que **se distingan de un vistazo** (género, edad o tono distintos); las de la casa son todas masculinas.
+| `modo` | Quién habla | Cómo se escribe |
+|---|---|---|
+| `narrador` | Una voz cuenta la historia (lo de siempre) | Sin etiquetas |
+| `dialogo` | Los personajes, entre ellos, sin narrador | Cada línea con su `[PERSONAJE]`; ninguna `[NARRADOR]` |
+| `dialogo_narrador` | Un narrador cuenta y los personajes hablan | `[NARRADOR]` y los personajes; el narrador, no más de 6 de cada 10 palabras |
+
+En un diálogo:
+
+- En `guion.txt`, cada línea empieza por `[PERSONAJE]`, con el mismo nombre que el actor del plano (`[REY]` ↔ `rey`; sin tildes
+  ni mayúsculas: `[LUCÍA]` es `lucia`). La línea sin etiqueta sigue con quien hablaba. Si el reparto trae nombres, se usan
+  esos; los que vienen vacíos los pone el director.
+- **Habla cada personaje del reparto, al menos dos veces**: el dueño eligió esas voces para oírlas. Si una no habla,
+  `voz.py` no graba ni gasta nada y dice cuál falta.
+- `python herramientas/voz.py V --idioma es-MX` toma las voces del reparto del encargo, pide a Cartesia una intervención por
+  voz, las junta y escribe `voz/turnos.json`: de qué palabra a qué palabra habla cada personaje (`habla`), listo para el
+  `actores` de los planos. `--voces rey=laura,reina=ramon` manda sobre el reparto (para un encargo sin reparto, o para dar voz
+  a un personaje que nombraste tú). Las voces: las de la casa (`voz.py voces`) o cualquiera del catálogo (`voz.py catalogo
+  es-MX --genero f`). Dos personajes que se hablan, con voces que **se distingan de un vistazo** (género, edad o tono
+  distintos); las de la casa son todas masculinas.
 - Las reglas de ritmo y de duración (59,5 s en las plataformas) valen igual: la voz junta es la que se aprieta. Las respuestas
   rápidas, de una o dos palabras, dan el ritmo; el hueco entre dos intervenciones se recorta como cualquier pausa.
 - Solo habla en cada plano quien tiene la palabra: `habla: [...]` con sus tramos de `turnos.json`, y los demás, con la boca

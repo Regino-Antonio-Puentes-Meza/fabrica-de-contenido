@@ -21,6 +21,7 @@ from pathlib import Path
 
 from nucleo import (modelo_en_plan, AJUSTES, DATOS, ESFUERZOS, HERRAMIENTAS, MODELOS, PYTHON, RAIZ, VIDEOS, WINDOWS, corre, escribe_json, lee_json, lineas_json,
                     mata_arbol, slug, vivo)
+import formatos  # noqa: E402   (de herramientas/, que nucleo pone en la ruta)
 
 REDES = re.compile(r"(youtube\.com|youtu\.be|tiktok\.com|instagram\.com|facebook\.com|fb\.watch)", re.I)
 URL = re.compile(r"https?://\S+")
@@ -160,6 +161,17 @@ class Trabajos:
                 raise ErrorTrabajo("Ese nivel de esfuerzo no existe (bajo, medio o alto)")
             if (motivo := modelo_en_plan(modelo, self._plan_claude())):
                 raise ErrorTrabajo(motivo)
+            if not isinstance(idea.get("personajes") or [], list) or not all(isinstance(x, str) for x in idea.get("personajes") or []):
+                raise ErrorTrabajo("Los nombres de los personajes tienen que ser una lista de textos")
+            if "personajes" in idea and not idea.get("modo_voces"):
+                idea = {**idea, "modo_voces": "dialogo" if "," in str(idea.get("voz") or "") else "narrador"}
+            if "voz" in idea and idea.get("modo_voces"):
+                voces = [x for x in str(idea.get("voz") or "").split(",") if x.strip()]
+                if (fallo := formatos.valida_reparto(idea["modo_voces"], voces, idea.get("personajes") or [])):
+                    raise ErrorTrabajo(fallo)
+            estilo = idea.get("estilo") or (perfil["contenido"].get("estilo") if perfil else "2d") or "2d"
+            if not formatos.ESTILOS.get(estilo, {}).get("disponible"):
+                raise ErrorTrabajo(f"El estilo {formatos.ESTILOS.get(estilo, {}).get('nombre', estilo)} llega más adelante: de momento, 2D")
             url = URL.search(texto)
             fuente = url.group(0).rstrip(".,);") if url else ""
             if fuente and REDES.search(fuente):
@@ -181,6 +193,10 @@ class Trabajos:
                     args += ["--nicho", nicho[:200]]
                 if (idea.get("voz") or "").strip():
                     args += ["--voz", idea["voz"].strip()]
+                if idea.get("modo_voces") and idea["modo_voces"] != "narrador":
+                    args += ["--modo-voces", idea["modo_voces"]]
+                    if any(str(x).strip() for x in idea.get("personajes") or []):
+                        args += ["--personajes", ",".join(str(x).strip() for x in idea["personajes"])]
             if idea_txt:
                 args += ["--idea", idea_txt[:1500]]
             if fuente:

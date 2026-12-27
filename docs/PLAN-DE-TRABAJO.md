@@ -1,7 +1,13 @@
 # Plan de trabajo: voces y diálogo, expresiones, autoaprendizaje, motor pulido y estilo 3D
 
-Estado: **aprobado** el 27-12-2026, con las decisiones del final como quedan en «Lo decidido». En marcha: F0, F1 y la parte
-de F6 que va con F1.
+Estado: **aprobado** el 27-12-2026, con las decisiones del final como quedan en «Lo decidido».
+
+| Fase | Estado |
+|---|---|
+| F0 | Hecha: imágenes de referencia, prueba de fotograma repetible, skill `dev-motor` |
+| F1 | Hecha en código y pruebas; **falta el vídeo de prueba real** en cada modo (lo lanza el dueño) |
+| F6 (selector) | Hecho con F1: 2D y 3D en «Pronto», en el Estudio y en el perfil |
+| F2-F5 | Pendientes |
 
 ## Lo decidido (27-12-2026)
 
@@ -82,7 +88,7 @@ VOCES   [ Narrador ]  [ Diálogo ]  [ Diálogo con narrador ]
 
 Narrador               → 1 voz:                    Hernan
 Diálogo                → 2 o más, con su papel:    Mateo = Hernan · Lucía = Catalina
-Diálogo con narrador   → 1 narrador + 2 o más:     Narrador = Diego · Mateo = Hernan · Lucía = Catalina
+Diálogo con narrador   → 1 narrador + 1 o más:     Narrador = Diego · Mateo = Hernan · Lucía = Catalina
 ```
 
 - El nombre de cada personaje es opcional (si se deja vacío, lo pone el director). El botón dice el modo:

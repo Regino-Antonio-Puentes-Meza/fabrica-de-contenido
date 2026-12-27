@@ -61,6 +61,83 @@ TONOS = {
 PPS_MIN, PPS_IDEAL, PPS_MAX = 3.45, 3.7, 3.83
 LENTOS = ("es-419", "es-MX", "es-AR", "es-CO", "es-CL", "es-PE", "es-VE", "es-US")
 
+# Quién habla (el dueño, 27-12-2026: con dos voces marcadas solo sonaba la primera, porque nada decía que fuera un diálogo).
+# Se elige en el Estudio y en el perfil, y va en el encargo como "voces": {"modo", "narrador", "reparto": [{personaje, voz}]}.
+# `minimo`: cuántas voces hay que marcar (en «diálogo con narrador», la 1.ª es la del narrador).
+MODOS_VOCES = {
+    "narrador": {"nombre": "Narrador", "lema": "Una sola voz cuenta la historia", "minimo": 0},
+    "dialogo": {"nombre": "Diálogo", "lema": "Los personajes hablan entre ellos, sin narrador", "minimo": 2},
+    "dialogo_narrador": {"nombre": "Diálogo con narrador", "lema": "Un narrador cuenta y los personajes hablan", "minimo": 2},
+}
+# El estilo de la imagen (plan de trabajo, docs/PLAN-DE-TRABAJO.md: F5 y F6). El 3D se puede ver, pero no elegir, hasta
+# que el motor lo sepa hacer.
+ESTILOS = {
+    "2d": {"nombre": "2D", "lema": "Personajes de dibujo en un mundo 3D: el de siempre", "disponible": True},
+    "3d": {"nombre": "3D", "lema": "Dibujos animados 3D que se giran y andan de perfil y de espaldas", "disponible": False},
+}
+MAX_PERSONAJES = 6
+
+
+def clave_personaje(nombre: str) -> str:
+    """El nombre de un personaje como etiqueta del guion y del motor: «Lucía Pérez» -> «LUCIA_PEREZ» (sin tildes, sin espacios).
+    `voz.py` compara las etiquetas así, en minúsculas."""
+    import re
+    import unicodedata
+    s = unicodedata.normalize("NFD", str(nombre or "")).encode("ascii", "ignore").decode("ascii")
+    return re.sub(r"[^A-Za-z0-9]+", "_", s).strip("_").upper()
+
+
+def valida_reparto(modo: str, voces: list[str], personajes: list[str] | None = None) -> str:
+    """'' si el reparto vale; si no, qué falla, dicho para quien lo elige en el panel."""
+    if modo not in MODOS_VOCES:
+        return "Elige narrador, diálogo o diálogo con narrador"
+    voces = [v for v in voces if v]
+    if modo == "narrador" and len(voces) > 1:
+        return "Con narrador va una sola voz: para varias, elige «Diálogo»"
+    if modo == "dialogo" and len(voces) < 2:
+        return "Un diálogo necesita al menos dos voces, una por personaje"
+    if modo == "dialogo_narrador" and len(voces) < 2:
+        return "Elige la voz del narrador y al menos una más para los personajes"
+    if len(voces) > MAX_PERSONAJES + 1:
+        return f"Como mucho {MAX_PERSONAJES} personajes"
+    vistos = set()
+    for p in personajes or []:
+        p = str(p or "").strip()
+        if not p:
+            continue
+        k = clave_personaje(p)
+        # solo letras, espacios, guion y apóstrofo: el nombre acaba en la carta al director y en el guion
+        if not k or len(p) > 24 or not p[0].isalpha() or not all(c.isalpha() or c in " -'" for c in p):
+            return f"«{p}» no vale como nombre de personaje: una o dos palabras, sin signos"
+        if k == "NARRADOR":
+            return "«Narrador» no es un personaje: para eso está «Diálogo con narrador»"
+        if k in vistos:
+            return f"Dos personajes se llaman igual ({p})"
+        vistos.add(k)
+    return ""
+
+
+def reparto(modo: str, voces: list[str], personajes: list[str] | None = None) -> dict:
+    """Lo que va en `encargo["voces"]`. `personajes` son los nombres de los que hablan, en el orden de sus voces (sin el
+    narrador); un nombre vacío lo pone el director."""
+    voces = [v for v in voces if v]
+    nombres = [str(p or "").strip() for p in personajes or []]
+    if modo not in MODOS_VOCES or modo == "narrador":
+        return {"modo": "narrador", "narrador": voces[0] if voces else "", "reparto": []}
+    narrador, resto = (voces[0], voces[1:]) if modo == "dialogo_narrador" else ("", voces)
+    return {"modo": modo, "narrador": narrador,
+            "reparto": [{"personaje": nombres[i] if i < len(nombres) else "", "voz": v} for i, v in enumerate(resto)]}
+
+
+def voces_de(encargo: dict) -> dict:
+    """El reparto de un encargo. Uno de antes (solo `voz`, una o varias separadas por comas) es de narrador, como siempre:
+    con varias, el director decidía, y así se sigue leyendo."""
+    v = encargo.get("voces")
+    if isinstance(v, dict) and v.get("modo") in MODOS_VOCES:
+        return v
+    return {"modo": "narrador", "narrador": (str(encargo.get("voz") or "").split(",")[0]).strip(), "reparto": [],
+            "antiguo": True}
+
 
 class ErrorFormato(ValueError):
     pass
@@ -202,6 +279,12 @@ def main() -> int:
         print("tonos:")
         for k, t in TONOS.items():
             print(f"  {k:11} {t['carta']}")
+        print("voces:")
+        for k, m in MODOS_VOCES.items():
+            print(f"  {k:17} {m['nombre']:22} {m['lema']}")
+        print("estilos:")
+        for k, e in ESTILOS.items():
+            print(f"  {k:4} {e['lema']}{'' if e['disponible'] else ' (pronto)'}")
         return 0
     video = Path(sys.argv[1]).resolve()
     if not (video / "encargo.json").is_file():

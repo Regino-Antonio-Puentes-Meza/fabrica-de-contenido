@@ -1,8 +1,12 @@
 """La fábrica de contenido: del encargo al vídeo, con un agente de Claude que lo hace todo.
 
     python fabrica.py nuevo <nombre> --idioma es-ES|es-MX|en --nicho "<de qué>" [--idea "<la idea>"] [--fuente <url o fichero>]
-                                     [--duracion 58] [--voz <nombre>] [--modelo claude-opus-5-5|claude-opus-5-6|claude-sonnet-5-6|claude-fable-5-2]   (Opus 5.5, si no se dice)
+                                     [--duracion 58] [--voz <nombre>[,<nombre>…]] [--modelo claude-opus-5-5|claude-opus-5-6|claude-sonnet-5-6|claude-fable-5-2]   (Opus 5.5, si no se dice)
                                      [--esfuerzo low|medium|high]   (alto, si no se dice)
+                                     [--modo-voces narrador|dialogo|dialogo_narrador --personajes "Mateo,Lucía"]   quién habla:
+                                         un narrador (la 1.ª voz de --voz), un diálogo (una voz por personaje, en orden) o un
+                                         narrador (la 1.ª) y los personajes (las demás); los nombres, opcionales, en el orden de sus voces
+                                     [--estilo 2d|3d]   el estilo de la imagen (2d, el de siempre; 3d, pronto)
                                      [--plataformas youtube,tiktok,instagram,facebook|ninguna]   dónde se publicará (las cuatro)
                                      [--formato vertical|horizontal|cuadrado|retrato|libre --ancho 1920 --alto 1080]
                                      [--duracion-max 59.5]   el tope (con plataformas, 59,5 como mucho: vertical y < 60 s)
@@ -139,6 +143,17 @@ def nuevo() -> int:
     tono = _arg("--tono") or "jugueton"
     if tono not in formatos.TONOS:
         sys.exit(f"--tono: {', '.join(formatos.TONOS)}")
+    voces = [v.strip() for v in (_arg("--voz") or "").split(",") if v.strip()]
+    personajes = [p.strip() for p in (_arg("--personajes") or "").split(",")]
+    # sin --modo-voces, como antes: un narrador (con varias voces, la 1.ª; el director decidía)
+    modo_voces = _arg("--modo-voces") or "narrador"
+    if (fallo := formatos.valida_reparto(modo_voces, voces if modo_voces != "narrador" else voces[:1], personajes)):
+        sys.exit(f"--modo-voces: {fallo}")
+    estilo = _arg("--estilo") or "2d"
+    if estilo not in formatos.ESTILOS:
+        sys.exit(f"--estilo: {', '.join(formatos.ESTILOS)}")
+    if not formatos.ESTILOS[estilo]["disponible"]:
+        sys.exit(f"--estilo {estilo}: todavía no se puede (docs/PLAN-DE-TRABAJO.md)")
     perfil = {}
     if _arg("--perfil"):                            # lo que el panel copia del perfil del canal (una instantánea)
         try:
@@ -171,7 +186,8 @@ def nuevo() -> int:
                **medida,
                "contenido": {"tipo": contenido, "descripcion": descripcion},
                "tono": {"clave": tono, "nota": (_arg("--tono-nota") or "").strip()[:300]},
-               "voz": _arg("--voz") or "", "modelo": _arg("--modelo", MODELO) or MODELO, "esfuerzo": _arg("--esfuerzo", "high") or "high",
+               "voz": _arg("--voz") or "", "voces": formatos.reparto(modo_voces, voces, personajes), "estilo": estilo,
+               "modelo": _arg("--modelo", MODELO) or MODELO, "esfuerzo": _arg("--esfuerzo", "high") or "high",
                "plataformas": plataformas,
                "publicar": {k: v for k, v in (perfil.get("publicar") or {}).items() if k in plataformas and isinstance(v, dict)},
                "perfil": {k: perfil[k] for k in ("id", "nombre") if isinstance(perfil.get(k), str)},
@@ -286,6 +302,38 @@ def _entorno(cuenta: Path | None, modelo: str = MODELO) -> dict:
     return env
 
 
+def _carta_voces(e: dict, rel: str) -> list[str]:
+    """Quién habla, cuando el encargo pide un diálogo (el dueño, 27-12-2026: con dos voces marcadas solo sonaba la primera,
+    porque nada decía que fuera un diálogo). Con narrador, nada: es lo de siempre."""
+    v = formatos.voces_de(e)
+    if v["modo"] == "narrador":
+        return []
+    rep = v["reparto"]
+    nombrados = [x for x in rep if x["personaje"]]
+    quien = []
+    for i, x in enumerate(rep, 1):
+        quien.append(f"`[{formatos.clave_personaje(x['personaje'])}]` ({x['personaje']}) con la voz «{x['voz']}»" if x["personaje"]
+                     else f"el {i}.º personaje que hable con la voz «{x['voz']}» (su nombre lo eliges tú)")
+    lineas = [
+        "**Este vídeo es un diálogo** (lo eligió quien lo encarga, y manda sobre lo que diga la skill de un solo narrador): "
+        + ("un narrador cuenta y los personajes hablan entre sus frases. " if v["modo"] == "dialogo_narrador"
+           else "lo cuentan los personajes hablando entre ellos, sin narrador. ")
+        + "Los que hablan: " + "; ".join(quien) + "."
+        + (f" El narrador es `[NARRADOR]`, con la voz «{v['narrador']}», y no dice más de 6 de cada 10 palabras."
+           if v["modo"] == "dialogo_narrador" else ""),
+        "En `guion.txt`, cada línea empieza por la etiqueta de quien habla (`formato/CONTENIDOS.md` § Varios personajes). "
+        "**Habla cada personaje del reparto, al menos dos veces**, y con su voz: en el plan de planos y en la escena, el actor "
+        "que habla lleva el nombre de su etiqueta en minúsculas.",
+        f"En la puerta 3, `python herramientas/voz.py {rel} --idioma {e['idioma']}` toma el reparto del encargo sola (no le "
+        "pases `--voz`)"
+        + (". Si nombras tú a los personajes, dile qué voz lleva cada uno: `--voces " + ",".join(
+            f"<nombre>={x['voz']}" for x in rep if not x["personaje"]) + "`" if len(nombrados) < len(rep) else "")
+        + ". `voz.py` no graba (ni gasta) si una voz del reparto no habla: entonces se arregla el guion, no la voz.",
+        "",
+    ]
+    return lineas
+
+
 def _carta(video: Path, continuar: bool, hasta: int = 8) -> str:
     e = json.loads((video / "encargo.json").read_text(encoding="utf-8"))
     rel = video.relative_to(RAIZ).as_posix()
@@ -317,6 +365,7 @@ def _carta(video: Path, continuar: bool, hasta: int = 8) -> str:
         ]
     if r["tono"] != "jugueton" or r["tono_nota"]:
         lineas += [f"El tono: {r['tono_carta']}." + (f" Además: {r['tono_nota']}." if r["tono_nota"] else ""), ""]
+    lineas += _carta_voces(e, rel)
     if publicacion.fijos(video) and any(f["hashtags"] or f["firma"] for f in publicacion.fijos(video).values()):
         lineas += [f"El canal pone hashtags fijos o una firma en sus textos: antes de escribir `publicacion.json`, mira "
                    f"`python herramientas/publicacion.py huecos {rel}` (cuántos hashtags te quedan en cada plataforma).", ""]

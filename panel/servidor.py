@@ -45,6 +45,7 @@ from costes import Costes  # noqa: E402
 from trabajos import ErrorTrabajo, Trabajos, maquina  # noqa: E402
 from videos import Estados, foto_de, ultima_foto  # noqa: E402
 import esquema  # noqa: E402
+import formatos  # noqa: E402
 import ayuda  # noqa: E402
 from perfiles import ErrorPerfil, Perfiles, Programador, proximos  # noqa: E402
 
@@ -144,7 +145,9 @@ def inicio() -> dict:
             "claves": estado_claves(), "claude": CUENTAS.estado_claude(), "videos": v, "costes": COSTES.resumen(v),
             "onboarding": onboarding(), "avisos": TRABAJOS.avisos[-10:], "ahora": time.time(), "nichos": generador.lista(), "sonidos": sonidos(),
             "a_la_vez": {m: TRABAJOS.a_la_vez(m) for m in MODELOS}, "maquina": maquina(), "tiempos": ESTADOS.tiempos(), "empuje": empuje.clave_publica(),
-            "perfiles": [resumen_perfil(p) for p in PERFILES.lista()]}
+            "perfiles": [resumen_perfil(p) for p in PERFILES.lista()],
+            "modos_voces": {k: {"nombre": m["nombre"], "lema": m["lema"], "minimo": m["minimo"]} for k, m in formatos.MODOS_VOCES.items()},
+            "estilos": formatos.ESTILOS}
 
 
 def ajustes_malos(cambios: dict) -> str:
@@ -176,7 +179,6 @@ def ajustes_malos(cambios: dict) -> str:
 def _fijo_de(p: dict) -> list[list[str]]:
     """Lo que el perfil pone en cada vídeo y el Estudio no deja cambiar, ya en palabras: [[qué, valor], ...]. Para que se vea
     desde el Estudio con qué se va a hacer el vídeo, sin ir a Configuración."""
-    import formatos
     import plataformas as _plataformas
     f = p["formato"]
     forma = (formatos.FORMATOS.get(f["clave"]) or {}).get("nombre") or f["clave"]
@@ -197,6 +199,8 @@ def _fijo_de(p: dict) -> list[list[str]]:
 def resumen_perfil(p: dict) -> dict:
     """Lo que el Estudio necesita de un perfil para encargar con él (el perfil entero, en /api/perfiles)."""
     return {"id": p["id"], "nombre": p["nombre"], "idioma": p["canal"]["idioma"], "voz": p["canal"]["voz"], "nicho": p["canal"]["nicho"], "esfuerzo": p["costes"].get("esfuerzo") or "high",
+            "modo_voces": p["canal"].get("modo_voces") or "narrador", "personajes": list(p["canal"].get("personajes") or []),
+            "estilo": p["contenido"].get("estilo") or "2d",
             "modelo": p["costes"]["modelo"], "formato": p["formato"], "plataformas": p["plataformas"]["activas"],
             "contenido": p["contenido"]["tipo"], "programacion": p["programacion"]["activa"], "fijo": _fijo_de(p),
             "categorias": list(p["canal"].get("categorias") or [])}

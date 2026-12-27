@@ -84,9 +84,12 @@ otro lado o se cambia, y se dice en el informe), o el hecho central tiene una so
 3. Escribe el guion con la tabla del § 3.3 de la biblia, en el idioma del encargo y con sus reglas (§ 3.6): escrito de
    primeras en ese idioma, no traducido.
 4. `V/guion.txt`: **solo lo que dice la voz, una frase por línea**, sin acotaciones ni títulos. Las cifras, en letra («doce
-   metros», «thirty-nine feet»), para que la voz no las lea a su manera. Solo si el encargo pide **varios personajes con
-   voz propia**, cada línea empieza por `[PERSONAJE]` (el mismo nombre que el actor del plano) y la voz da a cada uno la suya
-   (`formato/CONTENIDOS.md` § Varios personajes); sin etiquetas, un solo narrador, como siempre.
+   metros», «thirty-nine feet»), para que la voz no las lea a su manera. **Quién habla lo dice el encargo** (`voces.modo`;
+   `python herramientas/formatos.py` los enseña): `narrador` (lo de siempre, sin etiquetas), `dialogo` (solo los personajes)
+   o `dialogo_narrador` (`[NARRADOR]` y los personajes). En un diálogo, cada línea empieza por `[PERSONAJE]` (el mismo nombre
+   que el actor del plano, en minúsculas y sin tildes: `[LUCÍA]` es `lucia`), **habla cada personaje del reparto al menos dos
+   veces**, y los nombres que trae el encargo se usan tal cual (`formato/CONTENIDOS.md` § Varios personajes). Un encargo de
+   antes, sin `voces`, es de narrador.
 5. `V/guion.md`: los tres ganchos y por qué ganó uno, el guion con su tramo al lado de cada frase (gancho, situación, burla,
    escalada, pregunta, mecanismo, remate) y la cuenta de palabras (`wc -w V/guion.txt`: se cuenta con la orden, no a ojo).
 6. Llama al **`verificador`** con el nombre del vídeo y aplica sus correcciones (`V/verificacion.md`).
@@ -101,11 +104,15 @@ tramo de su guía); la última frase no es el remate; o el verificador dice «no
 ```bash
 python herramientas/voz.py V --idioma <el del encargo>        # la voz de la casa de ese acento (o --voz <nombre>: voz.py voces;
                                                              # fuera de es-ES, es-MX y en: python herramientas/idiomas.py voces <acento>)
-# con personajes ([REY] ...): --voces rey=laura,reina=ramon   (buscar: python herramientas/voz.py catalogo es-MX --genero f)
-# si el encargo trae varias voces (`voz`: «laura,ramon», las que el dueño marcó en el panel, por orden), pásalas tal cual con
-# --voz laura,ramon: la 1.ª es la del primer personaje que habla, la 2.ª la del segundo… (un solo narrador usa la 1.ª)
+# un encargo de diálogo: el reparto (`voces` del encargo) lo toma voz.py solo, sin --voz. Si nombraste tú a un personaje que
+# el encargo dejaba sin nombre, di su voz: --voces marcos=alonso. Sin eso, las voces sin nombre van por orden de aparición
+# un encargo de narrador con varias voces de antes (solo `voz`): --voz con la 1.ª
 # deja V/voz/turnos.json: el `habla` de cada personaje, para pegarlo en sus `actores` (los tramos de palabras ya vienen hechos)
 ```
+
+En un diálogo, `voz.py` **sale con 4 sin grabar ni gastar** si una voz del reparto no habla en el guion (o si el guion no
+lleva etiquetas): se arregla el guion (puerta 2) y se vuelve a lanzar. Los avisos (un personaje que habla una sola vez, un
+narrador que se come el diálogo) no paran, pero se arreglan si el guion lo permite.
 
 Dice cuántas palabras, a qué ritmo y cuánto dura. `V/voz/palabras.json` es la marca de tiempo de cada palabra
 (`[{i, texto, ini, fin}]`): **todo lo demás se sincroniza con el índice `i` de la palabra**, no con segundos escritos a mano.

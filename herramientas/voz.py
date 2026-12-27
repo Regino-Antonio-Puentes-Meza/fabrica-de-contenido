@@ -24,7 +24,13 @@ que cambie). `--voces personaje=voz,...` elige las voces: un nombre de las de la
 catálogo (`voz.py catalogo`) o un id; se recuerdan en voz.json. A quien no se le diga, se le da una distinta de las de la casa.
 Se juntan con un hueco corto (las pausas se recortan igual que siempre) y se escribe voz/turnos.json con quién habla en qué
 palabras: su `habla` es lo que va en `actores: { rey: { habla: [...] } }` del plano (motor/API.md). Sin etiquetas, todo va
-como siempre, con una sola voz.
+como siempre, con una sola voz. Las etiquetas se leen sin tildes ni mayúsculas: `[LUCÍA]` y `[Lucia]` son `lucia`.
+
+**El reparto del encargo** (`"voces"` en encargo.json, lo que se eligió en el panel: narrador, diálogo o diálogo con
+narrador). En un diálogo, las voces salen de ahí solas (`--voces` y `--voz` mandan sobre él) y, antes de llamar a Cartesia,
+se comprueba que **cada voz del reparto habla**: si una no, no se graba ni se gasta nada y sale con 4 diciendo cuál falta
+(se arregla el guion). También avisa, sin parar, de un personaje que habla una sola vez y de un narrador que dice más de 6
+de cada 10 palabras.
 
 Lee `<carpeta>/guion.txt` (lo que se dice, tal cual; las cifras, mejor en letra) y escribe en `<carpeta>/voz/`:
   voz-cartesia.wav, palabras-cartesia.json   lo que devolvió Cartesia, sin tocar (apretar otra vez no la vuelve a llamar)
@@ -71,6 +77,7 @@ ACELERA_MAX = 1.12      # y cuánto más, encima, para que un vídeo que se pasa
 ATEMPO_TOPE = 1.46      # ATEMPO_MAX x ACELERA_MAX: de ahí no pasa nunca
 COLA = 0.35             # lo que dura el vídeo después de la última palabra (el mismo de mezcla.py)
 import idiomas  # noqa: E402
+import formatos  # noqa: E402
 # el ritmo de la casa, en los tres idiomas medidos; en los demás la voz va a su ritmo natural (con las pausas recortadas) y solo
 # se acelera para caber en el tope
 PPS = {k: i["pps"] for k, i in idiomas.IDIOMAS.items()}
@@ -269,6 +276,11 @@ ETIQUETA = re.compile(r"^\s*\[([^\[\]]{1,40})\]\s*(.*)$")
 HUECO_TURNO = 0.15          # segundos de silencio entre dos intervenciones (las pausas largas se recortan después, como siempre)
 
 
+def _clave(nombre: str) -> str:
+    """La etiqueta de un personaje como la usan el guion, turnos.json y el motor: «Lucía» y «LUCIA» son `lucia`."""
+    return formatos.clave_personaje(nombre).lower()
+
+
 def turnos_de(guion: str) -> list[dict]:
     """Las intervenciones de un guion con `[PERSONAJE] texto`: [{personaje, texto}]. Sin ninguna etiqueta, [] (una sola voz).
     Una línea sin etiqueta sigue con el último que habló (o con `narrador`, si va antes de todas)."""
@@ -279,7 +291,7 @@ def turnos_de(guion: str) -> list[dict]:
     for x in lineas:
         m = ETIQUETA.match(x)
         if m:
-            quien, x = m.group(1).strip().lower(), m.group(2).strip()
+            quien, x = _clave(m.group(1)) or m.group(1).strip().lower(), m.group(2).strip()
         if not x:
             continue
         if turnos and turnos[-1]["personaje"] == quien:
@@ -296,8 +308,55 @@ def _pares(valor: str | None) -> dict[str, str]:
         if "=" in par:
             k, v = par.split("=", 1)
             if k.strip() and v.strip():
-                salida[k.strip().lower()] = v.strip()
+                salida[_clave(k) or k.strip().lower()] = v.strip()
     return salida
+
+
+def reparto_del_encargo(video: Path) -> dict:
+    """Lo que el encargo dice de quién habla (formatos.voces_de): {modo, pedidas {personaje: voz}, grupo [voces sin nombre, en
+    orden], esperadas [(quién, voz)]: cada voz que tiene que sonar}. Un encargo de narrador (o de antes): modo «narrador»."""
+    e = json.loads((video / "encargo.json").read_text(encoding="utf-8")) if (video / "encargo.json").is_file() else {}
+    v = formatos.voces_de(e)
+    salida = {"modo": v["modo"], "pedidas": {}, "grupo": [], "esperadas": []}
+    if v["modo"] == "narrador":
+        return salida
+    if v["modo"] == "dialogo_narrador" and v.get("narrador"):
+        salida["pedidas"]["narrador"] = v["narrador"]
+        salida["esperadas"].append(("el narrador", v["narrador"]))
+    for x in v.get("reparto") or []:
+        if x.get("personaje"):
+            salida["pedidas"][_clave(x["personaje"])] = x["voz"]
+            salida["esperadas"].append((x["personaje"], x["voz"]))
+        else:
+            salida["grupo"].append(x["voz"])
+            salida["esperadas"].append((f"un personaje con la voz {x['voz']}", x["voz"]))
+    return salida
+
+
+def comprueba_reparto(modo: str, esperadas: list[tuple[str, str]], turnos: list[dict], voces: dict[str, tuple[str, str]],
+                      idioma: str) -> tuple[list[str], list[str]]:
+    """(lo que falta, avisos). Falta: una voz del reparto que nadie dice. Avisos: un personaje que habla una sola vez y un
+    narrador que se come el diálogo (más de 6 de cada 10 palabras). Antes de llamar a Cartesia: no se gasta en un guion que no
+    vale."""
+    if modo == "narrador":
+        return [], []
+    if not turnos:
+        return ["el guion no lleva etiquetas [PERSONAJE] al principio de las líneas, y el encargo pide un diálogo"], []
+    suenan = {i for p, (_, i) in voces.items()}
+    falta = [f"{quien} (voz «{voz}»)" for quien, voz in esperadas if _voz_de(idioma, voz)[1] not in suenan]
+    avisos = []
+    veces: dict[str, int] = {}
+    palabras: dict[str, int] = {}
+    for t in turnos:
+        veces[t["personaje"]] = veces.get(t["personaje"], 0) + 1
+        palabras[t["personaje"]] = palabras.get(t["personaje"], 0) + len(t["texto"].split())
+    avisos += [f"{p} habla una sola vez (lo bueno es dos o más)" for p, n in veces.items() if n < 2 and p != "narrador"]
+    total = sum(palabras.values()) or 1
+    if modo == "dialogo_narrador" and palabras.get("narrador", 0) / total > 0.6:
+        avisos.append(f"el narrador dice el {palabras['narrador'] / total:.0%} de las palabras (lo bueno es 6 de cada 10 o menos)")
+    if modo == "dialogo" and "narrador" in veces:
+        avisos.append("hay líneas de [NARRADOR] y el encargo pide un diálogo sin narrador")
+    return falta, avisos
 
 
 def asigna_voces(idioma: str, personajes: list[str], pedidas: dict[str, str], previas: dict[str, str],
@@ -421,9 +480,21 @@ def main() -> None:
     turnos = turnos_de(crudo)
     cruda, crudas = dvoz / "voz-cartesia.wav", dvoz / "palabras-cartesia.json"
     voces: dict[str, tuple[str, str]] = {}
+    rep = reparto_del_encargo(video)
+    if turnos or rep["modo"] != "narrador":
+        # lo que se pida aquí manda sobre el reparto del encargo; el encargo, sobre la vez anterior
+        grupo = [x.strip() for x in (_arg("--voz") or "").split(",") if x.strip()] or rep["grupo"]
+        voces = asigna_voces(idioma, list(dict.fromkeys(t["personaje"] for t in turnos)), {**rep["pedidas"], **_pares(_arg("--voces"))},
+                             ficha.get("voces") or {}, grupo)
+        falta, avisos = comprueba_reparto(rep["modo"], rep["esperadas"], turnos, voces, idioma)
+        for a in avisos:
+            print(f"  ⚠ {a}")
+        if falta:
+            print(f"✗ {video.name}: el encargo pide un diálogo y en este guion no habla: " + "; ".join(falta) + ". No se ha "
+                  "grabado nada (ni gastado): cada personaje del reparto tiene que tener líneas con su etiqueta en guion.txt "
+                  "(formato/CONTENIDOS.md § Varios personajes). Arregla el guion y vuelve a lanzar.")
+            sys.exit(4)
     if turnos:
-        voces = asigna_voces(idioma, list(dict.fromkeys(t["personaje"] for t in turnos)), _pares(_arg("--voces")),
-                             ficha.get("voces") or {}, [x.strip() for x in (_arg("--voz") or "").split(",") if x.strip()])
         nombre, voz_id = " + ".join(f"{p}: {n}" for p, (n, _) in voces.items()), "dialogo"
         texto = " ".join(t["texto"] for t in turnos)
         pcm, palabras, llamadas = ensambla(turnos, voces, idioma, dvoz, "--rehacer" in sys.argv)

@@ -1426,6 +1426,27 @@ select.entrada.mini { background-position: right 8px center; background-size: 14
 .mv-ic svg.i { width: 14px; height: 14px; }
 .mv-ic.vacio { cursor: default; pointer-events: none; }
 .mv-auto { margin: 4px 8px 0; font-size: 12.5px; }
+/* quién habla: narrador, diálogo o diálogo con narrador (arriba del menú: decide cuántas voces se eligen y para qué) */
+.mv-modo { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 6px 14px 8px; }
+.mv-modo small { font-size: 12px; line-height: 1.35; }
+/* el papel de cada voz ocupa la misma caja que el nombre de un personaje: así la columna queda alineada */
+.mv-rol { flex: 0 1 150px; min-width: 0; box-sizing: border-box; height: 26px; margin: 0; display: inline-flex; align-items: center; justify-content: center;
+  font: 700 11.5px var(--sans); font-style: normal; color: var(--acento-texto); background: rgb(var(--acento-rgb) / .12);
+  border: 1px solid rgb(var(--acento-rgb) / .35); border-radius: 8px; }
+.mv-nombre { flex: 0 1 150px; min-width: 0; box-sizing: border-box; height: 26px; padding: 0 8px; border-radius: 8px; border: 1px solid var(--line2); background: rgb(var(--hondo-rgb) / .55);
+  color: var(--text); font: 600 12.5px var(--sans); outline: none; }
+.mv-orden:has(.mv-nombre, .mv-rol) { max-height: min(176px, 26vh); }
+/* el hueco de la flecha en la primera fila: del tamaño de un botón (sin esto medía 36×52 y estiraba la fila) */
+.mv-orden li .mv-ic.vacio { flex: none; width: 24px; height: 24px; padding: 0; margin: 0; }      /* y sin el margen de .app.estudio .vacio (la del Estudio vacío) */
+.mv-nombre:focus { border-color: rgb(var(--acento-rgb) / .6); }
+.mv-nombre::placeholder { color: var(--faint); font-weight: 500; }
+.mv-falta { margin: 6px 8px 0; font-size: 12.5px; font-weight: 650; color: var(--amarillo-texto); }
+.sel-btn .nom b.mal { color: var(--amarillo-texto); }
+.comp-barra .estim.mal { color: var(--amarillo-texto); }
+/* el estilo de la imagen (2D, y 3D en «Pronto») */
+.estilo-segm button { padding: 7px 11px; }
+.estilo-segm button small { font-size: 10.5px; padding: 0 6px; border-radius: 99px; background: var(--s2); opacity: 1; }
+.conf-estilo { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
 .menu-pop button:focus-visible { outline: 2px solid var(--amber); outline-offset: -2px; }
 .ruta { display: block; max-width: 100%; padding: 7px 10px; border-radius: 9px; border: 1px solid var(--line2); background: rgb(var(--hondo-rgb) / .55);
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }

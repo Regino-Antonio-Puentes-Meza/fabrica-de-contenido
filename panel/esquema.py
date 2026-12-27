@@ -47,8 +47,15 @@ CAMPOS = [
     {"ruta": "canal.idioma", "seccion": "canal", "tipo": "elige", "opciones": "idiomas", "titulo": "Idioma y acento",
      "defecto": "es-ES", "ayuda": "En qué idioma y con qué acento habla el narrador, y en qué idioma se escriben los textos."},
     {"ruta": "canal.voz", "seccion": "canal", "tipo": "voz", "titulo": "Voces", "defecto": "",
-     "ayuda": "Una voz para el narrador o varias, en orden, para los personajes de un diálogo (la primera, el primero que habla). "
-              "Sin ninguna: la de la casa. Son del idioma de arriba: si lo cambias, elige otra vez."},
+     "ayuda": "Quién habla: un narrador (una voz; sin ninguna, la de la casa), un diálogo (una voz por personaje, al menos "
+              "dos, y si quieres sus nombres) o un diálogo con narrador (la primera voz es la del narrador y las demás, de los "
+              "personajes). En un diálogo habla cada voz elegida: si el guion se deja una, el vídeo se para antes de gastar en "
+              "imagen. Son del idioma de arriba: si lo cambias, elige otra vez."},
+    # los dos van dentro del campo de las voces (el formulario no los enseña aparte)
+    {"ruta": "canal.modo_voces", "seccion": "canal", "tipo": "elige", "opciones": "modos_voces", "titulo": "Quién habla",
+     "defecto": "narrador", "oculto": True, "ayuda": "Narrador, diálogo o diálogo con narrador (en el campo Voces)."},
+    {"ruta": "canal.personajes", "seccion": "canal", "tipo": "nombres", "titulo": "Nombres de los personajes", "defecto": [],
+     "oculto": True, "ayuda": "Opcionales, en el orden de sus voces (en el campo Voces). Sin nombre, lo pone el director."},
     # -- contenido y tono
     {"ruta": "contenido.tipo", "seccion": "contenido", "tipo": "elige", "opciones": "contenidos", "titulo": "Qué se cuenta",
      "defecto": "historia", "ayuda": "La historia con mecanismo es la fórmula de la casa. Los demás tienen su propia guía "
@@ -61,6 +68,10 @@ CAMPOS = [
      "ayuda": "Cómo suena el guion. El de la casa es juguetón."},
     {"ruta": "tono.nota", "seccion": "contenido", "tipo": "texto", "titulo": "Un matiz del tono", "max_largo": 300, "defecto": "",
      "ayuda": "Opcional: «nada de bromas sobre la competencia», «tutea siempre»…"},
+    {"ruta": "contenido.estilo", "seccion": "contenido", "tipo": "estilo", "opciones": "estilos", "titulo": "Estilo de imagen",
+     "defecto": "2d", "ayuda": "2D es el de siempre: personajes de dibujo en un mundo 3D. El 3D (dibujos animados 3D que se "
+                               "giran y andan de perfil y de espaldas) llega más adelante; mientras, sale como «Pronto». En el "
+                               "Estudio se puede cambiar para un vídeo."},
     # -- formato
     {"ruta": "formato.clave", "seccion": "formato", "tipo": "elige", "opciones": "formatos", "titulo": "Formato", "defecto": "vertical",
      "ayuda": "Con plataformas marcadas, solo vertical 9:16 (lo que piden Shorts, TikTok y Reels). Para otro tamaño, quita "
@@ -124,6 +135,8 @@ def _catalogos() -> dict[str, dict]:
                         for k, p in _plataformas.PLATAFORMAS.items()},
         "modos": MODOS,
         "dias": {k: {"nombre": v} for k, v in DIAS.items()},
+        "modos_voces": {k: {"nombre": m["nombre"], "lema": m["lema"], "minimo": m["minimo"]} for k, m in formatos.MODOS_VOCES.items()},
+        "estilos": {k: {"nombre": e["nombre"], "lema": e["lema"], "disponible": e["disponible"]} for k, e in formatos.ESTILOS.items()},
     }
 
 
@@ -203,9 +216,15 @@ def valida(perfil: dict) -> tuple[dict, dict[str, str]]:
                 v = v.strip()
                 if len(v) > c.get("max_largo", 500):
                     raise ValueError(f"como mucho {c.get('max_largo', 500)} caracteres")
-            elif t == "elige":
+            elif t in ("elige", "estilo"):
                 if v not in cats[c["opciones"]]:
                     raise ValueError("no es una de las opciones")
+                if t == "estilo" and not cats[c["opciones"]][v].get("disponible", True):
+                    raise ValueError(f"el estilo {cats[c['opciones']][v]['nombre']} llega más adelante: de momento, 2D")
+            elif t == "nombres":
+                if not isinstance(v, list) or not all(isinstance(x, str) for x in v):
+                    raise ValueError("una lista de nombres")
+                v = [x.strip() for x in v][:formatos.MAX_PERSONAJES]
             elif t == "varios":
                 if not isinstance(v, list) or any(x not in cats[c["opciones"]] for x in v):
                     raise ValueError("alguna no es de las opciones")
@@ -243,6 +262,12 @@ def valida(perfil: dict) -> tuple[dict, dict[str, str]]:
             v = json_copia(c["defecto"])
         pon(limpio, r, v)
     # lo que depende de varios campos
+    canal = limpio["canal"]
+    if toma(perfil, "canal.modo_voces") is None and "," in canal["voz"]:
+        canal["modo_voces"] = "dialogo"         # un perfil de antes con varias voces: eran los personajes de un diálogo
+    voces = [x for x in canal["voz"].split(",") if x.strip()]
+    if (fallo := formatos.valida_reparto(canal["modo_voces"], voces, canal["personajes"])):
+        errores.setdefault("canal.voz", fallo)
     fmt = limpio["formato"]
     activas = limpio["plataformas"]["activas"]
     try:

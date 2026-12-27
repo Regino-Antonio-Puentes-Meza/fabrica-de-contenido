@@ -162,7 +162,15 @@ def args_de(perfil: dict, idea: dict | None = None) -> list[str]:
     idea = idea or {}
     p = perfil
     idioma = idea.get("idioma") or p["canal"]["idioma"]
-    voz = (idea.get("voz") or "").strip() if "voz" in idea else (p["canal"]["voz"] if idioma == p["canal"]["idioma"] else "")
+    mismo = idioma == p["canal"]["idioma"]
+    if "voz" in idea:                       # lo que se eligió en el Estudio para este vídeo
+        voz = (idea.get("voz") or "").strip()
+        modo = idea.get("modo_voces") or ("dialogo" if "," in voz else "narrador")
+        personajes = idea.get("personajes") or []
+    else:                                   # lo del perfil (sus voces son de su idioma: con otro, la de la casa)
+        voz = p["canal"]["voz"] if mismo else ""
+        modo = p["canal"].get("modo_voces") or "narrador" if mismo else "narrador"
+        personajes = p["canal"].get("personajes") or [] if mismo else []
     args = ["--idioma", idioma, "--modelo", idea.get("modelo") or p["costes"]["modelo"],
             "--esfuerzo", idea.get("esfuerzo") or p["costes"].get("esfuerzo") or "high"]
     nicho = (idea.get("nicho") or "").strip() or p["canal"]["nicho"]
@@ -170,6 +178,11 @@ def args_de(perfil: dict, idea: dict | None = None) -> list[str]:
         args += ["--nicho", nicho[:200]]
     if voz:
         args += ["--voz", voz]
+    if modo != "narrador":
+        args += ["--modo-voces", modo]
+        if any(str(x).strip() for x in personajes):
+            args += ["--personajes", ",".join(str(x).strip() for x in personajes)]
+    args += ["--estilo", idea.get("estilo") or p["contenido"].get("estilo") or "2d"]
     f = p["formato"]
     activas = p["plataformas"]["activas"]
     args += ["--plataformas", ",".join(activas) if activas else "ninguna", "--formato", f["clave"],
