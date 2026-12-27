@@ -89,7 +89,8 @@ sys.path.insert(0, str(HERRAMIENTAS))
 import idiomas as _idiomas  # noqa: E402
 IDIOMAS = {k: {"nombre": i["nombre"], "corto": i["corto"], "idioma": i["idioma"], "nativo": i["nativo"], "acento": i["acento"],
                "bandera": i["bandera"], "guion": i["guion"]} for k, i in _idiomas.IDIOMAS.items()}
-# Los planes de Claude por su `rateLimitTier` (lo que guarda el CLI en .credentials.json). El precio es editable en Ajustes.
+# Los planes de Claude por su `rateLimitTier`: el que dice Claude en cada lectura del uso (costes.lee_plan) o, si no
+# contesta, el que guardó el CLI en .credentials.json al iniciar sesión.
 PLANES_CLAUDE = {
     "pro": {"nombre": "Pro", "precio": 20.0},
     "max_5x": {"nombre": "Max 5x", "precio": 100.0},

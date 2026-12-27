@@ -260,6 +260,13 @@ for tipo in ("pro", "max"):
             t.lanza("con-fable", 3); salida["pro_lanza"] = "lanzado"
         except trabajos.ErrorTrabajo as e:
             salida["pro_lanza"] = str(e)
+# una cuenta que acaba de pasar de Pro a Max: su sesión aún dice «pro», pero lo que dice Claude ahora manda
+import costes
+(carpeta / ".credentials.json").write_text(json.dumps({"claudeAiOauth": {"subscriptionType": "pro", "rateLimitTier": "default_claude_pro"}}))
+costes._PLAN_VIVO[carpeta.resolve().name] = {"tipo": "max", "tier": "default_claude_max_20x"}
+salida["vivo"] = t._plan_claude()
+salida["vivo_precio"] = costes.plan_actual(carpeta)["precio"]
+costes._PLAN_VIVO.clear()
 salida["fable_max"] = nucleo.modelo_en_plan("claude-fable-5-2", "max_5x")
 salida["opus_pro"] = nucleo.modelo_en_plan("claude-opus-5-5", "pro")
 salida["sin_plan"] = nucleo.modelo_en_plan("claude-fable-5-2", None)
@@ -274,6 +281,8 @@ try:
 except (ValueError, IndexError):
     pl = {"error": r.stderr[-800:]}
 comprueba("el plan de la cuenta se lee de su sesión (pro, max_5x)", pl.get("pro") == "pro" and pl.get("max") == "max_5x", pl)
+comprueba("un cambio de plan (Pro a Max) se ve sin volver a iniciar sesión: manda lo que dice Claude ahora",
+          pl.get("vivo") == "max_20x" and pl.get("vivo_precio") == 200.0, pl)
 comprueba("con Pro, un vídeo con Fable no se encarga, y dice por qué y qué hacer", "no entra en el plan Pro" in str(pl.get("pro_crea"))
           and "Opus 5.5" in str(pl.get("pro_crea")), pl)
 comprueba("ni se lanza uno que ya lo llevara (antes de gastar nada)", "no entra en el plan Pro" in str(pl.get("pro_lanza")), pl)

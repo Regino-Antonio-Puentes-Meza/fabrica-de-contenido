@@ -24,6 +24,7 @@ from nucleo import (AJUSTES, DATOS, ESFUERZOS, MODELOS, PLANES_CARTESIA, PLANES_
                     lineas_json, mtime)
 
 URL_USO = "https://api.anthropic.com/api/oauth/usage"
+URL_PERFIL = "https://api.anthropic.com/api/oauth/profile"
 URL_CARTESIA_USO = "https://api.cartesia.ai/usage/credits"
 URL_CARTESIA_SALDO = "https://api.cartesia.ai/balance"
 LECTURAS = DATOS / "lecturas-claude.jsonl"
@@ -63,10 +64,41 @@ def credenciales(carpeta: Path) -> dict:
     return (lee_json(Path(carpeta) / ".credentials.json", {}) or {}).get("claudeAiOauth") or {}
 
 
+# El plan que Claude dice ahora mismo de cada cuenta (por el nombre de su carpeta). El de .credentials.json se escribe al
+# iniciar sesión y no cambia hasta que el CLI renueva el acceso: el 27-12-2026 una cuenta pasada de Pro a Max seguía saliendo
+# como Pro. Se pregunta a Claude con cada lectura del uso y manda sobre lo guardado.
+_PLAN_VIVO: dict[str, dict] = {}
+
+
+def _clave_carpeta(carpeta: Path) -> str:
+    try:
+        return Path(carpeta).resolve().name
+    except OSError:
+        return Path(carpeta).name
+
+
+def lee_plan(tok: str) -> dict | None:
+    """El plan de la cuenta según Claude (GET /api/oauth/profile): {'tipo', 'tier'}, o None si no se pudo saber."""
+    req = urllib.request.Request(URL_PERFIL, headers={"Authorization": "Bearer " + tok, "anthropic-beta": "oauth-2025-04-20",
+                                                      "Content-Type": "application/json", "User-Agent": "nocturno-panel"})
+    try:
+        with urllib.request.urlopen(req, timeout=20) as r:
+            d = json.loads(r.read().decode("utf-8") or "{}")
+    except (urllib.error.URLError, OSError, ValueError):
+        return None
+    org, cta = d.get("organization") or {}, d.get("account") or {}
+    tier = str(org.get("rate_limit_tier") or "").lower()
+    tipo = str(org.get("organization_type") or "").lower().replace("claude_", "")
+    if not tipo:
+        tipo = "max" if cta.get("has_claude_max") else "pro" if cta.get("has_claude_pro") else ""
+    return {"tipo": tipo, "tier": tier} if (tipo or tier) else None
+
+
 def plan_detectado(carpeta: Path | None) -> dict:
     o = credenciales(carpeta) if carpeta else {}
-    tier = str(o.get("rateLimitTier") or "").lower()
-    tipo = str(o.get("subscriptionType") or "").lower()
+    vivo = _PLAN_VIVO.get(_clave_carpeta(carpeta)) if carpeta else None
+    tier = str((vivo or {}).get("tier") or o.get("rateLimitTier") or "").lower()
+    tipo = str((vivo or {}).get("tipo") or o.get("subscriptionType") or "").lower()
     clave = "max_20x" if "20x" in tier else "max_5x" if "5x" in tier else "pro" if tipo == "pro" or "pro" in tier else \
         "max_5x" if tipo == "max" else "otro"
     return {"clave": clave, "detectado": bool(tier or tipo), "tipo": tipo, "tier": tier}
@@ -139,7 +171,12 @@ def lee_uso(carpeta: Path) -> dict:
             if x.get("utilization") is not None:
                 limites.append({"tipo": tipo, "pct": x.get("utilization"), "modelo": "", "reinicio": _iso(x.get("resets_at"))})
     extra = d.get("extra_usage") or {}
-    return {"ok": True, "ts": time.time(), "limites": limites, "extra": bool(extra.get("is_enabled"))}
+    salida = {"ok": True, "ts": time.time(), "limites": limites, "extra": bool(extra.get("is_enabled"))}
+    plan = lee_plan(tok)
+    if plan:
+        _PLAN_VIVO[_clave_carpeta(carpeta)] = plan
+        salida["plan_vivo"] = plan
+    return salida
 
 
 # ------------------------------------------------------------------------------------------------ vast.ai
@@ -155,6 +192,8 @@ class Costes:
     def __init__(self, cuentas):
         self.cuentas = cuentas                    # cuentas.Cuentas: qué carpeta de Claude se usa
         self.uso: dict = lee_json(DATOS / "ultima-lectura.json", {}) or {}
+        if self.uso.get("cuenta") and isinstance(self.uso.get("plan_vivo"), dict):
+            _PLAN_VIVO.setdefault(self.uso["cuenta"], self.uso["plan_vivo"])
         self.vast: dict = lee_json(DATOS / "vast.json", {}) or {}
         self.facturas: dict = {}                  # instancia -> $ cobrados
         self.cartesia_admin: dict = {}
