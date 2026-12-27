@@ -472,6 +472,11 @@ input[type=range] { width: 100%; accent-color: var(--amber); }
 
 /* ---------- tamaños ---------- */
 @media (max-width: 1320px) { .marca small { display: none; } }
+/* con siete pestañas (Aprendizaje, 27-12-2026) la cabecera se salía a 1280: menos aire y, más estrecho, sin iconos */
+@media (min-width: 721px) and (max-width: 1400px) { .nav { gap: 2px; margin-left: 8px; } .nav a { padding: 8px 10px; gap: 6px; } }
+@media (min-width: 1101px) and (max-width: 1300px) { .nav a svg.i { display: none; } }
+/* más estrecho, solo los iconos (el nombre, en su title y su aria-label) y el punto del estado (su texto, en el title) */
+@media (min-width: 721px) and (max-width: 1100px) { .nav .nav-txt, .pulso-txt { display: none; } .nav a { padding: 8px 9px; } .pulso { padding: 8px; } .top { gap: 12px; } }
 @media (max-width: 1180px) {
   .app { grid-template-columns: minmax(0, 1fr); }
   .lateral { position: static; max-height: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -1322,7 +1327,7 @@ select.entrada.mini { background-position: right 8px center; background-size: 14
 /* cuando la barra de arriba se aprieta, lo primero que sobra es el «esta semana» del indicador y, después, el lema */
 @media (max-width: 1500px) { .mini-cupo .faint { display: none; } }
 @media (max-width: 1340px) { .marca small { display: none; } }
-@media (max-width: 1320px) { .mini-cupo { display: none; } }      /* ya no cabe: el uso está entero en el lateral */
+@media (max-width: 1480px) { .mini-cupo { display: none; } }      /* ya no cabe (siete pestañas): el uso está entero en el lateral */
 
 /* ---------- Gasto: cuatro tarjetas arriba y la tabla debajo, con su propio scroll ---------- */
 .app.ancho.gasto { max-width: 1480px; }
@@ -1945,3 +1950,43 @@ select.entrada.mini { background-position: right 8px center; background-size: 14
 .tema-btn { width: 36px; height: 36px; border-radius: 10px; border: 1px solid var(--line2); background: transparent; color: var(--muted);
   display: grid; place-items: center; cursor: pointer; flex: none; }
 .tema-btn:hover { color: var(--text); background: var(--s2); }
+
+/* ------------------------------------------------------------------ Aprendizaje (vistas/aprendizaje.mjs) */
+.ap { display: flex; flex-direction: column; gap: 16px; }
+.ap-rejilla { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 16px; }
+@media (max-width: 1000px) { .ap-rejilla { grid-template-columns: 1fr; } }
+.ap-tendencia { display: flex; flex-direction: column; gap: 12px; margin-bottom: 14px; }
+.ap-tend { display: flex; flex-direction: column; gap: 6px; }
+.ap-tend > b { font-size: 14px; }
+.ap-cifras { display: flex; flex-wrap: wrap; gap: 10px 26px; }
+.ap-cifras > div { display: flex; flex-direction: column; gap: 2px; font-size: 14px; }
+.ap-cifras em { font-style: normal; font-size: 12px; font-weight: 750; }
+.ap-cifras em.baja { color: var(--verde-texto); }
+.ap-cifras em.sube { color: var(--rojo-texto); }
+.ap-grafica { margin: 4px 0 0; }
+.ap-grafica svg { width: 100%; height: 150px; overflow: visible; }
+.ap-grafica .barra rect:first-of-type { fill: var(--serie-claude); }
+.ap-grafica .barra:hover rect:first-of-type { opacity: .8; }
+.ap-grafica .toque { fill: transparent; }
+.ap-grafica .eje { stroke: var(--line2); stroke-width: 1; }
+.ap-grafica .eti { fill: var(--faint); font: 600 10px var(--sans); }
+.ap-grafica figcaption { font-size: 12px; margin-top: 4px; }
+.ap-sin ul, .ap-lista, .ap-motor { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.ap-sin li { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 13.5px; }
+.ap-sin li a { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
+.ap-ultimo { font-size: 12.5px; margin: 10px 0 0; }
+.ap-ultimo.mal { color: var(--amarillo-texto); }
+.ap-grupo + .ap-grupo { margin-top: 16px; }
+.ap-leccion { padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--s2); display: flex; flex-direction: column; gap: 6px; }
+.ap-leccion.activa { border-color: rgb(var(--acento-rgb) / .35); background: rgb(var(--acento-rgb) / .06); }
+.ap-leccion.retirada, .ap-leccion.caducada { opacity: .7; }
+.ap-leccion p { margin: 0; font-size: 14px; line-height: 1.45; }
+.ap-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12px; }
+.ap-leccion > small { font-size: 12.5px; line-height: 1.4; }
+.ap-acciones { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 12px; }
+.ap-piezas { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
+.ap-pieza { display: flex; flex-direction: column; gap: 3px; font-size: 13px; min-width: 0; }
+.ap-pieza img, .ap-sinfoto { width: 100%; aspect-ratio: 9 / 16; max-height: 180px; object-fit: cover; border-radius: 10px; border: 1px solid var(--line); background: var(--s2); }
+.ap-sinfoto { display: grid; place-items: center; color: var(--faint); font-size: 12px; }
+.ap-pieza small { font-size: 11.5px; overflow-wrap: anywhere; }
+.ap-motor li { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; font-size: 13.5px; }

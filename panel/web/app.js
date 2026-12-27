@@ -326,6 +326,7 @@ function nuevaVersion() {
 // navegación antes de Ajustes, se carga la primera vez que se entra y se desmonta al irse a otra pestaña.
 const MODULOS = {
   configuracion: { titulo: "Configuración", icono: "capas", modulo: "configuracion" },
+  aprendizaje: { titulo: "Aprendizaje", icono: "chispa", modulo: "aprendizaje", movil: false },
   ayuda: { titulo: "Ayuda", icono: "libro", modulo: "ayuda", movil: false },    // en el móvil no cabe: se llega desde Ajustes
 };
 const OYENTES = new Set();
@@ -381,7 +382,7 @@ function pintaApp() {
   $("#raiz").innerHTML = `
     <header class="top">
       <a class="marca" href="#/"><span class="logo">${logo()}</span><span><b>${esc(MARCA)}</b><small>${esc(S.ini.lema)}</small></span></a>
-      <nav class="nav">${enlaces.map(([r, i, t]) => `<a href="#/${r}" data-r="${r}">${ico(i)}${t}</a>`).join("")}</nav>
+      <nav class="nav">${enlaces.map(([r, i, t]) => `<a href="#/${r}" data-r="${r}" title="${t}" aria-label="${t}">${ico(i)}<span class="nav-txt">${t}</span></a>`).join("")}</nav>
       <div class="der"><button type="button" class="tema-btn" id="temaBtn"></button><span class="pulso" id="pulso"></span><span class="mini-cupo" id="miniCupo" title="Tu uso de Claude esta semana"></span></div>
     </header>
     <main id="vista"></main>
@@ -427,9 +428,12 @@ function pintaTop() {
   const corr = S.videos.filter((v) => CORRIENDO.includes(v.estado)).length;
   const rev = S.videos.filter((v) => v.estado === "revision").length;
   const cola = S.videos.filter((v) => v.estado === "en_cola").length;
-  p.innerHTML = !S.conectado ? `<span class="punto rojo"></span>Sin conexión con el panel`
-    : corr ? `<span class="punto vivo"></span>${corr} ${corr === 1 ? "vídeo trabajando" : "vídeos trabajando"}${cola ? ` · ${cola} en cola` : ""}`
-    : rev ? `<span class="punto amar"></span>${rev} para revisar` : `<span class="punto"></span>Todo en calma`;
+  // el texto, aparte: en una pantalla mediana se queda el punto y el texto va en su `title`
+  const [punto, txt] = !S.conectado ? ["rojo", "Sin conexión con el panel"]
+    : corr ? ["vivo", `${corr} ${corr === 1 ? "vídeo trabajando" : "vídeos trabajando"}${cola ? ` · ${cola} en cola` : ""}`]
+    : rev ? ["amar", `${rev} para revisar`] : ["", "Todo en calma"];
+  p.innerHTML = `<span class="punto ${punto}"></span><span class="pulso-txt">${esc(txt)}</span>`;
+  p.title = txt;
   const c = S.costes?.claude;
   const m = $("#miniCupo");
   const mv = modeloVisto(), bm = (c?.barras || []).find((b) => b.clave === S.ini.modelos[mv]?.cupo);

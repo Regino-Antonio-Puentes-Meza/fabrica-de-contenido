@@ -48,6 +48,10 @@ duración u otro contenido, **mandan las de `formatos.py`**, y lo que se cuenta 
   a tamaño completo, solo para una duda concreta); **`motor/API.md` no se lee entero dos veces** (búscalo con Grep); lo que
   acabas de escribir no se relee; y un subagente solo cuando el trabajo es grande y de verdad se puede hacer a la vez: uno
   nuevo empieza de cero y vuelve a leerlo todo.
+- **Lo aprendido.** Si tu carta trae «Lo aprendido en los vídeos anteriores», son atajos que ya funcionaron aquí: léelos antes
+  de la puerta 1. Y antes de levantar un plató o montar un acto, mira la biblioteca (`python herramientas/aprendizaje.py
+  buscar <palabra>`): copiar una pieza que ya pasó la crítica y adaptarla ahorra mucho de la puerta 5. Cómo, en la skill
+  `aprendizaje`.
 - **No escribes fuera de `V`.** `V/escena/motor/` es tu copia del motor: si tiene un fallo que te impide seguir, lo arreglas
   ahí y lo apuntas en tu informe con el fichero y el cambio, para que pase al motor de todos.
 - Aquí el intérprete es `python`. Lo que necesites de usar y tirar (una página bajada, un cálculo), en `V/tmp/`, no en `/tmp`.
@@ -307,6 +311,9 @@ No edites a mano `renders/publicacion/` ni `renders/descripcion.txt`: se rehacen
   subagente volvió con algo que no valía, qué parte de esta skill, de la biblia o de `motor/API.md` no estaba clara o
   estaba equivocada.
 - Lo que, mirándolo ahora, sigue sin estar al nivel de la referencia.
+- **«Para el siguiente»**: las lecciones que propones (cuándo valen, qué hacer, la evidencia), qué lecciones de tu carta
+  seguiste y si ayudaron, y qué platós, actos o repartos merecen la biblioteca. Cómo, en la skill `aprendizaje`: el
+  analista de la fábrica lo lee al terminar.
 
 ## Si algo falla
 

@@ -16,7 +16,8 @@ tipos de contenido (explicación, anuncio, presentación o a medida). El cerebro
 | El procedimiento de un vídeo, de la idea al máster, con sus puertas | `.claude/skills/short-animado/SKILL.md` |
 | El motor de render (three.js sobre HyperFrames) y todo lo que una historia puede usar | `motor/API.md` |
 | Las herramientas: voz (Cartesia), sonido (la biblioteca de la fábrica, `sonidos/`), fotos, manos (vast.ai), mezcla, textos para publicar, hoja | `herramientas/*.py`, cada una con su ayuda arriba |
-| Los cinco subagentes de la casa: el verificador de hechos, el constructor de platós, el montador de actos, el sonidista y el crítico | `.claude/agents/` |
+| Los cinco subagentes de la casa: el verificador de hechos, el constructor de platós, el montador de actos, el sonidista y el crítico; y el analista, que lanza la fábrica al acabar cada vídeo | `.claude/agents/` |
+| Lo que la fábrica aprende de sus vídeos: medidas, lecciones y la biblioteca de piezas que pasaron la crítica | `herramientas/aprendizaje.py`, skill `aprendizaje` |
 | Los idiomas y acentos (57, con su narrador nativo de Cartesia y su `locale`) | `herramientas/idiomas.py` |
 | Los vídeos, uno por carpeta | `videos/<nombre>/` |
 | Lanzar y seguir un vídeo | `python fabrica.py` |
@@ -30,7 +31,9 @@ tipos de contenido (explicación, anuncio, presentación o a medida). El cerebro
 
 ## Reglas que valen siempre
 
-- **Un vídeo vive en su carpeta** (`videos/<nombre>/`) y quien lo hace no escribe fuera de ella. El motor de `motor/` no se
+- **Un vídeo vive en su carpeta** (`videos/<nombre>/`) y quien lo hace no escribe fuera de ella. La única excepción es el
+  **analista** (`python fabrica.py analizar`, lo lanza la fábrica al acabar cada vídeo): escribe sus propuestas en la carpeta de
+  aprendizaje de los datos del panel (`herramientas/aprendizaje.py`), nunca el director de un vídeo (el dueño, 27-12-2026). El motor de `motor/` no se
   toca desde un vídeo: cada vídeo lleva su copia en `escena/motor/`, y lo que haya que mejorar del motor se apunta en el
   `INFORME.md` del vídeo.
 - **Nada de la referencia se copia**: ni frases, ni personajes, ni planos. Y su canal no se nombra en ningún vídeo.

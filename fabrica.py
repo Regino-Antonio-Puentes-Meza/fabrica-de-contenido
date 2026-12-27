@@ -28,6 +28,10 @@
                                                              empieza una sesión por encima, y la corta si llega (se mira cada 5 min)
         lanza al agente (el CLI de Claude, con todos los permisos: subagentes, web, consola) y espera a que acabe; si ya había
         trabajo hecho, sigue por donde iba (ESTADO.md). Al acabar destruye las máquinas alquiladas que quedaran
+    python fabrica.py analizar <nombre> [--cuenta <carpeta>] [--tope-cupo 92]
+        lo que aprende la fábrica de un vídeo terminado: sus medidas, y el analista (Sonnet 5.6, esfuerzo bajo) propone
+        lecciones y piezas para la biblioteca (herramientas/aprendizaje.py). Se hace solo al acabar `producir` (salvo con
+        FABRICA_SIN_ANALISTA=1); esta orden lo repite
     python fabrica.py estado
         los vídeos y en qué punto está cada uno
     python fabrica.py seguir <nombre>
@@ -83,6 +87,7 @@ MODELOS = {"claude-fable-5-2": "Fable 5.2", "claude-opus-5-5": "Opus 5.5", "clau
 ESFUERZOS = ("low", "medium", "high")        # el `--effort` de cada sesión; el de antes de poder elegirlo, high
 # solo en el PC del dueño (Windows): fuera, sería una ruta relativa a la carpeta en curso, y mirarla puede dar un error
 ROTACION = Path(r"C:\Servidor\cuentas-claude") if os.name == "nt" else Path("/nonexistent/cuentas-claude")
+import aprendizaje  # noqa: E402
 import formatos  # noqa: E402
 import idiomas  # noqa: E402
 import publicacion  # noqa: E402
@@ -367,6 +372,12 @@ def _carta(video: Path, continuar: bool, hasta: int = 8) -> str:
     if r["tono"] != "jugueton" or r["tono_nota"]:
         lineas += [f"El tono: {r['tono_carta']}." + (f" Además: {r['tono_nota']}." if r["tono_nota"] else ""), ""]
     lineas += _carta_voces(e, rel)
+    try:                                   # lo aprendido de los vídeos anteriores (F3); si falla, la carta sigue sin ello
+        aprendido, ids = aprendizaje.para_carta(e)
+        lineas += aprendido
+        aprendizaje.usa(video.name, ids)
+    except Exception as x:                 # noqa: BLE001
+        print(f"    (sin lo aprendido: {x})", flush=True)
     if publicacion.fijos(video) and any(f["hashtags"] or f["firma"] for f in publicacion.fijos(video).values()):
         lineas += [f"El canal pone hashtags fijos o una firma en sus textos: antes de escribir `publicacion.json`, mira "
                    f"`python herramientas/publicacion.py huecos {rel}` (cuántos hashtags te quedan en cada plataforma).", ""]
@@ -831,7 +842,80 @@ def producir() -> int:
         retomar = sesion_id if not fila["error"] else None
     (video / ESPERA).unlink(missing_ok=True)
     _apaga_maquinas(nombre)
+    if rc == 0 and hasta >= 8 and not cambio and os.environ.get("FABRICA_SIN_ANALISTA") != "1":
+        _analiza(video, cuentas[min(i_cuenta, len(cuentas) - 1)], tope)
     return rc
+
+
+# --- analizar: lo que aprende la fábrica de un vídeo terminado (plan de trabajo, F3) ---
+
+MODELO_ANALISTA = "claude-sonnet-5-6"      # lo decidido por el dueño (27-12-2026): leer y resumir no pide más; gasta la mitad
+ESFUERZO_ANALISTA = "low"
+
+
+def _analiza(video: Path, cuenta: Path | None, tope: float = 0) -> int:
+    """Mide el vídeo, lanza al analista (Sonnet, esfuerzo bajo) y pasa lo que propone a las lecciones. Nada de esto para un
+    vídeo: si falla o no hay cupo, se dice y el vídeo sigue terminado (`python fabrica.py analizar <nombre>` lo repite)."""
+    try:
+        fila = aprendizaje.mide(video)
+    except Exception as x:                 # noqa: BLE001
+        print(f"    analista: no se pudo medir el vídeo ({x})", flush=True)
+        return 1
+    lectura = cupo.leer(cuenta)
+    b = cupo.bloqueo(lectura, MODELO_ANALISTA, tope) if lectura.get("disponible") else None
+    if b:
+        print("    analista: la cuenta no tiene cupo ahora; se analiza después con `python fabrica.py analizar "
+              f"{video.name}`", flush=True)
+        return 1
+    rel = video.relative_to(RAIZ).as_posix()
+    salida = aprendizaje.carpeta() / "propuestas" / f"{video.name}.json"
+    salida.parent.mkdir(parents=True, exist_ok=True)
+    salida.unlink(missing_ok=True)
+    papel = (RAIZ / ".claude" / "agents" / "analista.md").read_text(encoding="utf-8").split("---", 2)[-1].strip()
+    carta = "\n".join([
+        papel, "",
+        f"El vídeo: `{rel}/`. Sus medidas:", "```json", json.dumps(fila, ensure_ascii=False, indent=1), "```",
+        f"Las lecciones que ya existen (con su id y su estado): `{aprendizaje.carpeta() / 'lecciones.json'}`.",
+        f"Escribe tus propuestas en `{salida}` (y nada más), y termina.",
+    ])
+    cmd = _claude() + ["-p", "--model", MODELO_ANALISTA, "--effort", ESFUERZO_ANALISTA, "--dangerously-skip-permissions",
+                       "--output-format", "json"]
+    print(f"[{datetime.now():%H:%M:%S}] {video.name}: el analista lee el vídeo ({MODELO_ANALISTA}, esfuerzo bajo)", flush=True)
+    t0 = time.time()
+    try:
+        r = subprocess.run(cmd, input=carta, cwd=RAIZ, env=_entorno(cuenta, MODELO_ANALISTA), capture_output=True, text=True,
+                           encoding="utf-8", errors="replace", timeout=1200)
+    except subprocess.TimeoutExpired:
+        print("    analista: cortado a los 20 min", flush=True)
+        return 1
+    try:
+        fin = json.loads(r.stdout.strip().splitlines()[-1]) if r.stdout.strip() else {}
+    except ValueError:
+        fin = {}
+    try:
+        propuesta = json.loads(salida.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        print(f"    analista: no dejó propuestas válidas ({str(fin.get('result') or r.stderr or '')[:160]})", flush=True)
+        return 1
+    cambios = aprendizaje.registra(video.name, propuesta if isinstance(propuesta, dict) else {})
+    # lo que costó, con el resto del vídeo. `sesion` 0: el panel cuenta las sesiones por su número (sesion-N.jsonl) y esta
+    # no tiene registro propio; `tipo` dice qué es
+    with (video / "sesiones.jsonl").open("a", encoding="utf-8") as f:
+        f.write(json.dumps({"sesion": 0, "tipo": "analista", "modelo": MODELO_ANALISTA, "esfuerzo": ESFUERZO_ANALISTA,
+                            "minutos": round((time.time() - t0) / 60, 1),
+                            "cuenta": (cuenta.resolve().name if cuenta else cupo._carpeta(None).resolve().name),
+                            "coste_api_usd": fin.get("total_cost_usd"), "turnos": fin.get("num_turns"),
+                            "fin": fin.get("subtype"), "error": bool(fin.get("is_error"))}, ensure_ascii=False) + "\n")
+    print(f"    analista: {len(cambios['nuevas'])} lecciones nuevas, {len(cambios['confirmadas'])} confirmadas, "
+          f"{len(cambios['activadas'])} activadas, {len(cambios['biblioteca'])} piezas a la biblioteca", flush=True)
+    return 0
+
+
+def analizar() -> int:
+    video = VIDEOS / _slug(sys.argv[2])
+    if not (video / "renders" / f"{video.name}.mp4").is_file():
+        sys.exit(f"{video.name} no está terminado (falta su máster): el analista mira vídeos terminados")
+    return _analiza(video, _cuentas()[0], float(_arg("--tope-cupo", "0") or 0))
 
 
 # --- estado y seguir ---
@@ -898,8 +982,8 @@ def lanzar() -> int:
 
 def main() -> int:
     sys.stdout.reconfigure(encoding="utf-8")
-    ordenes = {"nuevo": nuevo, "producir": producir, "estado": estado, "seguir": seguir, "lanzar": lanzar}
-    if len(sys.argv) < 2 or sys.argv[1] not in ordenes or (sys.argv[1] in ("nuevo", "producir", "seguir", "lanzar") and len(sys.argv) < 3):
+    ordenes = {"nuevo": nuevo, "producir": producir, "estado": estado, "seguir": seguir, "lanzar": lanzar, "analizar": analizar}
+    if len(sys.argv) < 2 or sys.argv[1] not in ordenes or (sys.argv[1] in ("nuevo", "producir", "seguir", "lanzar", "analizar") and len(sys.argv) < 3):
         print(__doc__)
         return 2
     return ordenes[sys.argv[1]]()

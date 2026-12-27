@@ -46,6 +46,7 @@ from trabajos import ErrorTrabajo, Trabajos, limpia_ideas, maquina  # noqa: E402
 from videos import Estados, foto_de, ultima_foto  # noqa: E402
 import esquema  # noqa: E402
 import formatos  # noqa: E402
+import aprendizaje  # noqa: E402   (de herramientas/: lo que aprende la fábrica)
 import ayuda  # noqa: E402
 from perfiles import ErrorPerfil, Perfiles, Programador, proximos  # noqa: E402
 
@@ -204,6 +205,46 @@ def resumen_perfil(p: dict) -> dict:
             "modelo": p["costes"]["modelo"], "formato": p["formato"], "plataformas": p["plataformas"]["activas"],
             "contenido": p["contenido"]["tipo"], "programacion": p["programacion"]["activa"], "fijo": _fijo_de(p),
             "categorias": list(p["canal"].get("categorias") or [])}
+
+
+_ANALIZA = {"video": None, "desde": 0.0, "ultimo": None}
+
+
+def analiza_en_marcha(n: str) -> bool:
+    """Lanza `fabrica.py analizar` para un vídeo terminado (uno a la vez), con la cuenta de Claude conectada. False si ya
+    hay uno en marcha."""
+    if _ANALIZA["video"]:
+        return False
+    _ANALIZA.update(video=n, desde=time.time())
+    p = AJUSTES.get("produccion") or {}
+
+    def corre_analista():
+        try:
+            r = subprocess.run([str(nucleo.PYTHON), str(RAIZ / "fabrica.py"), "analizar", n, "--cuenta", str(CUENTAS.carpeta_claude()),
+                                "--tope-cupo", str(p.get("tope_cupo") or 92)], cwd=RAIZ, capture_output=True, text=True,
+                               encoding="utf-8", errors="replace", timeout=1500, env={**os.environ, "PYTHONUTF8": "1"})
+            _ANALIZA["ultimo"] = {"video": n, "ok": r.returncode == 0, "dice": (r.stdout or r.stderr or "").strip()[-300:]}
+        except subprocess.TimeoutExpired:
+            _ANALIZA["ultimo"] = {"video": n, "ok": False, "dice": "cortado a los 25 min"}
+        finally:
+            _ANALIZA.update(video=None)
+    threading.Thread(target=corre_analista, name="analista", daemon=True).start()
+    return True
+
+
+def aprendido() -> dict:
+    """Lo que enseña la pantalla Aprendizaje: lecciones, medidas, tendencia, biblioteca, lo que se pide al motor y qué vídeos
+    terminados están sin analizar."""
+    d = aprendizaje.lecciones()
+    filas = aprendizaje.metricas()
+    terminados = [v.name for v in (VIDEOS.iterdir() if VIDEOS.is_dir() else [])
+                  if (v / "renders" / f"{v.name}.mp4").is_file() and (v / "encargo.json").is_file()]
+    return {"analizados": d["analizados"], "manual": aprendizaje.manual(d), "manual_hasta": aprendizaje.MANUAL_HASTA,
+            "confirma": aprendizaje.CONFIRMA, "lecciones": sorted(d["lecciones"], key=lambda x: (aprendizaje.ESTADOS.index(x["estado"]), -x["veces"])),
+            "metricas": filas[-40:], "tendencia": aprendizaje.tendencia(filas), "biblioteca": aprendizaje.biblioteca()[:60],
+            "motor": aprendizaje.motor()[:12], "sin_analizar": sorted(set(terminados) - set(d["videos"])),
+            "analizando": _ANALIZA["video"], "ultimo": _ANALIZA["ultimo"],
+            "modelos": {k: m["nombre"] for k, m in MODELOS.items()}}
 
 
 def perfiles_y_turnos() -> dict:
@@ -434,6 +475,11 @@ class Panel(BaseHTTPRequestHandler):
             return self.json(esquema.esquema())
         if p == "/api/perfiles":
             return self.json(perfiles_y_turnos())
+        if p == "/api/aprendizaje":
+            return self.json(aprendido())
+        m = re.fullmatch(r"/api/aprendizaje/foto/([a-z0-9-]{3,60})", p)
+        if m:
+            return self.fichero(aprendizaje.carpeta() / "biblioteca" / m.group(1) / "foto.jpg", "image/jpeg")
         if p == "/api/ayuda":
             busca = (q.get("q") or [""])[0][:80]
             return self.json({"paginas": ayuda.paginas(), "resultados": ayuda.busca(busca) if busca else []})
@@ -564,6 +610,24 @@ class Panel(BaseHTTPRequestHandler):
             TRABAJOS.guarda_guion(m.group(1), str(d.get("texto") or ""), d.get("voz") or None)
             _CACHE_LISTA["t"] = 0
             return self.json({"ok": True})
+        if p == "/api/aprendizaje":
+            if d.get("analizar") is not None:
+                n = str(d.get("analizar") or "")
+                if not re.fullmatch(r"[a-z0-9-]{1,80}", n) or not (VIDEOS / n / "renders" / f"{n}.mp4").is_file():
+                    return self.error("Ese vídeo no está terminado")
+                if not CUENTAS.carpeta_claude():
+                    return self.error("Conecta una cuenta de Claude antes (Ajustes → Cuentas)")
+                if not analiza_en_marcha(n):
+                    return self.error("Ya se está analizando un vídeo: espera a que acabe")
+                return self.json({"ok": True})
+            lid, accion = str(d.get("leccion") or ""), str(d.get("accion") or "")
+            if not re.fullmatch(r"l-[0-9a-f]{8}", lid) or accion not in ("aprobar", "retirar", "proponer"):
+                return self.error("Lección o acción desconocida")
+            try:
+                aprendizaje.decide(lid, accion)
+            except (KeyError, ValueError) as e:
+                return self.error(str(e).strip("'"))
+            return self.json(aprendido())
         if p == "/api/costes/actualizar":
             threading.Thread(target=COSTES.refresca, kwargs={"forzar": True}, daemon=True).start()
             return self.json({"ok": True})

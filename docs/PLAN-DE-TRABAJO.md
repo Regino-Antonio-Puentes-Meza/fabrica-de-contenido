@@ -8,7 +8,8 @@ Estado: **aprobado** el 27-12-2026, con las decisiones del final como quedan en 
 | F1 | Hecha en código y pruebas; **falta el vídeo de prueba real** en cada modo (lo lanza el dueño) |
 | F6 (selector) | Hecho con F1: 2D y 3D en «Pronto», en el Estudio y en el perfil |
 | F2 | Hecha en código y pruebas: marcas en el guion, volumen y emoción a Cartesia (emoción solo en inglés, como dice su documentación), cara y efecto para el montador. **Falta la prueba de oído en español** (`voz.py emocion`, la lanza el dueño: la clave es del usuario `fabrica`) |
-| F3-F5 | Pendientes |
+| F3 | Hecha en código y pruebas: medidas, lecciones con su ciclo (D3), biblioteca, analista con Sonnet 5.6 bajo al acabar cada vídeo, «Lo aprendido» en la carta, pantalla Aprendizaje. Las medidas por parte son en minutos; el coste es del vídeo entero (no hay coste por puerta). **Falta verlo con vídeos reales** |
+| F4-F5 | Pendientes |
 
 ## Lo decidido (27-12-2026)
 
@@ -26,10 +27,10 @@ Estado: **aprobado** el 27-12-2026, con las decisiones del final como quedan en 
 | Fichero | Qué es |
 |---|---|
 | `docs/PLAN-DE-TRABAJO.md` | Este plan: fases, orden, qué se toca, cómo se comprueba y las decisiones que hay que tomar |
-| `docs/skills/aprendizaje/SKILL.md` | Borrador de skill: cómo un vídeo usa lo aprendido de los anteriores y qué deja para el siguiente |
+| `.claude/skills/aprendizaje/SKILL.md` | **Ya en su sitio (F3)**: cómo un vídeo usa lo aprendido de los anteriores y qué deja para el siguiente |
 | `docs/skills/estilo-3d/SKILL.md` | Borrador de skill: cómo se hace un vídeo en estilo 3D (lo que cambia respecto al 2D) |
 | `.claude/skills/dev-motor/SKILL.md` | **Ya en su sitio (F0)**: la skill para quien cambia el motor (imágenes de referencia, fotograma repetible, coste de render) |
-| `docs/agentes/analista.md` | Borrador del sexto subagente: el analista, que saca lecciones de cada vídeo terminado |
+| `.claude/agents/analista.md` | **Ya en su sitio (F3)**: el analista, que saca lecciones de cada vídeo terminado |
 
 Los borradores viven aquí para revisarlos. **Al aprobarlos se mueven** a `.claude/skills/` y `.claude/agents/`, que es donde
 Claude Code los carga; en `docs/` no los usa nadie. Cada uno se completa en la fase que lo necesita.
