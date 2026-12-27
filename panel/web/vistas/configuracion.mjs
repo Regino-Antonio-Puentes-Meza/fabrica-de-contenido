@@ -164,6 +164,25 @@ const GENERO = { F: "femenina", M: "masculina", N: "neutra" };
 const nombreVoz = (v) => String(v || "").replace(/(^|[-\s])(\p{L})/gu, (m, a, b) => a.replace("-", " ") + b.toUpperCase());
 const sinTildes = (s) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 
+// Un botón como los del Estudio (etiqueta + lo elegido) que abre su menú debajo; se cierra al pulsar fuera o con Escape
+function Desplegable({ id, icono, et, valor, ancho, contenido }) {
+  const [abierto, ponAbierto] = useState(false);
+  const caja = useRef(null);
+  useEffect(() => {
+    if (!abierto) return;
+    const fuera = (e) => { if (caja.current && !caja.current.contains(e.target)) ponAbierto(false); };
+    const tecla = (e) => { if (e.key === "Escape") { ponAbierto(false); caja.current?.querySelector("button")?.focus(); } };
+    document.addEventListener("pointerdown", fuera); document.addEventListener("keydown", tecla);
+    return () => { document.removeEventListener("pointerdown", fuera); document.removeEventListener("keydown", tecla); };
+  }, [abierto]);
+  return html`<div class="sel-pop conf-desp" ref=${caja}>
+    <button type="button" id=${id} class="idioma-btn sel-btn" aria-haspopup="dialog" aria-expanded=${abierto} onClick=${() => ponAbierto(!abierto)}>
+      <svg class="i" aria-hidden="true"><use href=${"#i-" + icono} /></svg>
+      <span class="nom"><em class="et">${et}</em><b>${valor}</b></span>
+      <svg class="i" aria-hidden="true"><use href="#i-abajo" /></svg></button>
+    ${abierto ? html`<div class=${"menu-pop" + (ancho ? " ancho" : "")} role="dialog" aria-label=${et}>${contenido(() => ponAbierto(false))}</div>` : ""}</div>`;
+}
+
 // Voces: una para el narrador, o varias (en orden) para un diálogo; se filtran por género y por nombre
 function SelVoces({ id, v, idioma, ctx, cambia }) {
   const [filtro, ponFiltro] = useState("todas");
@@ -195,7 +214,7 @@ function SelVoces({ id, v, idioma, ctx, cambia }) {
       ${sel.length ? html`<ol class="mv-orden">${sel.map((x, i) => html`<li><b>${i + 1}</b><span>${nombreVoz(x)}<small>${fuera.includes(x) ? "no es de este acento" : GENERO[info[x]?.g] || ""}</small></span>
           ${i ? html`<button type="button" class="mv-ic" aria-label=${"Subir " + nombreVoz(x)} title="Subir" onClick=${() => sube(i)}>↑</button>` : html`<span class="mv-ic vacio"></span>`}
           <button type="button" class="mv-ic" aria-label=${"Quitar " + nombreVoz(x)} title="Quitar" onClick=${() => pone(sel.filter((y) => y !== x))}>✕</button></li>`)}</ol>`
-        : html`<p class="faint mv-auto">Automática: la voz de la casa.</p>`}</div>
+        : html`<p class="faint mv-auto">Automática: la de la casa${vs[0] ? ` · ${nombreVoz(vs[0])}` : ""}.</p>`}</div>
   </div>`;
 }
 
@@ -238,7 +257,11 @@ function Campo({ c, p, esq, ctx, cambia, error }) {
   let ctl;
   if (c.tipo === "texto") ctl = html`<input id=${id} class="entrada" value=${v ?? ""} maxlength=${c.max_largo} onInput=${(e) => cambia(c.ruta, e.target.value)} />`;
   else if (c.tipo === "largo") ctl = html`<textarea id=${id} class="entrada" rows="4" maxlength=${c.max_largo} onInput=${(e) => cambia(c.ruta, e.target.value)}>${v ?? ""}</textarea>`;
-  else if (c.tipo === "elige" && c.opciones === "modelos") ctl = html`<${SelModelo} id=${id} v=${v} esq=${esq} ctx=${ctx} cambia=${(x) => cambia(c.ruta, x)} />`;
+  else if (c.tipo === "elige" && c.opciones === "modelos") {
+    const m = esq.catalogos.modelos?.[v];
+    ctl = html`<${Desplegable} id=${id} icono="rayo" et="Modelo" valor=${m ? m.nombre : "Elige uno"} contenido=${(cierra) =>
+      html`<${SelModelo} v=${v} esq=${esq} ctx=${ctx} cambia=${(x) => { cambia(c.ruta, x); cierra(); }} />`} />`;
+  }
   else if (c.tipo === "elige" && c.opciones === "esfuerzos") ctl = html`<${SelEsfuerzo} id=${id} v=${v} esq=${esq} cambia=${(x) => cambia(c.ruta, x)} />`;
   else if (c.tipo === "elige") {
     // un modelo que no entra en el plan de la cuenta conectada (Fable con Pro): se puede guardar (el plan puede cambiar),
@@ -249,7 +272,12 @@ function Campo({ c, p, esq, ctx, cambia, error }) {
       ${fuera(v) ? html`<p class="conf-error">Tu plan ${plan.nombre} de Claude no incluye ${esq.catalogos.modelos[v].nombre}: solo pagando aparte con créditos de uso. Con este modelo, el panel no deja encargar vídeos de este perfil.</p>` : ""}`;
   }
   else if (c.tipo === "voz") {
-    ctl = html`<${SelVoces} id=${id} v=${v} idioma=${toma(p, "canal.idioma")} ctx=${ctx} cambia=${(x) => cambia(c.ruta, x)} />`;
+    const idioma = toma(p, "canal.idioma"), ini = ctx.estado().ini || {}, casa = (ini.voces?.[idioma] || [])[0];
+    const sel = String(v || "").split(",").filter(Boolean);
+    const valor = !sel.length ? `Automática${casa ? ` · ${nombreVoz(casa)}` : ""}` : sel.length > 2 ? `${nombreVoz(sel[0])}, ${nombreVoz(sel[1])} +${sel.length - 2}` : sel.map(nombreVoz).join(", ");
+    const et = sel.length > 1 ? `Voces · ${sel.length} personajes` : !sel.length ? "Voz por defecto (la de la casa)" : "Voz del narrador";
+    ctl = html`<${Desplegable} id=${id} icono="mic" et=${et} valor=${valor} ancho=${true} contenido=${() =>
+      html`<${SelVoces} v=${v} idioma=${idioma} ctx=${ctx} cambia=${(x) => cambia(c.ruta, x)} />`} />`;
   } else if (c.tipo === "varios" || c.tipo === "dias") {
     const ops = c.tipo === "dias" ? Object.entries(esq.catalogos.dias) : opciones, lista = v || [];
     ctl = html`<div class="conf-varios" role="group" aria-labelledby=${id}>${ops.map(([k, o]) => html`<label class=${"chip-elige" + (lista.includes(k) ? " si" : "")} title=${o.lema || ""}>

@@ -173,8 +173,13 @@ select.entrada { appearance: none; background-image: linear-gradient(45deg, tran
 .interruptor input:checked + span::after { left: 21px; background: var(--amber); }
 input[type=range] { width: 100%; accent-color: var(--amber); }
 .chip[hidden], .chip:empty { display: none; }
-.nicho-op .np-perfil { margin-left: auto; font-size: 10px; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; color: var(--acento-texto);
-  padding: 1px 6px; border-radius: 99px; background: rgb(var(--acento-rgb) / .12); border: 1px solid rgb(var(--acento-rgb) / .3); }
+/* las categorías del perfil en el menú de nichos: un punto, sin palabra (no cabía), y una leyenda al pie */
+.np-perfil { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--amber); flex: none; margin-left: auto;
+  box-shadow: 0 0 0 3px rgb(var(--acento-rgb) / .18); }
+.nicho-op.del-perfil { color: var(--text); }
+.np-leyenda { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; margin: 4px 4px 0; padding-top: 8px; border-top: 1px solid var(--line);
+  font-size: 11.5px; color: var(--faint); }
+.np-leyenda .np-perfil { margin-left: 0; }
 .chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: 999px; font-size: 12px; font-weight: 700; background: var(--s2); border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
 .chip.lang { color: var(--azul-texto); background: rgb(var(--azul-rgb) / .1); border-color: rgb(var(--azul-rgb) / .22); }
 .chip.fable { color: var(--acento-texto); background: rgb(var(--acento-rgb) / .1); border-color: rgb(var(--acento-rgb) / .25); }
@@ -670,11 +675,11 @@ input[type=range] { width: 100%; accent-color: var(--amber); }
 .genera-idea:hover svg.i { transform: rotate(72deg) scale(1.15); }
 .genera-idea[disabled] { cursor: progress; background: var(--grad); background-size: 200% 100%; animation: brilla 2.2s linear infinite; }
 .genera-idea .giro { width: 14px; height: 14px; }
-.menu-nichos { position: absolute; left: 8px; top: calc(100% + 8px); z-index: 20; width: min(440px, calc(100% - 16px)); padding: 8px; border-radius: 16px;
+.menu-nichos { position: absolute; left: 8px; top: calc(100% + 8px); z-index: 20; width: min(480px, calc(100vw - 32px));      /* 480 y de la pantalla, no de la caja: «Crimen y estafas» se cortaba */ padding: 8px; border-radius: 16px;
   background: rgb(var(--capa-rgb) / .97); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border: 1px solid var(--line2);
   box-shadow: 0 28px 70px -24px rgba(0,0,0,.9), 0 0 0 1px rgba(0,0,0,.4); display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px;
   transform-origin: top left; animation: pop .3s cubic-bezier(.2,1.3,.4,1) both; }
-.nicho-op { display: flex; gap: 8px; align-items: center; padding: 9px 10px; border-radius: 11px; border: 1px solid transparent; background: transparent; color: var(--muted);
+.nicho-op { display: flex; gap: 8px; align-items: center; padding: 9px 8px; border-radius: 11px; border: 1px solid transparent; background: transparent; color: var(--muted);
   font-weight: 650; font-size: 13px; cursor: pointer; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   animation: aparece-sube .32s calc(var(--k) * 16ms) cubic-bezier(.2,.8,.2,1) both; transition: background .2s, color .2s, transform .2s cubic-bezier(.3,1.5,.5,1); }
 .nicho-op:hover { background: var(--s2); color: var(--text); transform: translateY(-1px); }
@@ -1431,7 +1436,11 @@ select.entrada.mini { background-position: right 8px center; background-size: 14
 .base-ico svg.i { width: 15px; height: 15px; }
 
 /* los mismos controles en Configuración, sin menú que se despliega */
-.conf-voces, .conf-modelos { border: 1px solid var(--line2); border-radius: 14px; background: rgb(var(--hondo-rgb) / .35); overflow: hidden; }
+.conf-desp { width: 100%; }
+.conf-desp > .sel-btn { width: 100%; }
+.conf-desp > .sel-btn .nom { max-width: none; }
+.conf-desp .menu-pop { max-height: min(520px, 70vh); overflow: auto; }
+.conf-desp .menu-pop.ancho { width: min(470px, calc(100vw - 32px)); }
 .conf-voces .mv-filtros { padding-top: 10px; }
 .conf-voces .mv-lista { max-height: 260px; }
 .conf-modelos { padding: 6px; }

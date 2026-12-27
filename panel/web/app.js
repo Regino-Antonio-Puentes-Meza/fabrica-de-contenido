@@ -656,7 +656,8 @@ function abreNichos(i, btn) {
   m.className = "menu-nichos"; m.setAttribute("role", "listbox");
   const delPerfil = new Set(perfilDe(S.borrador.perfil)?.categorias || []);
   m.innerHTML = [NICHO_DEF, ...(S.ini.nichos || [])].map((n, k) => `<button type="button" class="nicho-op ${n.clave === sel ? "si" : ""} ${delPerfil.has(n.clave) ? "del-perfil" : ""}" data-nop="${n.clave}" data-ni="${i}"
-    role="option" aria-selected="${n.clave === sel}" style="--k:${k}" ${delPerfil.has(n.clave) ? 'title="Una de las categorías del perfil"' : ""}><span class="em">${n.emoji}</span>${esc(n.nombre)}${delPerfil.has(n.clave) ? `<small class="np-perfil">perfil</small>` : ""}</button>`).join("");
+    role="option" aria-selected="${n.clave === sel}" style="--k:${k}" ${delPerfil.has(n.clave) ? 'title="Una de las categorías del perfil"' : ""}><span class="em">${n.emoji}</span>${esc(n.nombre)}${delPerfil.has(n.clave) ? `<i class="np-perfil" aria-label="del perfil"></i>` : ""}</button>`).join("")
+    + (delPerfil.size ? `<p class="np-leyenda"><i class="np-perfil" aria-hidden="true"></i>Las categorías de tu perfil</p>` : "");
   btn.closest(".campo-idea").append(m);
   btn.setAttribute("aria-expanded", "true");
 }
@@ -793,7 +794,7 @@ function pintaSelectores() {
     const pf = perfilDe(b.perfil), k = pf?.formato?.clave, t = k && k !== "vertical" ? ({ horizontal: "16:9", cuadrado: "1:1", retrato: "4:5", libre: `${pf.formato.ancho}×${pf.formato.alto}` }[k] || "") : "";
     fc.hidden = !t; fc.textContent = t;
   }
-  const abierto = $(".menu-pop"); if (abierto) pintaMenu(abierto.dataset.menu);
+  const abierto = $(".menu-pop[data-menu]"); if (abierto) pintaMenu(abierto.dataset.menu);
 }
 function filaModelo(k, m) {
   const fuera = fueraDelPlan(k), sel = S.borrador.modelo === k;
@@ -839,7 +840,7 @@ function htmlMenuVoz() {
       ${sel.length ? `<ol class="mv-orden">${sel.map((v, i) => `<li><b>${i + 1}</b><span>${esc(nombreVoz(v))}<small>${esc(GENERO[info[v]?.g] || "")}</small></span>
         ${i ? `<button type="button" class="mv-ic" data-mv-sube="${i}" aria-label="Subir ${esc(nombreVoz(v))}" title="Subir">↑</button>` : `<span class="mv-ic vacio"></span>`}
         <button type="button" class="mv-ic" data-mv-q="${i}" aria-label="Quitar ${esc(nombreVoz(v))}" title="Quitar">${ico("x")}</button></li>`).join("")}</ol>`
-        : `<p class="faint mv-auto">Automática: la voz de la casa.</p>`}</div>`;
+        : `<p class="faint mv-auto">Automática: la de la casa${vs[0] ? ` · ${esc(nombreVoz(vs[0]))}` : ""}.</p>`}</div>`;
 }
 function pintaMenu(cual) {
   const m = $(`.menu-pop[data-menu="${cual}"]`); if (!m) return;
@@ -889,7 +890,9 @@ function htmlMenuPerfil() {
   return `${elegir}${fijo}${cam}<a class="mp-config" href="#/configuracion">${ico("ajustes")}Editar perfiles en Configuración</a>`;
 }
 const MENU_DE = { modelo: ["#selModelo", "#modeloBtn"], voz: ["#selVoz", "#vozBtn"], perfil: ["#selPerfil", "#perfilBtn"] };
-function cierraMenus() { $$(".menu-pop").forEach((m) => m.remove()); $$("#modeloBtn, #vozBtn, #perfilBtn").forEach((x) => x.setAttribute("aria-expanded", "false")); }
+// solo los menús del Estudio (los que llevan data-menu): los de las vistas de Preact (Configuración) son de ellas, y
+// quitarlos por debajo dejaba su menú cerrado nada más abrirlo
+function cierraMenus() { $$(".menu-pop[data-menu]").forEach((m) => m.remove()); $$("#modeloBtn, #vozBtn, #perfilBtn").forEach((x) => x.setAttribute("aria-expanded", "false")); }
 function abreMenu(cual) {
   const ya = $(`.menu-pop[data-menu="${cual}"]`);
   cierraNichos(); cierraIdiomas(); cierraMenus(); if (ya) return;
@@ -917,9 +920,9 @@ function abreMenu(cual) {
   m.oninput = (e) => { if (e.target.id === "mvBusca") { S.vozBusca = e.target.value; pintaMenu("voz"); } };
 }
 let _enMenu = false;
-document.addEventListener("click", (e) => { _enMenu = !!e.target.closest(".menu-pop, #modeloBtn, #vozBtn, #perfilBtn"); }, true);
+document.addEventListener("click", (e) => { _enMenu = !!e.target.closest(".menu-pop[data-menu], #modeloBtn, #vozBtn, #perfilBtn"); }, true);
 document.addEventListener("click", () => { if (!_enMenu) cierraMenus(); });
-document.addEventListener("keydown", (e) => { if (e.key === "Escape" && $(".menu-pop")) { const cual = $(".menu-pop").dataset.menu; cierraMenus(); $(MENU_DE[cual]?.[1] || "#vozBtn")?.focus(); } });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && $(".menu-pop[data-menu]")) { const cual = $(".menu-pop[data-menu]").dataset.menu; cierraMenus(); $(MENU_DE[cual]?.[1] || "#vozBtn")?.focus(); } });
 function usdPunto(cupo) {
   const b = (S.costes?.claude?.barras || []).find((x) => x.clave === cupo);
   return b?.usd_punto ?? (S.costes?.claude?.plan?.usd_punto || 0) * (cupo === "fable" ? 0.5 : 1);
