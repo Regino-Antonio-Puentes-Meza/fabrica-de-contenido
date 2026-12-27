@@ -14,6 +14,9 @@ El guion, la voz, el sonido, los platós, los efectos, la verificación, la crí
 igual (`cuerpo`, `ropa` con sus patrones, `sombrero`, `pelo`, `gafas`, `barba`…), y las expresiones, las poses, los objetos y
 las acciones tienen los mismos nombres: son los mismos personajes, con cuerpo.
 
+En el reparto, además: `calzado` (zapato, deportiva, bota, sandalia, descalzo) con su `colorCalzado`, y `piel` con un tono
+natural distinto para cada uno (en 3D también es el color de las manos). Las manos hacen solas el gesto de cada pose.
+
 El estilo ya viene puesto en `escena/index.html` (`data-estilo="3d"`): no lo quites, y no hace falta decirlo en `crearCorto`.
 El banco de platós (`banco.mjs`) saca los figurantes en 3D solo. El render cuesta lo mismo que en 2D.
 

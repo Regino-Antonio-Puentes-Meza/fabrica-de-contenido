@@ -16,6 +16,7 @@
 import * as THREE from './tres.js';
 import { CAPA, matPersonaje, matContorno, matContacto } from './materiales.js';
 import { LIENZO, MEDIDAS as M, crearAspecto, dibujarPersonaje, dibujarRopa, dibujarObjeto, esqueleto, objetoInfo } from './personaje.js';
+import { geoMano, geoCalzado, mano } from './manos3d.js';
 import { azar, limita, mezcla, semillaDe } from './util.js';
 
 const RAD = Math.PI / 180, PI = Math.PI;
@@ -92,6 +93,8 @@ export class Actor3D {
     const A = this.aspecto, tunica = A.cuerpo === 'tunica';
     this.grosor = { value: M.G * 0.62 * this.k };
     this.matTinta = matContorno(A.tinta, this.grosor);
+    this.grosorFino = { value: M.G * 0.24 * this.k };       // en los dedos y el calzado, más fina: si no, se los come
+    this.matTintaFina = matContorno(A.tinta, this.grosorFino);
     this.grupo = new THREE.Group(); this.grupo.name = 'actor3d:' + nombre;
     this.raiz = new THREE.Group(); this.grupo.add(this.raiz);          // gira, salta, se cae
     this.cuerpo = new THREE.Group(); this.raiz.add(this.cuerpo);       // se inclina sobre la cadera
@@ -109,12 +112,16 @@ export class Actor3D {
       L.g.getImageData(0, 0, 1, 1);
       this._malla(atras ? 'espalda' : 'torso', formas[atras], matPersonaje('#ffffff', { mapa: L.tx }), this.cuerpo, true);
     }
-    // brazos y piernas: palos del color de la tinta, como en el dibujo (no llevan línea)
+    // brazos y piernas: palos del color de la tinta, como en el dibujo (no llevan línea). Las manos (con dedos y un gesto por
+    // pose) y el calzado, sí
+    const calzado = geoCalzado(A.calzado), colorSuela = A.colorSuela || (A.calzado === 'deportiva' ? '#f4f1ea' : '#2a2230');
     for (const s of ['i', 'd']) {
       for (const n of ['brazo', 'ante']) this._malla(n + s, G.palo, matPersonaje(A.brazos), this.cuerpo);
-      for (const n of ['codo', 'mano']) this._malla(n + s, G.esfera, matPersonaje(A.brazos), this.cuerpo);
+      this._malla('codo' + s, G.esfera, matPersonaje(A.brazos), this.cuerpo);
+      this._malla('mano' + s, geoMano('relajada', 1), matPersonaje(A.manos || A.piel), this.cuerpo, 'fina');
       if (!tunica) { for (const n of ['muslo', 'pierna']) this._malla(n + s, G.palo, matPersonaje(A.piernas), this.raiz); this._malla('rodilla' + s, G.esfera, matPersonaje(A.piernas), this.raiz); }
-      this._malla('pie' + s, G.esfera, matPersonaje(A.pies), this.raiz);
+      const pie = this.piezas['pie' + s] = new THREE.Group(); this.raiz.add(pie);
+      for (const [n, geo] of Object.entries(calzado)) this._malla(`pie${s}-${n}`, geo, matPersonaje({ piel: A.piel, color: A.colorCalzado, suela: colorSuela }[n]), pie, 'fina');
     }
     // la cabeza: la cara delante, la piel detrás
     this.cara = lienzo(420, 396);
@@ -137,7 +144,7 @@ export class Actor3D {
   _malla(nombre, geo, mat, padre, linea = false) {
     const m = new THREE.Mesh(geo, mat);
     m.castShadow = m.receiveShadow = true; m.layers.set(CAPA.SIN_TINTA); m.name = nombre;
-    if (linea) { const l = new THREE.Mesh(geo, this.matTinta); l.layers.set(CAPA.SIN_TINTA); m.add(l); }
+    if (linea) { const l = new THREE.Mesh(geo, linea === 'fina' ? this.matTintaFina : this.matTinta); l.layers.set(CAPA.SIN_TINTA); m.add(l); }
     padre.add(m); this.piezas[nombre] = m;
     return m;
   }
@@ -257,7 +264,8 @@ export class Actor3D {
       const der = V(1, 0, 0).applyQuaternion(camara.quaternion), lado = dir.dot(der), arriba = dir.y;
       malla.rotateZ(-limita(Math.atan2(lado, Math.max(0.35, arriba + 0.9)), -1.2, 1.2));
     }
-    malla.position.add(V(0, 0, M.R_MANO * 1.3 * this.k).applyQuaternion(malla.quaternion));   // un poco por delante de la mano
+    // lo que se empuña pasa por dentro del puño (los dedos lo tapan); lo que se enseña, un poco por delante
+    if (info.tipo === 'plano') malla.position.add(V(0, 0, M.R_MANO * 1.3 * this.k).applyQuaternion(malla.quaternion));
   }
 
   /** Los dos brazos de una pose, en el marco del cuerpo: [{ H, C, N, bal }] (hombro, codo, mano). */
@@ -278,9 +286,10 @@ export class Actor3D {
         } else if (b.capa === 3) {                           // ante la cara (o al lado de la cabeza)
           const q = (N.x / ra) ** 2 + ((N.y - yCab) / rb) ** 2;
           C.x = s * Math.max(Math.abs(C.x), ta * 1.06); C.z = rz * 0.9; N.z = ra * HONDO * Math.sqrt(Math.max(0, 1 - q)) + rm * 1.4;
+          if (N.y < yCab - 0.7 * rb && Math.abs(N.x) < ta) N.z = Math.max(N.z, rz + rm * 1.6);      // en la barbilla: por delante del pecho
         } else if (b.capa === 0) { C.z = -rz * 0.7; N.z = -rz - rm * 1.3; } else { C.z = 0.02 * this.altura; N.z = 0.05 * this.altura; }
       }
-      return { H, C, N, bal: b.bal };
+      return { H, C, N, bal: b.bal, capa: b.capa };
     });
   }
 
@@ -290,7 +299,7 @@ export class Actor3D {
     if (!this.grupo.visible) return;
     const A = this.aspecto, k = this.k, P = this.piezas, alt = this.altura, esc = e.escala ?? 1, tunica = A.cuerpo === 'tunica';
     const [x, y, z] = e.pos;
-    this.grosor.value = M.G * 0.62 * k * esc;
+    this.grosor.value = M.G * 0.62 * k * esc; this.grosorFino.value = M.G * 0.24 * k * esc;
     this.raiz.position.set(x, y + e.salto, z);
     this.raiz.rotation.set(0, e.yaw ?? 0, 0); this.raiz.rotateZ(e.rotZ || 0);
     this.raiz.scale.set(esc * e.estiraX, esc * e.estiraY, esc * e.estiraX);
@@ -310,8 +319,9 @@ export class Actor3D {
         P['rodilla' + l].position.copy(rod); P['rodilla' + l].scale.setScalar(g);
       }
       const pie = P['pie' + l];
-      pie.position.copy(tob).add(V(0, -0.006 * alt, (tunica ? 0.6 * this.rz : 0.03 * alt)));
-      pie.scale.set(0.024 * alt, 0.02 * alt, 0.058 * alt); pie.rotation.set(0.6 * alza, s * 0.25 * (1 - anda), 0);
+      const u = 0.0265 * alt;                                // la suela (y = -1) pisa el suelo
+      pie.position.copy(tob).add(V(0, u - 0.025 * alt, tunica ? 0.35 * this.rz : 0));
+      pie.scale.set(s * u, u, u); pie.rotation.set(0.6 * alza, s * 0.28 * (1 - anda), 0);
     }
 
     // el cuerpo, inclinado sobre la cadera (la túnica, menos, y al agacharse se achata)
@@ -326,7 +336,6 @@ export class Actor3D {
     // brazos; al cambiar de pose se va de los puntos de una a los de la otra
     const B = this._brazos(S, yCad), B0 = e.poseDe && e.poseK < 1 ? this._brazos(esqueleto(A, { ...estado, pose: e.poseDe }), yCad) : null;
     const g = M.G_BRAZO * 0.5 * k;
-    this.manos = [];
     B.forEach((b, i) => {
       const l = i ? 'd' : 'i';
       let bal = b.bal;
@@ -335,9 +344,20 @@ export class Actor3D {
         const giro = 0.5 * Math.cos(fase + (i ? PI : 0)) * anda * bal;
         for (const p of [b.C, b.N]) p.sub(b.H).applyAxisAngle(_ejeX, giro).add(b.H);
       }
-      this._entre(P['brazo' + l], b.H, b.C, g); this._entre(P['ante' + l], b.C, b.N, g);
+      // la mano: el punto del dibujo es su palma; la muñeca queda antes, y ahí acaba el antebrazo
+      const s = i ? 1 : -1, um = M.R_MANO * 1.12 * k, dir = b.N.clone().sub(b.C).normalize(), lleva = !!e.objeto && (e.mano === 'izq') === (i === 0);
+      const m = P['mano' + l], q = mano(e.pose, { s, dir, cuelga: b.bal > 0, apoya: e.pose === 'pensar' && b.capa === 2, objeto: lleva }, m.quaternion);
+      if (B0) {                                              // de un gesto a otro: gira, y cambia de forma a mitad de camino
+        const q0 = new THREE.Quaternion(), m0 = mano(e.poseDe, { s, dir, cuelga: B0[i].bal > 0, apoya: e.poseDe === 'pensar' && B0[i].capa === 2, objeto: lleva }, q0);
+        m.quaternion.slerpQuaternions(q0, m.quaternion.clone(), e.poseK);
+        if (e.poseK < 0.5) Object.assign(q, m0);
+      }
+      const geo = geoMano(q.gesto, q.lado);
+      if (m.geometry !== geo) { m.geometry = geo; m.children[0].geometry = geo; }
+      const mu = b.N.clone().sub(V(0, 0.95 * um, 0).applyQuaternion(m.quaternion));
+      m.position.copy(mu); m.scale.setScalar(um);
+      this._entre(P['brazo' + l], b.H, b.C, g); this._entre(P['ante' + l], b.C, mu, g);
       P['codo' + l].position.copy(b.C); P['codo' + l].scale.setScalar(g);
-      P['mano' + l].position.copy(b.N); P['mano' + l].scale.setScalar(M.R_MANO * k);
     });
 
     // la cabeza, que ladea lo que diga la expresión y compensa a medias la inclinación

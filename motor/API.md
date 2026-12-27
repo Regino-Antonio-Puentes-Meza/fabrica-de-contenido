@@ -194,6 +194,12 @@ Lo que cambia en un actor:
 - Quien **anda** mira hacia donde va; con **`miraA: 'otro'`** se vuelve hacia él (abierto hasta 28° hacia la cámara, para
   que no se pierda la cara).
 - `cara: [x, y]`: solo cuenta `y`. Las multitudes siguen siendo tarjetas.
+- **Manos** con dedos: el gesto sale de la pose (señala con el índice, saluda con la palma, empuña lo que lleva, puño en
+  jarras y al celebrar…). No hay que pedirlo. Color, el de la piel; `manos: '#ffffff'` en el reparto, guantes.
+- **Calzado**, en el reparto: `calzado: 'zapato'` (por defecto), `'deportiva'`, `'bota'`, `'sandalia'` o `'descalzo'`, con
+  `colorCalzado` y `colorSuela`.
+- **Piel**: `piel: '#f2c9a5'` da un personaje de color natural; sin decirla, blanca, como en 2D. Con un reparto humano, dale a
+  cada uno su tono: en 3D se ve también en las manos y en los pies.
 
 ## 6. Cámara
 

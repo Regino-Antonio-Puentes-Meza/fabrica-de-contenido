@@ -300,6 +300,9 @@ const PELO = { corto: 141, largo: 141, rizado: 178, mono: 204, coleta: 141, fleq
 export const PELOS = Object.freeze(Object.keys(PELO));
 const PELO_COLORES = ['#4a3020', '#2b2227', '#7a4a22', '#b8792e', '#d9b25c', '#8c8f96', '#a33c22'];
 
+const CALZADO = { zapato: 1, deportiva: 1, bota: 1, sandalia: 1, descalzo: 1 };
+export const CALZADOS = Object.freeze(Object.keys(CALZADO));
+
 const PATRON = { liso: 1, franjas: 1, rayas: 1, rombos: 1, cuadros: 1, puntos: 1, escamas: 1, traje: 1, peto: 1, botones: 1, remiendos: 1, mitades: 1, chaleco: 1, delantal: 1, banda: 1 };
 export const PATRONES = Object.freeze(Object.keys(PATRON));
 
@@ -361,6 +364,11 @@ export function crearAspecto(def) {
     brazos: color(d.brazos, '#231a2b'),
     piernas: color(d.piernas, '#231a2b'),
     pies: color(d.pies, '#231a2b'),
+    // solo en 3D (personaje3d.js): el color de las manos (la piel, si no se dice) y el calzado con su color y su suela
+    manos: color(d.manos, null),
+    calzado: elegir(d.calzado, CALZADO, 'zapato'),
+    colorCalzado: color(d.colorCalzado, color(d.pies, '#4a3a52')),
+    colorSuela: color(d.colorSuela, null),
     sombrero,
     colorSombrero: color(d.colorSombrero, cs[0]),
     colorSombrero2: color(d.colorSombrero2, cs[1]),
