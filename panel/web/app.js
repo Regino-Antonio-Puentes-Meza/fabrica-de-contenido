@@ -1929,8 +1929,14 @@ function htmlCartesiaGrande() {
   const c = S.costes.cartesia || {};
   const total = c.total_cuenta != null;
   const planes = S.ini.planes_cartesia || {};
-  return `<div class="titulo-sec"><h3>${ico("mic")}Cartesia · la voz</h3><select class="entrada mini" data-plan-car title="Tu plan de Cartesia">${Object.entries(planes)
-      .map(([k, p]) => `<option value="${k}" ${c.plan === k ? "selected" : ""}>${esc(p.nombre)} · ${usd(p.precio, 0)}/mes</option>`).join("")}</select></div>
+  // Cartesia no tiene forma de decir qué plan tienes, pero sí cuánto saldo te queda: con eso y lo gastado en el ciclo el
+  // panel lo deduce solo. Se puede fijar a mano si no acierta (créditos comprados aparte, un plan nuevo…).
+  const auto = `Detectar solo${c.auto && c.detectado ? ` · ${esc(planes[c.detectado]?.nombre || c.detectado)}` : ""}`;
+  return `<div class="titulo-sec"><h3>${ico("mic")}Cartesia · la voz</h3><select class="entrada mini" data-plan-car title="Tu plan de Cartesia">
+      <option value="auto" ${c.auto ? "selected" : ""}>${auto}</option>${Object.entries(planes)
+      .map(([k, p]) => `<option value="${k}" ${!c.auto && c.plan === k ? "selected" : ""}>${esc(p.nombre)} · ${usd(p.precio, 0)}/mes</option>`).join("")}</select></div>
+    ${c.auto && !c.detectado ? `<p class="faint" style="font-size:12px;margin:0 0 8px">${c.admin_error || !total ? "Para detectarlo hace falta la clave de administración de Cartesia (Ajustes). Mientras tanto se cuenta el plan Pro."
+        : "Tu saldo no se parece a ningún plan conocido (¿créditos comprados aparte?): se cuenta el plan Pro. Elígelo arriba si no es ese."}</p>` : ""}
     ${c.creditos ? `<div class="barra-uso" style="margin-top:0"><div class="cab"><b>${entero(c.creditos)} créditos al mes</b><span class="num">${pct(c.pct, 1)}</span></div>
       <div class="carril">${carrilCartesia(c)}</div><div class="pie"><span>${entero(c.usados)} de tus vídeos${total ? ` · ${entero(c.otros)} de otros usos` : ""}</span><span>Últimos 30 días</span></div></div>
       <div class="leyenda"><span><i style="background:var(--grad)"></i>Fábrica</span>${total ? `<span><i style="background:rgb(var(--azul-rgb) / .7)"></i>Otros usos</span>` : ""}</div>

@@ -25,6 +25,7 @@ from nucleo import (AJUSTES, DATOS, ESFUERZOS, MODELOS, PLANES_CARTESIA, PLANES_
 
 URL_USO = "https://api.anthropic.com/api/oauth/usage"
 URL_CARTESIA_USO = "https://api.cartesia.ai/usage/credits"
+URL_CARTESIA_SALDO = "https://api.cartesia.ai/balance"
 LECTURAS = DATOS / "lecturas-claude.jsonl"
 # Relación medida (puntos de cupo por dólar de «precio de API» del CLI), por si aún no hay datos propios:
 # 19-11-2026, cuenta que solo usó la fábrica: 100 puntos de Fable por 469 $ de API.
@@ -212,12 +213,25 @@ class Costes:
             with urllib.request.urlopen(req, timeout=20) as r:
                 d = json.loads(r.read().decode("utf-8") or "{}")
             total = sum(int(x.get("credits") or 0) for x in d.get("data") or [] if isinstance(x, dict))
-            self.cartesia_admin = {"ok": True, "total": total, "ts": time.time()}
+            self.cartesia_admin = {"ok": True, "total": total, "ts": time.time(), "quedan": self._saldo_cartesia(clave)}
         except urllib.error.HTTPError as e:
             self.cartesia_admin = {"ok": False, "error": "Cartesia no acepta la clave de administración" if e.code in (401, 403)
                                    else f"Cartesia contestó HTTP {e.code}"}
         except (urllib.error.URLError, OSError, ValueError) as e:
             self.cartesia_admin = {"ok": False, "error": f"No se pudo leer el uso de Cartesia: {str(getattr(e, 'reason', e))[:80]}"}
+
+    def _saldo_cartesia(self, clave: str) -> int | None:
+        """Los créditos que le quedan a la cuenta (GET /balance, el mismo saldo que la página de Suscripción de Cartesia), o
+        None si no se puede leer. Con esto y lo gastado en el ciclo se deduce el plan: no hay forma de preguntarlo."""
+        req = urllib.request.Request(URL_CARTESIA_SALDO, headers={"Authorization": f"Bearer {clave}",
+                                                                  "Cartesia-Version": "2026-08-14", "User-Agent": "nocturno-panel"})
+        try:
+            with urllib.request.urlopen(req, timeout=20) as r:
+                d = json.loads(r.read().decode("utf-8") or "{}")
+            q = d.get("remaining_credits")
+            return int(q) if isinstance(q, (int, float)) and q >= 0 else None
+        except Exception:
+            return None            # si ese endpoint cambia o no está, el plan se sigue eligiendo a mano
 
     def _lee_claude(self) -> None:
         carpeta = self.cuentas.carpeta_claude()
@@ -475,8 +489,14 @@ class Costes:
         except Exception:
             return None
 
+    def plan_cartesia(self) -> dict:
+        """El plan de Cartesia que se cuenta ahora mismo: el elegido a mano o, en «auto», el deducido del saldo."""
+        adm = self.cartesia_admin or {}
+        detectado = deduce_plan_cartesia(adm.get("total"), adm.get("quedan")) if adm.get("ok") else None
+        return plan_cartesia(detectado)
+
     def usd_credito(self) -> float:
-        p = plan_cartesia()
+        p = self.plan_cartesia()
         return p["precio"] / p["creditos"] if p["creditos"] else 0.0
 
     # -- estimaciones --
@@ -575,24 +595,27 @@ class Costes:
                 "maquinas": [{"video": k, **x} for k, x in vivas.items()], "real": bool(self.facturas)}
 
         # Cartesia
-        c = plan_cartesia()
         inicio = time.time() - 30 * 86400
         usados = 0
         for v in videos:
             car = (v.get("coste") or {}).get("caracteres") or 0
             if car and mtime(VIDEOS / v["nombre"] / "voz" / "voz-cartesia.wav") >= inicio:
                 usados += car
-        cred = int(c["creditos"] or 0)
         adm = self.cartesia_admin or {}
         total = adm.get("total") if adm.get("ok") else None
+        quedan = adm.get("quedan") if adm.get("ok") else None
+        c = self.plan_cartesia()
+        cred = int(c["creditos"] or 0)
         gastado = max(usados, total) if total is not None else usados
-        cartesia = {"plan": c["clave"], "nombre": c["nombre"],
-                    "creditos": cred, "usados": usados, "total_cuenta": total,
+        # lo que queda: el saldo que dice Cartesia si lo sabemos, y si no, lo del plan menos lo gastado
+        restan = quedan if quedan is not None else (cred - gastado if cred else None)
+        cartesia = {"plan": c["clave"], "nombre": c["nombre"], "auto": c["auto"], "detectado": c["detectado"],
+                    "creditos": cred, "usados": usados, "total_cuenta": total, "quedan": quedan,
                     "otros": max(0, total - usados) if total is not None else None,
                     "pct": round(100 * gastado / cred, 1) if cred else None,
                     "pct_fabrica": round(100 * usados / cred, 1) if cred else None,
                     "admin_error": adm.get("error"), "precio": c["precio"],
-                    "videos_restantes": int((cred - gastado) // 1400) if cred else None}
+                    "videos_restantes": int(max(0, restan) // 1400) if restan is not None else None}
 
         # el total de los últimos 30 días (por la última actividad de cada vídeo): es el único que se enseña
         ahora = time.time()
@@ -629,11 +652,29 @@ class Costes:
         return {"fable": fable, "semanal": semanal + fable * parte}
 
 
-def plan_cartesia() -> dict:
-    """El plan de Cartesia que se cuenta: el elegido en Gasto o, si no, el de 5 $ (Pro)."""
-    clave = AJUSTES.get("cartesia", "plan") or "pro"
+def deduce_plan_cartesia(gastado: int | None, quedan: int | None) -> str | None:
+    """Qué plan de Cartesia es, deducido de lo que lleva gastado el ciclo más lo que le queda: Cartesia no tiene forma de
+    preguntarle el plan a la API, pero sí el saldo. Devuelve su clave solo si la suma se parece de verdad a uno de los
+    planes (hasta un 20 %); si cae entre dos, o si hay créditos comprados aparte, se deja sin decidir."""
+    if quedan is None or gastado is None or quedan < 0 or gastado < 0:
+        return None
+    total = gastado + quedan
+    if total <= 0:
+        return None
+    cerca = [(abs(total - p["creditos"]) / p["creditos"], k) for k, p in PLANES_CARTESIA.items() if p["creditos"]]
+    error, clave = min(cerca)
+    return clave if error <= 0.20 else None
+
+
+def plan_cartesia(detectado: str | None = None) -> dict:
+    """El plan de Cartesia que se cuenta. «auto» (lo de por defecto): el que se haya deducido del saldo y, mientras no se
+    pueda, el de 5 $ (Pro). Si se eligió uno a mano en Gasto, manda ese."""
+    clave = AJUSTES.get("cartesia", "plan") or "auto"
+    auto = clave not in PLANES_CARTESIA
+    if auto:
+        clave = detectado or "pro"
     p = PLANES_CARTESIA.get(clave) or PLANES_CARTESIA["pro"]
-    return {"clave": clave if clave in PLANES_CARTESIA else "pro", **p}
+    return {"clave": clave if clave in PLANES_CARTESIA else "pro", "auto": auto, "detectado": detectado, **p}
 
 
 def _inicio_ciclo(dia: int) -> float:

@@ -28,8 +28,14 @@ panel enseña el minuto exacto que le dice Claude.
 
 ## Cartesia: la voz
 
-Se paga por caracteres locutados. El plan se elige en [Gasto](#/gasto). Un vídeo de unos 58 s son unos 1.300 caracteres,
-y la fábrica locuta como mucho cuatro veces por vídeo.
+Se paga por caracteres locutados. Un vídeo de unos 58 s son unos 1.300 caracteres, y la fábrica locuta como mucho cuatro
+veces por vídeo.
+
+El **plan se detecta solo** y no hay que elegirlo: la API de Cartesia no tiene forma de decir cuál tienes contratado, pero sí
+cuántos créditos te quedan, y el panel suma eso a lo que lleva gastado el ciclo. Si la suma se parece a un plan conocido (hasta
+un 20 % de diferencia), ese es. Hace falta la **clave de administración** de Cartesia (en [Ajustes](#/ajustes), es opcional);
+sin ella se cuenta el plan Pro. Si compras créditos aparte, la suma no cuadrará con ningún plan y entonces lo eliges a mano en
+[Gasto](#/gasto), donde además se queda fijo.
 
 ## Vast.ai: las máquinas
 

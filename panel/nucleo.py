@@ -105,8 +105,9 @@ PLANES_CARTESIA = {
 
 AJUSTES_DEFECTO = {
     "claude": {"cuenta": "", "plan": "auto", "precio_mes": None, "semanas_mes": 4},
-    # el plan de Cartesia: por defecto el de 5 $ (la API no dice cuál es); su uso se cuenta en los últimos 30 días
-    "cartesia": {"plan": "pro"},
+    # El plan de Cartesia. «auto»: se deduce del saldo que da su API (no hay forma de preguntar el plan) y, mientras no se
+    # pueda, se cuenta el de 5 $. Su uso se cuenta en los últimos 30 días.
+    "cartesia": {"plan": "auto"},
     "vast": {"aviso_saldo": 1.0},
     "produccion": {"paralelo": 3, "tope_cupo": 92, "modelo": "claude-opus-5-5", "esfuerzo": "high", "idioma": "es-ES", "voces": {}, "revisar": False,
                    "reanudar_solo": True, "max_min": 300},
