@@ -158,6 +158,78 @@ function Configuracion({ ctx }) {
 }
 
 /** Un campo cualquiera del esquema, con su control según su tipo, su ayuda y su error. */
+// ------------------------------------------------------------------------------------------------ voces y modelo
+// Los mismos controles que el Estudio (mismas clases y el mismo aspecto), pero sin menú que se despliega: aquí hay sitio.
+const GENERO = { F: "femenina", M: "masculina", N: "neutra" };
+const nombreVoz = (v) => String(v || "").replace(/(^|[-\s])(\p{L})/gu, (m, a, b) => a.replace("-", " ") + b.toUpperCase());
+const sinTildes = (s) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+
+// Voces: una para el narrador, o varias (en orden) para un diálogo; se filtran por género y por nombre
+function SelVoces({ id, v, idioma, ctx, cambia }) {
+  const [filtro, ponFiltro] = useState("todas");
+  const [busca, ponBusca] = useState("");
+  const ini = ctx.estado().ini || {}, vs = ini.voces?.[idioma] || [], info = ini.voces_info?.[idioma] || {};
+  const sel = String(v || "").split(",").filter(Boolean);
+  const n = (g) => vs.filter((x) => info[x]?.g === g).length;
+  const f = filtro !== "todas" && !n(filtro) ? "todas" : filtro;
+  const q = sinTildes(busca);
+  const lista = vs.filter((x) => (f === "todas" || info[x]?.g === f) && (!q || sinTildes(nombreVoz(x)).includes(q)));
+  const pone = (l) => cambia(l.join(","));
+  const conmuta = (x) => pone(sel.includes(x) ? sel.filter((y) => y !== x) : [...sel, x]);
+  const sube = (i) => { const l = [...sel]; [l[i - 1], l[i]] = [l[i], l[i - 1]]; pone(l); };
+  const fuera = sel.filter((x) => !vs.includes(x));                    // elegidas de otro acento: se ven, y se pueden quitar
+  return html`<div class="conf-voces" id=${id} role="group" aria-label="Voces">
+    <div class="mv-filtros">
+      <div class="segm acento" role="radiogroup" aria-label="Género">${[["todas", "Todas", vs.length], ["F", "Femeninas", n("F")], ["M", "Masculinas", n("M")]].map(([k, nom, c]) => html`
+        <button type="button" role="radio" aria-checked=${f === k} class=${f === k ? "si" : ""} disabled=${!c} onClick=${() => ponFiltro(k)}>${nom}<small>${c}</small></button>`)}</div>
+      <label class="mv-busca"><input type="search" placeholder="Buscar voz" value=${busca} autocomplete="off" spellcheck="false" aria-label="Buscar voz" onInput=${(e) => ponBusca(e.target.value)} /></label>
+    </div>
+    <div class="mv-lista" role="listbox" aria-multiselectable="true" aria-label="Voces disponibles">${lista.length ? lista.map((x) => {
+      const k = sel.indexOf(x), g = info[x]?.g || "?";
+      return html`<button type="button" role="option" aria-selected=${k >= 0} class=${"mv-op" + (k >= 0 ? " si" : "")} onClick=${() => conmuta(x)}>
+        <span class=${"mv-g g-" + g.toLowerCase()} aria-hidden="true">${g === "?" ? "·" : g}</span>
+        <span class="nom"><b>${nombreVoz(x)}</b><small>${GENERO[g] || ""}${info[x]?.n ? " · acento nativo" : ""}</small></span>
+        ${k >= 0 ? html`<b class="mv-ord">${k + 1}</b>` : ""}</button>`;
+    }) : html`<p class="muted mv-vacio">${vs.length ? "Ninguna voz con ese filtro." : (ini.voces_aviso || "Sin voces para este acento: se usará la de la casa.")}</p>`}</div>
+    <div class="mv-sel"><div class="mm-cab">Elegidas${sel.length ? ` · ${sel.length}` : ""}<span>${sel.length > 1 ? "el orden es el de los personajes" : "una para el narrador, varias para un diálogo"}</span></div>
+      ${sel.length ? html`<ol class="mv-orden">${sel.map((x, i) => html`<li><b>${i + 1}</b><span>${nombreVoz(x)}<small>${fuera.includes(x) ? "no es de este acento" : GENERO[info[x]?.g] || ""}</small></span>
+          ${i ? html`<button type="button" class="mv-ic" aria-label=${"Subir " + nombreVoz(x)} title="Subir" onClick=${() => sube(i)}>↑</button>` : html`<span class="mv-ic vacio"></span>`}
+          <button type="button" class="mv-ic" aria-label=${"Quitar " + nombreVoz(x)} title="Quitar" onClick=${() => pone(sel.filter((y) => y !== x))}>✕</button></li>`)}</ol>`
+        : html`<p class="faint mv-auto">Automática: la voz de la casa.</p>`}</div>
+  </div>`;
+}
+
+// Modelo: por familias como en Claude (lo que entra en el plan y está probado, arriba; la versión más reciente, primero)
+function SelModelo({ id, v, esq, ctx, cambia }) {
+  const plan = ctx?.estado().ini?.claude?.plan;
+  const mods = esq.catalogos.modelos || {};
+  const fuera = (k) => !!(plan?.detectado && (mods[k]?.no_en_planes || []).includes(plan.clave));
+  const grupos = {};
+  Object.entries(mods).forEach(([k, m]) => (grupos[String(m.nombre).split(" ")[0]] ||= []).push([k, m]));
+  const peso = (ms) => (ms.every(([k]) => fuera(k)) ? 2 : ms.every(([, m]) => m.probar) ? 1 : 0);
+  const orden = Object.entries(grupos).sort((x, y) => peso(x[1]) - peso(y[1]) || y[0].localeCompare(x[0]));
+  return html`<div class="conf-modelos" id=${id} role="radiogroup" aria-label="Modelo">${orden.map(([fam, ms]) => html`
+    <div class="mm-grupo"><div class="mm-cab">${fam}${ms.length > 1 ? html`<span>${ms.length} versiones, la más reciente arriba</span>` : ""}</div>
+      ${ms.sort((x, y) => y[0].localeCompare(x[0])).map(([k, m]) => html`<button type="button" role="radio" aria-checked=${v === k}
+          class=${"mm-op" + (v === k ? " si" : "") + (fuera(k) ? " fuera" : "")} onClick=${() => cambia(k)}>
+        <span class="nom"><b>${m.nombre}${fuera(k) ? html` <em class="mm-no">No entra en tu plan</em>` : m.probar ? html` <em class="mm-probar">A probar</em>` : ""}</b>
+          <small>${fuera(k) ? `Tu plan ${plan.nombre} no lo incluye: solo pagando aparte con créditos de uso` : m.lema}</small></span>
+        ${v === k ? html`<span class="mm-ok" aria-hidden="true">✓</span>` : ""}</button>`)}</div>`)}
+    ${fuera(v) ? html`<p class="conf-error">Tu plan ${plan.nombre} de Claude no incluye ${mods[v].nombre}: solo pagando aparte con créditos de uso. Con este modelo, el panel no deja encargar vídeos de este perfil.</p>` : ""}
+  </div>`;
+}
+
+// Razonamiento: los tres niveles, con su medidor, como en el Estudio
+const NIVEL = { low: 1, medium: 2, high: 3 };
+function SelEsfuerzo({ id, v, esq, cambia }) {
+  const ops = esq.catalogos.esfuerzos || {}, e = v || "high";
+  return html`<div class="conf-esfuerzo" id=${id}>
+    <div class="segm acento" role="radiogroup" aria-label="Razonamiento">${Object.entries(ops).map(([k, x]) => html`
+      <button type="button" role="radio" aria-checked=${e === k} class=${e === k ? "si" : ""} onClick=${() => cambia(k)}>
+        <span class="razon" aria-hidden="true">${[1, 2, 3].map((i) => html`<i class=${i <= NIVEL[k] ? "on" : ""}></i>`)}</span>${x.nombre}</button>`)}</div>
+    <small class="faint">${ops[e]?.lema || ""}</small></div>`;
+}
+
 function Campo({ c, p, esq, ctx, cambia, error }) {
   const [ayuda, ponAyuda] = useState(false);
   const v = toma(p, c.ruta);
@@ -166,6 +238,8 @@ function Campo({ c, p, esq, ctx, cambia, error }) {
   let ctl;
   if (c.tipo === "texto") ctl = html`<input id=${id} class="entrada" value=${v ?? ""} maxlength=${c.max_largo} onInput=${(e) => cambia(c.ruta, e.target.value)} />`;
   else if (c.tipo === "largo") ctl = html`<textarea id=${id} class="entrada" rows="4" maxlength=${c.max_largo} onInput=${(e) => cambia(c.ruta, e.target.value)}>${v ?? ""}</textarea>`;
+  else if (c.tipo === "elige" && c.opciones === "modelos") ctl = html`<${SelModelo} id=${id} v=${v} esq=${esq} ctx=${ctx} cambia=${(x) => cambia(c.ruta, x)} />`;
+  else if (c.tipo === "elige" && c.opciones === "esfuerzos") ctl = html`<${SelEsfuerzo} id=${id} v=${v} esq=${esq} cambia=${(x) => cambia(c.ruta, x)} />`;
   else if (c.tipo === "elige") {
     // un modelo que no entra en el plan de la cuenta conectada (Fable con Pro): se puede guardar (el plan puede cambiar),
     // pero se avisa, y el panel no deja encargar con él mientras tanto
@@ -175,11 +249,7 @@ function Campo({ c, p, esq, ctx, cambia, error }) {
       ${fuera(v) ? html`<p class="conf-error">Tu plan ${plan.nombre} de Claude no incluye ${esq.catalogos.modelos[v].nombre}: solo pagando aparte con créditos de uso. Con este modelo, el panel no deja encargar vídeos de este perfil.</p>` : ""}`;
   }
   else if (c.tipo === "voz") {
-    const idioma = toma(p, "canal.idioma"), voces = ctx.estado().ini?.voces?.[idioma] || [];
-    ctl = html`<select id=${id} class="entrada" onChange=${(e) => cambia(c.ruta, e.target.value)}>
-      <option value="" selected=${!v}>La de la casa</option>
-      ${voces.map((n) => html`<option value=${n} selected=${n === v}>${n[0].toUpperCase() + n.slice(1)}</option>`)}
-      ${v && !voces.includes(v) ? html`<option value=${v} selected>${v} (no es de este acento)</option>` : ""}</select>`;
+    ctl = html`<${SelVoces} id=${id} v=${v} idioma=${toma(p, "canal.idioma")} ctx=${ctx} cambia=${(x) => cambia(c.ruta, x)} />`;
   } else if (c.tipo === "varios" || c.tipo === "dias") {
     const ops = c.tipo === "dias" ? Object.entries(esq.catalogos.dias) : opciones, lista = v || [];
     ctl = html`<div class="conf-varios" role="group" aria-labelledby=${id}>${ops.map(([k, o]) => html`<label class=${"chip-elige" + (lista.includes(k) ? " si" : "")} title=${o.lema || ""}>

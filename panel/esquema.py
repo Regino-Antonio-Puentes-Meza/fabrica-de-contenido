@@ -46,8 +46,9 @@ CAMPOS = [
                              "vuelta). Sin ninguna, se usa el nicho de arriba."},
     {"ruta": "canal.idioma", "seccion": "canal", "tipo": "elige", "opciones": "idiomas", "titulo": "Idioma y acento",
      "defecto": "es-ES", "ayuda": "En qué idioma y con qué acento habla el narrador, y en qué idioma se escriben los textos."},
-    {"ruta": "canal.voz", "seccion": "canal", "tipo": "voz", "titulo": "Voz del narrador", "defecto": "",
-     "ayuda": "Uno de los narradores de ese acento. Vacío: el de la casa por defecto."},
+    {"ruta": "canal.voz", "seccion": "canal", "tipo": "voz", "titulo": "Voces", "defecto": "",
+     "ayuda": "Una voz para el narrador o varias, en orden, para los personajes de un diálogo (la primera, el primero que habla). "
+              "Sin ninguna: la de la casa. Son del idioma de arriba: si lo cambias, elige otra vez."},
     # -- contenido y tono
     {"ruta": "contenido.tipo", "seccion": "contenido", "tipo": "elige", "opciones": "contenidos", "titulo": "Qué se cuenta",
      "defecto": "historia", "ayuda": "La historia con mecanismo es la fórmula de la casa. Los demás tienen su propia guía "
@@ -84,7 +85,7 @@ CAMPOS = [
                                             "medida y gasta su propio cupo, pero solo entra en los planes Max (con Pro, solo "
                                             "pagando aparte con créditos de uso: el panel no deja encargar con él). El vídeo "
                                             "entero, subagentes incluidos, se hace con el modelo elegido."},
-    {"ruta": "costes.esfuerzo", "seccion": "costes", "tipo": "elige", "opciones": "esfuerzos", "titulo": "Esfuerzo",
+    {"ruta": "costes.esfuerzo", "seccion": "costes", "tipo": "elige", "opciones": "esfuerzos", "titulo": "Razonamiento",
      "defecto": "high", "ayuda": "Cuánto razona el director en cada paso. Alto es lo de siempre y da el mejor guion y los mejores "
                                  "planos; medio y bajo gastan menos cupo de tu plan (con medio, unos tres cuartos; con bajo, la mitad: "
                                  "es una estimación hasta que haya vídeos medidos con ese nivel) y salen algo más simples."},

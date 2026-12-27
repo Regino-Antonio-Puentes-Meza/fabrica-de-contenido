@@ -283,7 +283,7 @@ async function entra() {
   const p = S.ini.ajustes.produccion;
   // el perfil (el último con el que se encargó) pone el idioma, su voz y el modelo; lo demás, lo último que se eligió
   const pf = perfilDe(S.borrador.perfil || p.perfil);
-  if (pf && !S.borrador.perfil) Object.assign(S.borrador, { perfil: pf.id, idioma: pf.idioma, modelo: pf.modelo, esfuerzo: pf.esfuerzo, voz: pf.voz });
+  if (pf && !S.borrador.perfil) { Object.assign(S.borrador, { perfil: pf.id, idioma: pf.idioma, modelo: pf.modelo, esfuerzo: pf.esfuerzo, voz: pf.voz }); nichosDelPerfil(pf); }
   S.borrador.idioma = S.borrador.idioma || p.idioma;
   S.borrador.modelo = S.borrador.modelo || p.modelo;
   S.borrador.esfuerzo = S.borrador.esfuerzo || p.esfuerzo || "high";
@@ -507,9 +507,18 @@ function faltan() {
 
 // un perfil de canal por su id (o el primero, el principal): lo que el Estudio sabe de él (servidor.resumen_perfil)
 const perfilDe = (id) => (S.ini.perfiles || []).find((x) => x.id === id) || (S.ini.perfiles || [])[0] || null;
+// el nicho con el que empieza la idea i: las categorías del perfil, por turnos (como hace la programación); sin ninguna,
+// Sorpréndeme. Antes salía siempre Sorpréndeme aunque el perfil tuviera Finanzas e Historia
+function nichoInicial(i, pf = perfilDe(S.borrador.perfil)) {
+  const c = (pf?.categorias || []).filter((k) => (S.ini.nichos || []).some((n) => n.clave === k));
+  return c.length ? c[i % c.length] : "sorpresa";
+}
+// las ideas aún vacías toman el nicho del perfil; las que ya tienen texto se quedan como están
+const nichosDelPerfil = (pf) => { const b = S.borrador; b.nichos = b.ideas.map((t, i) => (String(t).trim() ? b.nichos[i] || "sorpresa" : nichoInicial(i, pf))); };
 function eligePerfil(id) {
   const pf = perfilDe(id); if (!pf) return;
   Object.assign(S.borrador, { perfil: pf.id, idioma: pf.idioma, modelo: fueraDelPlan(pf.modelo) ? S.borrador.modelo : pf.modelo, esfuerzo: pf.esfuerzo || S.borrador.esfuerzo, voz: pf.voz });
+  nichosDelPerfil(pf);
   recuerda({ perfil: pf.id });
   pintaCompositor(); pintaLateral(); pintaTop();
 }
@@ -547,7 +556,7 @@ function pintaCompositor() {
     if (t.dataset.nicho != null) { $(".menu-nichos", t.closest(".campo-idea")) ? cierraNichos() : abreNichos(+t.dataset.nicho, t); }
     else if (t.dataset.nop) eligeNicho(+t.dataset.ni, t.dataset.nop);
     else if (t.dataset.genidea != null) generaIdea(+t.dataset.genidea);
-    else if (t.id === "otraIdea") { b.ideas.push(""); b.nichos.push("sorpresa"); b.ids.push(++S.ideaSeq); repinta(); $(`textarea[data-i="${b.ideas.length - 1}"]`).focus(); }
+    else if (t.id === "otraIdea") { b.ideas.push(""); b.nichos.push(nichoInicial(b.ideas.length - 1)); b.ids.push(++S.ideaSeq); repinta(); $(`textarea[data-i="${b.ideas.length - 1}"]`).focus(); }
     else if (t.dataset.q) { const q = +t.dataset.q; delete S.pensando[b.ids[q]]; b.ideas.splice(q, 1); b.nichos.splice(q, 1); b.ids.splice(q, 1); repinta(); }
     else if (t.id === "idiomaBtn") { $(".menu-idiomas") ? cierraIdiomas() : abreIdiomas(); }
     else if (t.dataset.idi) eligeIdioma(t.dataset.idi);
@@ -645,8 +654,9 @@ function abreNichos(i, btn) {
   const sel = S.borrador.nichos[i] || "sorpresa";
   const m = document.createElement("div");
   m.className = "menu-nichos"; m.setAttribute("role", "listbox");
-  m.innerHTML = [NICHO_DEF, ...(S.ini.nichos || [])].map((n, k) => `<button type="button" class="nicho-op ${n.clave === sel ? "si" : ""}" data-nop="${n.clave}" data-ni="${i}"
-    role="option" aria-selected="${n.clave === sel}" style="--k:${k}"><span class="em">${n.emoji}</span>${esc(n.nombre)}</button>`).join("");
+  const delPerfil = new Set(perfilDe(S.borrador.perfil)?.categorias || []);
+  m.innerHTML = [NICHO_DEF, ...(S.ini.nichos || [])].map((n, k) => `<button type="button" class="nicho-op ${n.clave === sel ? "si" : ""} ${delPerfil.has(n.clave) ? "del-perfil" : ""}" data-nop="${n.clave}" data-ni="${i}"
+    role="option" aria-selected="${n.clave === sel}" style="--k:${k}" ${delPerfil.has(n.clave) ? 'title="Una de las categorías del perfil"' : ""}><span class="em">${n.emoji}</span>${esc(n.nombre)}${delPerfil.has(n.clave) ? `<small class="np-perfil">perfil</small>` : ""}</button>`).join("");
   btn.closest(".campo-idea").append(m);
   btn.setAttribute("aria-expanded", "true");
 }
@@ -948,7 +958,7 @@ async function generar() {
   try {
     const r = await api("/api/videos", { ideas });
     chispas(g, 22);
-    b.ideas = [""]; b.nichos = ["sorpresa"]; b.ids = [++S.ideaSeq]; S.pensando = {};
+    b.ideas = [""]; b.nichos = [nichoInicial(0)]; b.ids = [++S.ideaSeq]; S.pensando = {};
     tostada(r.nombres.length === 1 ? "Vídeo creado" : `${r.nombres.length} vídeos creados`, "run");
     pintaCompositor();
     S.filtro = "todos";

@@ -198,7 +198,8 @@ def resumen_perfil(p: dict) -> dict:
     """Lo que el Estudio necesita de un perfil para encargar con él (el perfil entero, en /api/perfiles)."""
     return {"id": p["id"], "nombre": p["nombre"], "idioma": p["canal"]["idioma"], "voz": p["canal"]["voz"], "nicho": p["canal"]["nicho"], "esfuerzo": p["costes"].get("esfuerzo") or "high",
             "modelo": p["costes"]["modelo"], "formato": p["formato"], "plataformas": p["plataformas"]["activas"],
-            "contenido": p["contenido"]["tipo"], "programacion": p["programacion"]["activa"], "fijo": _fijo_de(p)}
+            "contenido": p["contenido"]["tipo"], "programacion": p["programacion"]["activa"], "fijo": _fijo_de(p),
+            "categorias": list(p["canal"].get("categorias") or [])}
 
 
 def perfiles_y_turnos() -> dict:

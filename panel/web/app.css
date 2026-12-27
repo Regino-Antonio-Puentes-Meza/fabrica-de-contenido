@@ -173,6 +173,8 @@ select.entrada { appearance: none; background-image: linear-gradient(45deg, tran
 .interruptor input:checked + span::after { left: 21px; background: var(--amber); }
 input[type=range] { width: 100%; accent-color: var(--amber); }
 .chip[hidden], .chip:empty { display: none; }
+.nicho-op .np-perfil { margin-left: auto; font-size: 10px; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; color: var(--acento-texto);
+  padding: 1px 6px; border-radius: 99px; background: rgb(var(--acento-rgb) / .12); border: 1px solid rgb(var(--acento-rgb) / .3); }
 .chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: 999px; font-size: 12px; font-weight: 700; background: var(--s2); border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
 .chip.lang { color: var(--azul-texto); background: rgb(var(--azul-rgb) / .1); border-color: rgb(var(--azul-rgb) / .22); }
 .chip.fable { color: var(--acento-texto); background: rgb(var(--acento-rgb) / .1); border-color: rgb(var(--acento-rgb) / .25); }
@@ -1428,6 +1430,15 @@ select.entrada.mini { background-position: right 8px center; background-size: 14
 .base-ico { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 8px; background: var(--s3); color: var(--amber); }
 .base-ico svg.i { width: 15px; height: 15px; }
 
+/* los mismos controles en Configuración, sin menú que se despliega */
+.conf-voces, .conf-modelos { border: 1px solid var(--line2); border-radius: 14px; background: rgb(var(--hondo-rgb) / .35); overflow: hidden; }
+.conf-voces .mv-filtros { padding-top: 10px; }
+.conf-voces .mv-lista { max-height: 260px; }
+.conf-modelos { padding: 6px; }
+.conf-modelos .mm-op { border: 0; }
+.mm-ok { color: var(--amber); font-weight: 800; }
+.conf-esfuerzo { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.conf-esfuerzo .segm button { display: inline-flex; align-items: center; gap: 7px; }
 /* el perfil del canal, junto al título del compositor */
 .comp-cab { display: flex; align-items: center; justify-content: space-between; gap: 10px 16px; flex-wrap: wrap; margin-bottom: 14px; }
 .compositor .comp-cab h2, .app.estudio .compositor .comp-cab h2 { margin: 0; }      /* el margen lo pone la cabecera */
