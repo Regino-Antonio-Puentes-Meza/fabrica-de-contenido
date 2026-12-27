@@ -196,11 +196,13 @@ function cuando(ts) {
   if (!ts) return "—";
   const d = new Date(Math.round(ts / 60) * 60000), hoy = new Date();
   const hm = hora12(d), art = d.getHours() % 12 === 1 ? "la" : "las";      // «a la 1:40», «a las 2:15»
-  const mismo = (a, b) => a.toDateString() === b.toDateString();
-  if (mismo(d, hoy)) return `hoy a ${art} ${hm}`;
-  const man = new Date(hoy); man.setDate(hoy.getDate() + 1);
-  if (mismo(d, man)) return `mañana a ${art} ${hm}`;
-  return `${d.toLocaleDateString("es-ES", { weekday: "short", day: "numeric", month: "short" })}, ${hm}`;
+  const soloDia = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate());
+  const dias = Math.round((soloDia(d) - soloDia(hoy)) / 86400000);
+  if (dias === 0) return `hoy a ${art} ${hm}`;
+  if (dias === 1) return `mañana a ${art} ${hm}`;
+  // el cupo semanal vuelve a cero a varios días vista: dentro de la semana basta el día («el lunes»), y más allá, la fecha
+  if (dias > 1 && dias < 7) return `el ${d.toLocaleDateString("es-ES", { weekday: "long" })} a ${art} ${hm}`;
+  return `el ${d.toLocaleDateString("es-ES", { day: "numeric", month: "long" })} a ${art} ${hm}`;
 }
 function falta(ts) {
   let s = ts - Date.now() / 1000;
