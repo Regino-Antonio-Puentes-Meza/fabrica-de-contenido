@@ -23,6 +23,23 @@ from nucleo import (modelo_en_plan, AJUSTES, DATOS, ESFUERZOS, HERRAMIENTAS, MOD
                     mata_arbol, slug, vivo)
 import formatos  # noqa: E402   (de herramientas/, que nucleo pone en la ruta)
 
+def limpia_ideas(ideas: list) -> list[dict]:
+    """Lo que llega del Estudio, con solo lo que puede elegir quien encarga (lo demás, como `programado`, lo pone el panel).
+    27-12-2026: aquí solo pasaban los textos de siete campos, y el razonamiento, quién habla, los nombres y el estilo que se
+    elegían en el Estudio se perdían por el camino (el vídeo salía con lo del perfil)."""
+    textos = ("texto", "perfil", "idioma", "modelo", "esfuerzo", "voz", "nicho", "modo", "modo_voces", "estilo")
+    salida = []
+    for i in ideas:
+        if not isinstance(i, dict):
+            continue
+        x = {k: v for k, v in i.items() if k in textos and isinstance(v, str)}
+        p = i.get("personajes")
+        if isinstance(p, list) and len(p) <= formatos.MAX_PERSONAJES and all(isinstance(n, str) and len(n) <= 24 for n in p):
+            x["personajes"] = [n.strip() for n in p]
+        salida.append(x)
+    return salida
+
+
 REDES = re.compile(r"(youtube\.com|youtu\.be|tiktok\.com|instagram\.com|facebook\.com|fb\.watch)", re.I)
 URL = re.compile(r"https?://\S+")
 

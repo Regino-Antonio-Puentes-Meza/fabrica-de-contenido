@@ -158,6 +158,25 @@ print(json.dumps({'modo_viejo': viejo['canal']['modo_voces'], 'e1': e1, 'e2': e2
     comprueba("lo elegido en el Estudio manda: narrador con una voz", "--modo-voces" not in b and b[b.index("--voz") + 1] == "mateo", b)
     comprueba("el modo y los nombres no salen sueltos en el formulario (van dentro de Voces)",
               sorted(d.get("ocultos") or []) == ["canal.modo_voces", "canal.personajes"], d.get("ocultos"))
+
+    # ---- 6. del Estudio al encargo, de verdad: lo que manda el navegador pasa el filtro del servidor y llega al encargo
+    d = json_de(py("""import sys, json; sys.path.insert(0, 'panel'); import trabajos, perfiles
+ideas = trabajos.limpia_ideas([{'texto': 'Dos amigos y el Titanic', 'idioma': 'es-MX', 'modelo': 'claude-opus-5-5', 'esfuerzo': 'low',
+    'voz': 'mateo,alonso', 'modo_voces': 'dialogo', 'personajes': ['Lucía', ''], 'estilo': '2d', 'modo': 'nada', 'programado': 'x',
+    'raro': 1}, {'texto': 'otra', 'personajes': 'no es una lista'}])
+class Cuentas:
+    def carpeta_claude(self): return None
+t = trabajos.Trabajos(Cuentas(), None); t.perfiles = perfiles.Perfiles(); t._plan_claude = lambda: None
+n = t.crea(ideas[:1])
+e = json.load(open('videos/' + n[0] + '/encargo.json', encoding='utf-8'))
+print(json.dumps({'ideas': ideas, 'voces': e.get('voces'), 'estilo': e.get('estilo'), 'esfuerzo': e.get('esfuerzo')}))"""))
+    i0 = (d.get("ideas") or [{}])[0]
+    comprueba("el servidor deja pasar lo que se elige en el Estudio (razonamiento, quién habla, nombres, estilo) y nada más",
+              {k: i0.get(k) for k in ("esfuerzo", "modo_voces", "personajes", "estilo")} == {"esfuerzo": "low", "modo_voces": "dialogo", "personajes": ["Lucía", ""], "estilo": "2d"}
+              and "programado" not in i0 and "raro" not in i0 and "personajes" not in (d.get("ideas") or [{}, {}])[1], d.get("ideas"))
+    comprueba("y llega al encargo: el diálogo con sus nombres y el razonamiento elegido (antes se perdían por el camino)",
+              (d.get("voces") or {}).get("modo") == "dialogo" and d["voces"]["reparto"][0] == {"personaje": "Lucía", "voz": "mateo"}
+              and d.get("esfuerzo") == "low", d)
 finally:
     shutil.rmtree(T, ignore_errors=True)
 

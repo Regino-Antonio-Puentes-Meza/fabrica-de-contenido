@@ -42,7 +42,7 @@ from cuentas import (Cuentas, SERVICIOS, _claude_bin, _entorno_cli, estado_clave
 import ideas as generador  # noqa: E402
 import empuje  # noqa: E402
 from costes import Costes  # noqa: E402
-from trabajos import ErrorTrabajo, Trabajos, maquina  # noqa: E402
+from trabajos import ErrorTrabajo, Trabajos, limpia_ideas, maquina  # noqa: E402
 from videos import Estados, foto_de, ultima_foto  # noqa: E402
 import esquema  # noqa: E402
 import formatos  # noqa: E402
@@ -541,10 +541,7 @@ class Panel(BaseHTTPRequestHandler):
             ideas = d.get("ideas") or []
             if not ideas or not isinstance(ideas, list) or len(ideas) > 30:
                 return self.error("Escribe al menos una idea")
-            # solo lo que puede elegir quien encarga (lo demás, como `programado`, lo pone el panel)
-            ideas = [{k: v for k, v in i.items() if k in ("texto", "perfil", "idioma", "modelo", "voz", "nicho", "modo")
-                      and isinstance(v, str)} for i in ideas if isinstance(i, dict)]
-            nombres = TRABAJOS.crea(ideas)
+            nombres = TRABAJOS.crea(limpia_ideas(ideas))
             _CACHE_LISTA["t"] = 0
             return self.json({"ok": True, "nombres": nombres})
         m = re.fullmatch(r"/api/videos/([a-z0-9-]+)/accion", p)
