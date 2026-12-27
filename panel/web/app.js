@@ -814,9 +814,14 @@ function htmlMenuVoz() {
   const b = S.borrador, sel = vozElegidas(b), info = S.ini.voces_info?.[b.idioma] || {}, vs = S.ini.voces?.[b.idioma] || [];
   const f = S.vozFiltro || "todas", q = sinTildes(S.vozBusca || ""), n = (g) => vs.filter((v) => info[v]?.g === g).length;
   const lista = vs.filter((v) => (f === "todas" || info[v]?.g === f) && (!q || sinTildes(nombreVoz(v)).includes(q)));
-  const fila = (v) => { const k = sel.indexOf(v), g = info[v]?.g;
-    return `<button type="button" role="option" aria-selected="${k >= 0}" class="mv-op ${k >= 0 ? "si" : ""}" data-mv-v="${esc(v)}"><span class="mv-n">${k >= 0 ? k + 1 : ""}</span>
-      <span class="nom"><b>${esc(nombreVoz(v))}</b><small>${esc(GENERO[g] || "")}${info[v]?.n ? " · acento nativo" : ""}</small></span></button>`; };
+  // El distintivo de la izquierda lleva siempre la inicial del género (F, M o N) con su color, para distinguirlas de un
+  // vistazo con el filtro en «Todas»; el color es un apoyo, la letra y el texto de debajo lo dicen igual sin él. El número de
+  // orden pasa a la derecha, que es lo que cambia al elegirla.
+  const fila = (v) => { const k = sel.indexOf(v), g = info[v]?.g || "?";
+    return `<button type="button" role="option" aria-selected="${k >= 0}" class="mv-op ${k >= 0 ? "si" : ""}" data-mv-v="${esc(v)}">
+      <span class="mv-g g-${esc(g.toLowerCase())}" aria-hidden="true">${esc(g === "?" ? "·" : g)}</span>
+      <span class="nom"><b>${esc(nombreVoz(v))}</b><small>${esc(GENERO[g] || "")}${info[v]?.n ? " · acento nativo" : ""}</small></span>
+      ${k >= 0 ? `<b class="mv-ord">${k + 1}</b>` : ""}</button>`; };
   const filtros = [["todas", "Todas", vs.length], ["F", "Femeninas", n("F")], ["M", "Masculinas", n("M")]];
   const hayF = filtros.find(([k]) => k === f)?.[2];
   if (!hayF && f !== "todas") S.vozFiltro = f = "todas";          // un filtro que se queda sin voces (al cambiar de idioma) vuelve a «todas»
