@@ -1,0 +1,29 @@
+{
+ "escena_id": "obra_tunel_lluvia_001",
+ "escenario": {
+  "tipo": "tunel_construccion",
+  "modulos": ["tunel_base", "tubos_industriales", "andamios"],
+  "clima": {"condicion": "lluvia", "intensidad": 0.7, "hora_dia": "tarde", "hdri": "nublado_tarde_lluvia"}
+ },
+ "camara": {"modo": "dinamica", "secuencia": ["orbital_360", "contrapicado", "dron_aereo"], "duracion_segundos": 12},
+ "personajes": [
+  {
+   "personaje_id": "obrero_01",
+   "seed": 48213,
+   "libreria_base": "personaje_ref_h3",
+   "rasgos": {"rostro_variacion": 0.62, "cabello_estilo": "corto_oscuro", "cuerpo_complexion": "robusto", "edad_factor": 0.5, "tono_piel": "medio"},
+   "ropa": {"prenda": "overol_industrial", "color": "naranja", "estado": {"barro": 0.6, "mojado": 0.4, "polvo": 0.1}},
+   "pose": "de_pie_cavando",
+   "animacion": "excavar_con_pala",
+   "interactua_con": "objeto_pala_01"
+  }
+ ],
+ "multitud": {"activa": false},
+ "objetos": [
+  {"objeto_id": "excavadora_01", "categoria": "construccion", "existe_en_libreria": true, "posicion": [2.5, 0, 0], "rotacion_y": 45},
+  {"objeto_id": "pala_01", "categoria": "herramienta", "existe_en_libreria": true, "asignado_a_personaje": "obrero_01", "constraint": "mano_derecha"},
+  {"objeto_id": "tubo_concreto_grande", "categoria": "construccion", "existe_en_libreria": false, "accion_si_no_existe": "placeholder", "placeholder_tag": "PENDIENTE_tubo_concreto_grande"}
+ ],
+ "superficie": {"tipo": "tierra_mojada", "charcos": 0.5, "barro_en_piso": 0.7},
+ "salida": {"formato": "mp4", "resolucion": "1920x1080", "duracion_segundos": 12, "motor_render": "cycles"}
+}

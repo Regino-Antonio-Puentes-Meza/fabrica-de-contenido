@@ -1,0 +1,103 @@
+{
+ "cuerpo": {
+  "gender": 1.0,
+  "age": 0.5,
+  "muscle": 0.55,
+  "weight": 0.42,
+  "proportions": 0.75,
+  "height": 0.56,
+  "race": {
+   "african": 0.28,
+   "caucasian": 0.62,
+   "asian": 0.1
+  }
+ },
+ "dibujo": {
+  "cabeza": 1.1,
+  "ojos": [
+   1.17,
+   1.17,
+   1.36
+  ],
+  "separa": 0.0,
+  "nariz": 1.0,
+  "boca": [
+   1,
+   1,
+   1
+  ]
+ },
+ "rasgos": {
+  "chin/chin-width-incr": 0.15,
+  "chin/chin-height-incr": 0.1,
+  "chin/chin-prominent-incr": 0.15,
+  "nose/nose-hump-decr": 0.2,
+  "nose/nose-scale-horiz-incr": 0.15,
+  "nose/nose-point-width-incr": 0.2,
+  "nose/nose-nostrils-width-incr": 0.15,
+  "mouth/mouth-scale-horiz-incr": 0.2,
+  "cheek/l-cheek-bones-incr": 0.35,
+  "cheek/r-cheek-bones-incr": 0.35,
+  "eyes/l-eye-bag-decr": 0.8,
+  "eyes/r-eye-bag-decr": 0.8,
+  "eyes/l-eye-corner2-up": 0.05,
+  "eyes/r-eye-corner2-up": 0.05,
+  "head/head-oval": 0.6,
+  "head/head-rectangular": 0.15,
+  "head/head-age-decr": 0.15,
+  "ears/l-ear-wing-incr": 0.3,
+  "ears/r-ear-wing-incr": 0.3,
+  "neck/neck-scale-horiz-incr": 0.1,
+  "eyes/l-eye-height2-incr": 0.35,
+  "eyes/r-eye-height2-incr": 0.35
+ },
+ "ropa": [
+  "male_casualsuit02"
+ ],
+ "calzado": "shoes05",
+ "pelo": "short04",
+ "ceja": {
+  "alto": 0.018,
+  "largo": 0.036,
+  "grueso": 0.0044,
+  "arco": 0.0035,
+  "sube": 0.0045
+ },
+ "colores": {
+  "arriba": "#454250",
+  "abajo": "#27345a",
+  "contraste": 0.3,
+  "contrasteAbajo": 0.35
+ },
+ "pinta": {
+  "piel": "#b5815c",
+  "pelo": "#120d0b",
+  "ojos": "#33200f",
+  "altura": 1.76,
+  "labios": "#95574b",
+  "rubor": 0.3
+ },
+ "estudio": {
+  "peinado": "degradado",
+  "iris": 0.56,
+  "sonrisa": {
+   "mouthSmileLeft": 0.62,
+   "mouthSmileRight": 0.56,
+   "cheekSquintLeft": 0.3,
+   "cheekSquintRight": 0.3,
+   "mouthUpperUpLeft": 0.14,
+   "mouthUpperUpRight": 0.14,
+   "mouthLowerDownLeft": 0.08,
+   "mouthLowerDownRight": 0.08,
+   "mouthDimpleLeft": 0.2,
+   "mouthDimpleRight": 0.2
+  },
+  "botonadura": "#3d3a49",
+  "gestos": {
+   "rasgo_cara_ancha": -0.45,
+   "rasgo_mandibula_ancha": -0.2,
+   "rasgo_ojos_grandes": 0.25
+  },
+  "pestanas": 0.42
+ }
+}

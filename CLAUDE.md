@@ -17,6 +17,7 @@ tipos de contenido (explicación, anuncio, presentación o a medida). El cerebro
 | El motor de render (three.js sobre HyperFrames) y todo lo que una historia puede usar | `motor/API.md` |
 | El estilo 3D (personajes con cuerpo): lo que cambia al hacer un vídeo así | `.claude/skills/estilo-3d/SKILL.md`, `motor/API.md` § 5b |
 | El estilo «3D detallado» (personas y animales modelados): qué hay y qué saben hacer; y el taller donde se hacen (Blender) | `.claude/skills/estilo-detallado/SKILL.md`, `motor/API.md` § 5c, `motor/taller/` |
+| Los personajes del taller con todo nativo de Blender (Hair Curves, Rigify, agarre, cámaras, multitudes, escenarios enlazados): para renderizar con Blender, no lo usan los vídeos; «3D realista», una escena entera a partir de un JSON; y las «obras», escenas que se escriben a partir del texto y se transforman delante de la cámara | `motor/taller/estudio/LEEME.md`, `ESCENAS.md` y `OBRAS.md` |
 | Las herramientas: voz (Cartesia), sonido (la biblioteca de la fábrica, `sonidos/`), fotos, manos (vast.ai), mezcla, textos para publicar, hoja | `herramientas/*.py`, cada una con su ayuda arriba |
 | Los cinco subagentes de la casa: el verificador de hechos, el constructor de platós, el montador de actos, el sonidista y el crítico; y el analista, que lanza la fábrica al acabar cada vídeo | `.claude/agents/` |
 | Lo que la fábrica aprende de sus vídeos: medidas, lecciones y la biblioteca de piezas que pasaron la crítica | `herramientas/aprendizaje.py`, skill `aprendizaje` |

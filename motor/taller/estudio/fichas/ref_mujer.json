@@ -1,0 +1,105 @@
+{
+ "cuerpo": {
+  "gender": 0.0,
+  "age": 0.5,
+  "muscle": 0.42,
+  "weight": 0.52,
+  "proportions": 0.8,
+  "height": 0.5,
+  "cupsize": 0.2,
+  "firmness": 0.6,
+  "race": {
+   "african": 0.48,
+   "caucasian": 0.42,
+   "asian": 0.1
+  }
+ },
+ "dibujo": {
+  "cabeza": 1.12,
+  "ojos": [
+   1.18,
+   1.18,
+   1.28
+  ],
+  "separa": 0.0,
+  "nariz": 1.0,
+  "boca": [
+   1,
+   1,
+   1
+  ]
+ },
+ "rasgos": {
+  "chin/chin-width-decr": 0.25,
+  "chin/chin-height-decr": 0.2,
+  "nose/nose-hump-decr": 0.4,
+  "nose/nose-scale-horiz-incr": 0.1,
+  "nose/nose-point-width-incr": 0.3,
+  "mouth/mouth-scale-horiz-incr": 0.5,
+  "cheek/l-cheek-volume-incr": 0.55,
+  "cheek/r-cheek-volume-incr": 0.55,
+  "cheek/l-cheek-bones-incr": 0.35,
+  "cheek/r-cheek-bones-incr": 0.35,
+  "eyes/l-eye-bag-decr": 0.8,
+  "eyes/r-eye-bag-decr": 0.8,
+  "eyes/l-eye-corner2-up": 0.3,
+  "eyes/r-eye-corner2-up": 0.3,
+  "neck/neck-scale-horiz-decr": 0.3,
+  "head/head-oval": 0.6,
+  "head/head-round": 0.3,
+  "head/head-age-decr": 0.25,
+  "nose/nose-nostrils-width-incr": 0.2,
+  "eyes/l-eye-height2-incr": 0.3,
+  "eyes/r-eye-height2-incr": 0.3,
+  "mouth/mouth-trans-backward": 0.3,
+  "mouth/mouth-upperlip-volume-decr": 0.2,
+  "mouth/mouth-lowerlip-volume-decr": 0.15
+ },
+ "ropa": [],
+ "calzado": "toigo_ballet_flats",
+ "pelo": "long01",
+ "ceja": {
+  "alto": 0.0195,
+  "largo": 0.036,
+  "grueso": 0.0025,
+  "arco": 0.0055,
+  "sube": 0.0045
+ },
+ "colores": {
+  "calzado": "#8c1a20"
+ },
+ "pinta": {
+  "piel": "#a5724f",
+  "pelo": "#17100d",
+  "ojos": "#4a2c19",
+  "labios": "#9a4a48",
+  "altura": 1.66
+ },
+ "estudio": {
+  "peinado": "rizos_sueltos",
+  "vestido": {
+   "color": "#bb141f",
+   "escote": 0.13,
+   "vuelo": 0.8
+  },
+  "reloj": "L",
+  "iris": 0.56,
+  "gestos": {
+   "rasgo_boca_ancha": 0.2,
+   "rasgo_labios_gruesos": -0.6
+  },
+  "sonrisa": {
+   "mouthSmileLeft": 0.86,
+   "mouthSmileRight": 0.8,
+   "cheekSquintLeft": 0.45,
+   "cheekSquintRight": 0.45,
+   "mouthUpperUpLeft": 0.42,
+   "mouthUpperUpRight": 0.42,
+   "mouthLowerDownLeft": 0.3,
+   "mouthLowerDownRight": 0.3,
+   "eyeSquintLeft": 0.15,
+   "eyeSquintRight": 0.15,
+   "jawOpen": 0.02
+  }
+ }
+}

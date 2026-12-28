@@ -1,0 +1,17 @@
+{
+ "escena_id": "nave_tormenta_003",
+ "escenario": {"tipo": "zona industrial", "modulos": ["tubos_industriales", "agua_estancada", "grua_puente"], "clima": {"condicion": "tormenta", "intensidad": 0.9, "hora_dia": "noche"}},
+ "camara": {"modo": "dinamica", "secuencia": ["contrapicado", "barrido_loco", "picado"], "duracion_segundos": 6},
+ "personajes": [
+  {"personaje_id": "minero", "seed": 991, "libreria_base": "ref_hombre", "rasgos": {"rostro_variacion": 0.8, "cabello_estilo": "rapado_gris", "cuerpo_complexion": "corpulento", "edad_factor": 0.9, "tono_piel": "oscuro"}, "ropa": {"prenda": "overol_industrial", "color": "azul_marino", "estado": {"barro": [0.1, 0.9], "polvo": 0.5}}, "animacion": "picar"},
+  {"personaje_id": "capataz", "seed": 12, "libreria_base": "ref_mujer", "rasgos": {"rostro_variacion": 0.7, "cabello_estilo": "coleta_castano", "cuerpo_complexion": "atletica", "tono_piel": "claro"}, "ropa": {"prenda": "chaqueta", "color": "amarillo"}, "animacion": "saludar"}
+ ],
+ "multitud": {"activa": false},
+ "objetos": [
+  {"objeto_id": "casco_01", "categoria": "construccion", "existe_en_libreria": true, "asignado_a_personaje": "minero", "constraint": "cabeza"},
+  {"objeto_id": "camion_01", "categoria": "vehiculos", "existe_en_libreria": true, "posicion": [5.5, 1.0, 0], "rotacion_y": -30, "estado": {"barro": 0.9}},
+  {"objeto_id": "bidones", "categoria": "industria", "existe_en_libreria": true}
+ ],
+ "superficie": {"tipo": "concreto", "charcos": 0.7, "barro_en_piso": 0.2},
+ "salida": {"formato": "mp4", "resolucion": "1280x720", "duracion_segundos": 6, "motor_render": "cycles"}
+}

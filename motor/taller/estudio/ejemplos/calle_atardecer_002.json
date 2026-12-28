@@ -1,0 +1,16 @@
+{
+ "escena_id": "calle_atardecer_002",
+ "escenario": {"tipo": "via", "modulos": ["urbano"], "clima": {"condicion": "soleado", "intensidad": 0.4, "hora_dia": "atardecer"}},
+ "camara": {"modo": "dinamica", "secuencia": ["acercamiento", "travelling"], "duracion_segundos": 8},
+ "personajes": [
+  {"personaje_id": "protagonista", "seed": 7, "libreria_base": "ref_mujer", "rasgos": {"rostro_variacion": 0.0}, "animacion": "caminar", "posicion": [0, 0.4, 0], "rotacion_y": 90}
+ ],
+ "multitud": {"activa": true, "cantidad": 24, "rango_seeds": [1000, 2000], "zona": [-8, 8, 1.4, 3.8]},
+ "objetos": [
+  {"objeto_id": "carro_01", "categoria": "vehiculos", "existe_en_libreria": true, "posicion": [-4.2, -2.6, 0], "rotacion_y": 90},
+  {"objeto_id": "moto_01", "categoria": "vehiculos", "existe_en_libreria": true, "posicion": [3.6, -2.2, 0], "rotacion_y": 75},
+  {"objeto_id": "semaforo", "categoria": "urbano", "existe_en_libreria": false, "accion_si_no_existe": "placeholder", "posicion": [2.6, -0.5, 0], "tamano": [0.35, 0.35, 2.6]}
+ ],
+ "superficie": {"tipo": "asfalto", "charcos": 0.0, "barro_en_piso": 0.0},
+ "salida": {"formato": "mp4", "resolucion": "1080x1920", "duracion_segundos": 8, "motor_render": "cycles"}
+}

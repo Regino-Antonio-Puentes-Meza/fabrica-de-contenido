@@ -1,6 +1,8 @@
 """El taller de modelos, en Blender: una persona de dibujos 3D (estilo «3D detallado», prototipo G1), a un fichero .glb.
 
-    blender -b --python motor/taller/persona.py -- <ficha.json> <salida.glb> --piezas <carpeta con lo bajado> [--foto x.png]
+    blender -b --python motor/taller/persona.py -- <ficha.json> <salida.glb> --piezas <carpeta con lo bajado> [--blend <x.blend>]
+
+Con `--blend` guarda además la escena de Blender (en cuadriláteros, sin exportar): de ahí parte `estudio/` (su ayuda, en estudio/LEEME.md).
 
 Parte de la malla base de MakeHuman (MPFB, extensión de Blender) y de sus paquetes CC0: sistema (ropa, ojos, cejas, pelo),
 hair01, shoes01, faceunits01 (52 gestos de cara, los nombres de ARKit) y visemes02 (15 formas de boca). Solo se usan piezas
@@ -130,15 +132,15 @@ def pieza(nombre, tipo):
 puesto = [pieza("high-poly", "Eyes")]
 
 # las cejas, propias: una cinta de trazo limpio sobre la frente, gruesa por dentro y afilada por fuera
-def cejas(alto=0.021, largo=0.03, grueso=0.0042, arco=0.006):
+def cejas(alto=0.021, largo=0.03, grueso=0.0042, arco=0.006, sube=0.0):      # sube: la punta de fuera, más alta que la de dentro
     from mathutils.bvhtree import BVHTree
     arbol = BVHTree.FromPolygons([tuple(v) for v in P1], [tuple(f.vertices) for f in h.data.polygons if all(any(grupos.get(g.group) == "body" for g in h.data.vertices[i].groups) for i in f.vertices)])
     k = D.get("cabeza", 1); vs, fs = [], []; ojos = dibuja(np.array(OJOS)); C = FICHA.get("ceja", {})
-    alto, largo, grueso, arco = (C.get(n, v) * k for n, v in (("alto", alto), ("largo", largo), ("grueso", grueso), ("arco", arco)))
+    alto, largo, grueso, arco, sube = (C.get(n, v) * k for n, v in (("alto", alto), ("largo", largo), ("grueso", grueso), ("arco", arco), ("sube", sube)))
     for e in ojos:
         s = np.sign(e[0]); b0 = len(vs); N = 16
         for i in range(N + 1):
-            u = i / N; x = e[0] + s * (u - 0.44) * largo; z = e[2] + alto + arco * np.sin(min(1, u * 1.25) * np.pi * 0.62) - 0.35 * arco * u * u
+            u = i / N; x = e[0] + s * (u - 0.44) * largo; z = e[2] + alto + arco * np.sin(min(1, u * 1.25) * np.pi * 0.62) - 0.35 * arco * u * u + sube * (u - 0.4)
             g = grueso * (0.62 + 0.5 * np.sin(min(1.0, u * 2.2 + 0.25) * np.pi / 2)) * (1 - u ** 2.6) * np.sqrt(min(1, 0.12 + 7 * u)) + 0.0004
             for dz in (-1, -0.35, 0.35, 1):
                 hit = arbol.ray_cast(Vector((x, e[1] - 0.3, z + dz * g)), Vector((0, 1, 0)))[0]
@@ -401,6 +403,7 @@ for o in puesto:
         im.update(); im.pack()
 rig["pinta"] = json.dumps({**FICHA.get("pinta", {}), **{k: v for k, v in COL.items() if k in ("arriba", "abajo") and v}, **({"gafas": FICHA["gafas"]} if FICHA.get("gafas") else {})})
 rig["ojos"] = [[round(float(c), 5) for c in dibuja(e[None])[0]] for e in OJOS]      # en Blender: z arriba, mira a -y
+if arg("--blend"): Path(arg("--blend")).parent.mkdir(parents=True, exist_ok=True); bpy.ops.wm.save_as_mainfile(filepath=str(Path(arg("--blend")).resolve()), compress=True)
 
 bpy.ops.object.select_all(action="DESELECT")
 for o in [rig, h, *puesto]: o.hide_set(False); o.select_set(True)
