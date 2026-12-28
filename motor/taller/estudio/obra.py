@@ -21,6 +21,7 @@ import actuacion as AT      # noqa: E402
 import cambios as CA      # noqa: E402
 import escena as E      # noqa: E402
 import movimiento as MV      # noqa: E402
+import reparto as RP      # noqa: E402
 from comun import coleccion, lineal, objeto      # noqa: E402
 
 FPS = CA.FPS
@@ -37,7 +38,7 @@ class Persona:
     def mueve(s, ordenes, sitio=(0, 0), giro=0.0, suelo=None, en_marcha=False, sigue=False):
         """`ordenes`: [("camina", {"a": (x, y)}), ("espera", {"seg": 1}), ("corre", {"metros": 6, "animo": "alegre"})…] (movimiento.py). `suelo(t, x, y)`:
         la altura que pisa. `en_marcha`: el plano empieza con la persona ya andando; `sigue`: acaba sin que se pare."""
-        s.suelo = suelo or s.suelo; s.plan = Q = MV.plan(ordenes, s.cuerpo, sitio, giro, en_marcha, sigue, s.ob.total / FPS, semilla=7 + len(s.P.id)); a = slice(Q["n0"], Q["n0"] + Q["N"]); p = Q["p"][a]; z = MV.alisa(np.array([s.suelo(i / FPS, *q) for i, q in enumerate(p)], float), 3); s.sitios = np.c_[p, z]; s.rumbo = Q["h"][a]; s.cuando = dict((i, t) for i, t in Q["marcas"]); return s
+        s.suelo = suelo or s.suelo; s.plan = Q = MV.plan(ordenes, s.cuerpo, sitio, giro, en_marcha, sigue, s.ob.total / FPS, semilla=MV.semilla_de(s.P.id)); a = slice(Q["n0"], Q["n0"] + Q["N"]); p = Q["p"][a]; z = MV.alisa(np.array([s.suelo(i / FPS, *q) for i, q in enumerate(p)], float), 3); s.sitios = np.c_[p, z]; s.rumbo = Q["h"][a]; s.cuando = dict((i, t) for i, t in Q["marcas"]); return s
 
     def camino(s, t):
         """Dónde está en el segundo `t`: para que la siga la cámara o le pase algo al llegar."""
@@ -75,13 +76,13 @@ class Persona:
         if s.atento:                                           # entra y sale en medio segundo
             c, cl, cu = s.atento; t = np.arange(s.ob.total) / FPS; x = np.zeros(s.ob.total)
             for t0, v in cl: p = MV.suave(t0, t0 + 0.5, t); x = x * (1 - p) + v * p
-            a = s.rig.animation_data; MV.curva(a.action.layers[0].strips[0].channelbag(a.action_slot), f'pose.bones["head"].constraints["{c.name}"].influence', 0, cu * x, "head")
+            MV.curva(i["bolsa"], f'pose.bones["head"].constraints["{c.name}"].influence', 0, cu * x, "head")
 
     def _foco(s): ac = bpy.data.actions.new("obra · foco · " + s.P.id); ra, b = MV.canal(ac, s.foco); ad = s.foco.animation_data_create(); ad.action = ac; ad.action_slot = ra; return b
 
     def aligera(s, t, hebras=7, grueso=1.7):
         """Desde el segundo `t` se le ve de lejos: menos hebras y más gruesas. Se ve igual y se prepara en la mitad de tiempo."""
-        o = next(x for x in s.ob.esc.objects if x.type == "CURVES" and x.name.split(".")[0] == "Pelo" and x.override_library and x.override_library.reference.library == s.P.lib)
+        o = next(x for x in s.ob.esc.objects if x.type == "CURVES" and x.get("pieza", "").startswith("pelo|") and not x.hide_render and x.override_library and x.override_library.reference.library == s.P.lib)
         for m in o.modifiers:
             que = {"Duplicate Hair Curves": ("Amount", lambda v: hebras), "Set Hair Curve Profile": ("Radius", lambda v: v * grueso)}.get(m.name)
             if not que: continue
@@ -93,12 +94,15 @@ class Persona:
 class Obra:
     def __init__(s, sal, nombre, segundos, tam, semilla, lib, piezas):
         s.gente = []; s.sal, s.lib, s.piezas, s.total, s.az = sal, lib, piezas, int(round(segundos * FPS)), np.random.default_rng(semilla); bpy.ops.wm.read_factory_settings(use_empty=True); bpy.context.preferences.filepaths.save_version = 0; s.fichero = sal / f"{nombre}.blend"; s.esc = bpy.context.scene; bpy.ops.wm.save_as_mainfile(filepath=str(s.fichero)); s.esc.frame_start, s.esc.frame_end = 1, s.total
-        E.salida(s.esc, {"salida": {"resolucion": "x".join(map(str, tam))}}, segundos, [], False)
+        s.quienes = RP.Reparto(E.base, sal.parent / "reparto.json", nombre); E.salida(s.esc, {"salida": {"resolucion": "x".join(map(str, tam))}}, segundos, [], False)
 
     def col(s, n): return coleccion(n)
 
-    def persona(s, ficha, nombre=None):
-        f, _ = E.base(ficha, [], ficha); b = E.fabrica([(f, [], False)], s.lib, s.piezas)[0]; P = SimpleNamespace(id=nombre or ficha, blend=b, sitio=(0, 0, 0), giro=0.0, estado={}); E.reparto([P], s.col("Reparto"), s.total); q = Persona(s, P); s.gente.append(q); return q
+    def persona(s, quien, nombre=None):
+        """`quien`: alguien de la librería ("ref_mujer"), una frase ("hombre mayor, piel oscura, traje gris") o los campos del JSON (ESCENAS.md).
+        Con {"recurrente": True}, en todas las obras de la misma carpeta sale igual."""
+        if isinstance(quien, str) and " " not in quien.strip(): quien, nombre = {"libreria_base": quien}, nombre or quien
+        av = []; q = s.quienes.quien(quien, av, nombre); s.quienes.guarda(); [print("  aviso:", x) for x in av]; b = E.fabrica([(q["cuerpo"], q["capa"], [], False)], s.lib, s.piezas)[0]; P = SimpleNamespace(id=q["id"], capa=q["capa"], blend=b, sitio=(0, 0, 0), giro=0.0, estado={}); E.reparto([P], s.col("Reparto"), s.total); q = Persona(s, P); s.gente.append(q); return q
 
     def cielo(s, *c): return CA.cielo(s.esc, s.col("Clima"), *c)
 

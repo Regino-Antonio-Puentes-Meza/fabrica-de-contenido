@@ -1,7 +1,7 @@
 """De un JSON de escena a un .blend listo para renderizar: el modo «3D realista».
 
     blender -b --python motor/taller/estudio/escena.py -- <escena.json> <carpeta de salida> --piezas <lo bajado de MakeHuman>
-            [--libreria <carpeta>] [--render] [--previa] [--desde N --hasta N] [--comprueba]
+            [--libreria <carpeta>] [--reparto <fichero>] [--render] [--previa] [--desde N --hasta N] [--comprueba]
 
 1. Lee el JSON y rellena lo que falte. Lo que no entiende lo apunta en `informe.json` y sigue: una palabra rara no tira la escena.
 2. Resuelve: escenario por módulos, objetos de la librería y personajes (se fabrican la primera vez y quedan guardados por su huella).
@@ -29,20 +29,21 @@ import acciones as AC      # noqa: E402
 import actuacion as AT      # noqa: E402
 import agarre as G      # noqa: E402
 import camaras as K      # noqa: E402
+import capa as CP      # noqa: E402
 import clima as CL      # noqa: E402
 import extras as EX      # noqa: E402
 import libreria as LB      # noqa: E402
 import modulos as MO      # noqa: E402
 import movimiento as MV      # noqa: E402
+import reparto as RP      # noqa: E402
 import variacion as V      # noqa: E402
-from comun import PERSONAJE, coleccion, conductor, malla, nodos, objeto      # noqa: E402
+from comun import PERSONAJE, coleccion, conductor, corto, malla, nodos, objeto      # noqa: E402
 from formas import bulto, material      # noqa: E402
 
-ALIAS = {"personaje_ref_h3": "ref_hombre", "personaje_ref": "ref_mujer", "personaje_ref_m1": "ref_mujer", "hombre": "ref_hombre", "mujer": "ref_mujer"}
 POSTURAS = {"peso_izquierda", "peso_derecha", "mano_en_la_cadera", "relajado"}
 SUPERFICIE = {"tierra_mojada": "tierra", "tierra_seca": "tierra", "lodo": "barro", "fango": "barro", "cesped": "hierba", "pasto": "hierba", "concreto": "hormigon", "cemento": "hormigon", "pavimento": "asfalto", "calle": "asfalto", "arena_seca": "arena"}
 HUESO = {"mano_derecha": ("R", None), "mano_izquierda": ("L", None), "cabeza": (None, "DEF-spine.006"), "espalda": (None, "DEF-spine.003")}
-CLAVES = {"escena_id", "escenario", "camara", "personajes", "multitud", "objetos", "superficie", "salida"}
+CLAVES = {"escena_id", "escenario", "camara", "personajes", "multitud", "objetos", "superficie", "salida", "reparto"}
 FPS = 30
 
 
@@ -52,38 +53,42 @@ def lee(ruta, avisos):
     for k in J.keys() - CLAVES: avisos.append(f"«{k}»: no sé qué es; no se usa")
     for k, v in (("escenario", {}), ("camara", {}), ("multitud", {}), ("superficie", {}), ("salida", {}), ("personajes", []), ("objetos", [])):
         if not isinstance(J.get(k), type(v)): J.get(k) is not None and avisos.append(f"«{k}» no tiene la forma esperada; queda vacío"); J[k] = v
-    J["escena_id"] = V.limpio(J.get("escena_id") or Path(ruta).stem); return J
+    J["escena_id"] = V.limpio(J.get("escena_id") or Path(ruta).stem); return RP.une_2d(J)
 
 
-# ---- los personajes: cada ficha, una vez; su carpeta se llama como su huella
+# ---- los personajes: cada cuerpo, una vez; su carpeta se llama como su huella. La ropa y el pelo que pidan sus capas se añaden a su armario
+def a_la_vez():
+    """Cuántos Blender caben ahora en la memoria libre, de uno a tres: cada uno pide algo más de 1 GB."""
+    try: return int(np.clip(int(next(l for l in open("/proc/meminfo") if l.startswith("MemAvailable")).split()[1]) / 1.3e6, 1, 3))
+    except (OSError, StopIteration): return 3
+
+
 def fabrica(lista, lib, piezas):
-    """`lista`: (ficha, acciones, ¿extra?). Hasta tres Blender a la vez. Devuelve sus .blend en el mismo orden."""
-    def uno(x):
-        ficha, acc, ligero = x; h = V.huella(ficha); d = lib / "personajes" / h; b = d / f"{h}.blend"; d.mkdir(parents=True, exist_ok=True); fj = d / f"{h}.json"; log = d / "hazlo.log"
+    """`lista`: (cuerpo, capa, acciones, ¿extra?). Varios Blender a la vez, si caben. Devuelve sus .blend en el mismo orden."""
+    def uno(h, cuerpo, capas, acc, extras):
+        d = lib / "personajes" / h; b = d / f"{h}.blend"; d.mkdir(parents=True, exist_ok=True); fj = d / f"{h}.json"; log = d / "hazlo.log"; percha = d / "percha.blend"; persona = AQUI.parent / "persona.py"
         def bl(*a):
             with log.open("a", encoding="utf-8") as f: r = subprocess.run([bpy.app.binary_path, "-b", "--python-exit-code", "3", *map(str, a)], stdout=f, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL)
             if r.returncode: raise RuntimeError(f"no salió el personaje {h}: mira {log}")
-        if not b.exists(): fj.write_text(json.dumps(ficha, indent=1, ensure_ascii=False), encoding="utf-8"); tmp = d / "base.blend"; bl("--python", AQUI.parent / "persona.py", "--", fj, d / "base.glb", "--piezas", piezas, "--blend", tmp); bl(tmp, "--python", AQUI / "hazlo.py", "--", fj, d); [p.unlink(missing_ok=True) for p in (tmp, d / "base.glb")]
-        he = d / "acciones.json"; ya = json.loads(he.read_text()) if he.exists() else []; faltan = [a for a in acc if a not in ya]
-        if faltan: bl(b, "--python", AQUI / "acciones.py", "--", *faltan); he.write_text(json.dumps(ya + faltan))
-        if ligero:
-            e = lib / "extras" / f"{h}.blend"
-            if not e.exists(): bl(b, "--python", AQUI / "extras.py", "--", e, "x" + h)
-            return e
-        return b
-    unicos = {}                                        # dos iguales no se hacen a la vez en la misma carpeta
-    for f, a, l in lista: q = unicos.setdefault((V.huella(f), l), [f, [], l]); q[1] += [x for x in a if x not in q[1]]
-    with ThreadPoolExecutor(3) as ex: hechos = dict(zip(unicos, ex.map(uno, unicos.values())))
-    return [hechos[(V.huella(f), l)] for f, _, l in lista]
+        if not b.exists(): fj.write_text(json.dumps(cuerpo, indent=1, ensure_ascii=False), encoding="utf-8"); (d / "armario.json").unlink(missing_ok=True); (d / "acciones.json").unlink(missing_ok=True); bl("--python", persona, "--", fj, "-", "--piezas", piezas, "--estudio", "--blend", percha); bl(percha, "--python", AQUI / "hazlo.py", "--", fj, d)
+        ar = d / "armario.json"; ya = json.loads(ar.read_text(encoding="utf-8")) if ar.exists() else []; faltan = list(dict.fromkeys(c for k in capas for c in [*V.piezas(k), *V.parejas(k)] if c not in ya and c not in ("gafas", "bigote")))
+        if faltan:
+            su = list(dict.fromkeys(c.split("|")[1].partition("+")[0] for c in faltan if c.startswith(("arriba|", "abajo|", "entero|", "calzado|")) and c.partition("+")[0] not in ya)); tmp = d / "prendas.blend"; tmp.unlink(missing_ok=True)
+            if su: bl("--python", persona, "--", fj, "-", "--piezas", piezas, "--vestir", ",".join(su), "--blend", tmp)
+            bl(b, "--python", AQUI / "armario.py", "--", "--percha", percha, *(("--sueltas", tmp) if su else ()), *faltan); tmp.unlink(missing_ok=True)
+            ar.write_text(json.dumps(list(dict.fromkeys([*ya, *faltan, *(f"{p}|{n}" for c in faltan if c.startswith(("arriba|", "abajo|")) for n in [c.split("|")[1].partition("+")[0]] for p in ("arriba", "abajo"))])), ensure_ascii=False, indent=1), encoding="utf-8")      # un conjunto entra entero: su parte de arriba y la de abajo
+        he = d / "acciones.json"; hechas = json.loads(he.read_text()) if he.exists() else []; nuevas = [a for a in acc if a not in hechas]
+        if nuevas: bl(b, "--python", AQUI / "acciones.py", "--", *nuevas); he.write_text(json.dumps(hechas + nuevas))
+        for k in extras:
+            e = de_extra(h, k)
+            if not e.exists(): e.parent.mkdir(parents=True, exist_ok=True); kj = e.with_suffix(".json"); kj.write_text(json.dumps(k, ensure_ascii=False), encoding="utf-8"); bl(b, "--python", AQUI / "extras.py", "--", e, "x" + e.stem, kj)
+    de_extra = lambda h, k: lib / "extras" / f"{h}{corto(json.dumps(k, sort_keys=True))}.blend"; juntos = {}
+    for c, k, a, ligero in lista: q = juntos.setdefault(V.huella(c), (c, [], [], [])); q[1].append(k); q[2].extend(x for x in a if x not in q[2]); ligero and k not in q[3] and q[3].append(k)
+    with ThreadPoolExecutor(a_la_vez()) as ex: list(ex.map(lambda x: uno(x[0], *x[1]), juntos.items()))
+    return [de_extra(V.huella(c), k) if l else lib / "personajes" / V.huella(c) / f"{V.huella(c)}.blend" for c, k, _, l in lista]
 
 
-def base(nombre, avisos, quien):
-    n = V.limpio(nombre or "ref_hombre"); q = ALIAS.get(n, n)
-    for d in (AQUI / "fichas", AQUI.parent / "fichas"):
-        if (d / f"{q}.json").exists():
-            f = json.loads((d / f"{q}.json").read_text(encoding="utf-8"))
-            if "cuerpo" in f: return f, q
-    avisos.append(f"{quien}: la base «{nombre}» no está en la librería; uso ref_hombre"); return json.loads((AQUI / "fichas/ref_hombre.json").read_text(encoding="utf-8")), "ref_hombre"
+base = RP.ficha
 
 
 # ---- cosas en la escena
@@ -149,12 +154,15 @@ def resuelve_objetos(J, ind, S, col, avisos, inf, sal, estado0):
     return hechos
 
 
-def reparto(per, col, total):
-    """Los personajes, enlazados y con library override: se posan y animan aquí sin copiar su malla."""
+def reparto(per, col, total, tapados=None):
+    """Los personajes, enlazados y con library override: se posan y animan aquí sin copiar su malla. Con una lista en `tapados`, su piel, su ropa y
+    su pelo se quedan ocultos y apuntados en ella: montar la escena no necesita deformarlos, y así va más rápido y con la mitad de memoria."""
     esc, vl = bpy.context.scene, bpy.context.view_layer
     for P in per:
         antes = set(bpy.data.objects); c = enlazada(P.blend, PERSONAJE); e = objeto(P.id, None, col); e.instance_type = "COLLECTION"; e.instance_collection = c; vl.update(); c.override_hierarchy_create(esc, vl, reference=e, do_fully_editable=True); e.instance_type = "NONE"; e.instance_collection = None; vl.update(); nuevos = [o for o in bpy.data.objects if o not in antes and o.library is None]
-        P.rig = next(o for o in nuevos if o.type == "ARMATURE" and "alto" in o); P.cosas = {o.name.split(".")[0]: o for o in nuevos if o.type == "EMPTY"}; P.lib = P.rig.override_library.reference.library; P.rig.location = P.sitio; P.rig.rotation_euler.z = np.radians(P.giro); P.alto = P.rig["alto"]
+        P.rig = next(o for o in nuevos if o.type == "ARMATURE" and "alto" in o); P.cosas = {o.name.split(".")[0]: o for o in nuevos if o.type == "EMPTY"}; P.lib = P.rig.override_library.reference.library; P.rig.location = P.sitio; P.rig.rotation_euler.z = np.radians(P.giro); CP.aplica(P.rig, nuevos, P.capa, P.cosas["Cara_mandos"]); P.alto = P.rig["alto"] * P.rig.scale[0]
+        for o in nuevos if tapados is not None else ():
+            if o.type in ("MESH", "CURVES", "CURVE") and not o.hide_viewport: o.hide_viewport = True; tapados.append(o.name)
         for k, v in P.estado.items():
             if isinstance(v, list): G.anima(P.rig, f'["estado_{k}"]', (1, v[0]), (total, v[-1]))      # de… a…: se va ensuciando durante el plano
             else: P.rig["estado_" + k] = float(v)
@@ -168,6 +176,11 @@ def pista(o, lib, nombre, total):
     t = o.animation_data.nla_tracks.new(); t.name = "escena · " + nombre; s = t.strips.new(nombre, 1, a); s.action_slot = a.slots[0]; s.extrapolation = "HOLD"; largo = max(1.0, s.action_frame_end - s.action_frame_start); s.repeat = max(1.0, total / largo + 1) if largo > 1 else 1.0
 
 
+def cabe(sitio, d, largo, S):
+    """Cuánto hay libre desde `sitio` hacia `d` antes de topar con una pared, en metros (hasta `largo`), dejando sitio para el cuerpo."""
+    hay, donde, *_ = bpy.context.scene.ray_cast(bpy.context.evaluated_depsgraph_get(), Vector((sitio[0], sitio[1], S.alto(*sitio[:2]) + 1.0)), Vector((*d, 0)).normalized(), distance=largo + 0.8); return min(largo, max(0.0, np.hypot(donde.x - sitio[0], donde.y - sitio[1]) - 0.8)) if hay else largo
+
+
 def actua(P, hechos, col, S, total, avisos, inf):
     """La acción, la postura y lo que lleva en la mano o en la cabeza. Lo que va por Child Of se fija al reabrir (`fija_todo`)."""
     rig = P.rig; suyas = {k: v for k, v in hechos.items() if v[1].get("asignado_a_personaje") == P.id}; P.fija = []; P.plan = None; P.gestos = [(n, t, d or max(1.0, min(2.4, total / FPS - t)), *q) for n, t, d, *q in P.gestos]
@@ -177,10 +190,16 @@ def actua(P, hechos, col, S, total, avisos, inf):
         if not her: e = pon(f"{d['objeto']}_{P.id}", col, enlazada(S.ind[d["objeto"]]["blend"], d["objeto"]), (0, 0, 0)); avisos.append(f"{P.id}: «{P.accion}» pide una herramienta y el JSON no le da ninguna; le pongo «{d['objeto']}»")
         else: e = her[1][0]; suyas.pop(her[0])
         P.fija.append([e.name, rig.name, "R", None, g.name]); P.carga = d.get("carga")
-    elif P.accion != "esperar" or P.ordenes or P.gestos:                  # se mueve: el plan sale de lo que pide, con el suelo que hay
+    elif P.accion != "esperar" or P.ordenes or P.gestos or (P.animo and not P.postura):                  # se mueve: el plan sale de lo que pide, con el suelo que hay
         c = MV.Cuerpo.de(rig); giro = P.giro
-        if P.ordenes: Q = MV.plan(P.ordenes, c, P.sitio[:2], giro, segundos=total / FPS)
-        else: v = MV.VELOCIDAD.get(P.accion); ha = giro + MV.RUMBO.get(P.accion, 0); ac = "espera" if P.accion == "esperar" else P.accion; q = np.array(P.sitio[:2]) - (MV._hacia(ha) * v * c.k ** 0.5 * total / FPS / 2 if v else 0); Q = MV.plan([(ac, {"animo": P.animo, **({"seg": total / FPS} if v else {})})], c, q, giro, bool(v), bool(v), total / FPS)
+        if P.ordenes: Q = MV.plan(P.ordenes, c, P.sitio[:2], giro, segundos=total / FPS, semilla=MV.semilla_de(P.id))
+        else:                                                  # una sola cosa, con un modo de hacerla; o varios seguidos: [[0, "caminar confiado"], [3, "correr asustado"]]
+            T = total / FPS; de = "espera" if P.accion == "esperar" else P.accion; tr = [(t, v or de, a) for t, v, a in P.animo] if isinstance(P.animo, list) else [(0, de, P.animo)]; hasta = [q[0] for q in tr[1:]] + [T]; anda = lambda v: v in MV.VELOCIDAD; ha = giro + MV.RUMBO.get(tr[0][1], 0)
+            ords = [(v, {"animo": a, **({"seg": z - t} if anda(v) or len(tr) > 1 else {})}) for (t, v, a), z in zip(tr, hasta) if z > t]; d = np.array(MV._hacia(ha)); L = sum(MV.vel_de(v, o["animo"], c.k) * o["seg"] for v, o in ords if anda(v)); sigue = anda(ords[-1][0]); atras = L / 2
+            if L:                                              # pasa por su sitio a mitad del plano, salvo que ahí detrás (o delante) haya una pared
+                ha_, ad = cabe(P.sitio, -d, L, S), cabe(P.sitio, d, L, S); atras = max(min(atras, ha_), min(ha_, L - ad))
+                if ha_ + ad < L - 0.05: ords = [(v, {**o, "seg": o["seg"] * (ha_ + ad) / L} if anda(v) else o) for v, o in ords]; sigue = False; avisos.append(f"{P.id}: hacia donde va solo hay {ha_ + ad:.1f} m libres y su recorrido son {L:.1f}; se para al llegar")
+            Q = MV.plan(ords, c, np.array(P.sitio[:2]) - d * atras, giro, anda(ords[0][0]), sigue, T, MV.semilla_de(P.id))
         for l in "LR": rig.pose.bones["thigh_parent." + l]["IK_Stretch"] = 0.0
         P.plan = (Q, c)
     elif P.postura: pista(rig, P.lib, "postura_" + P.postura, total)
@@ -189,18 +208,18 @@ def actua(P, hechos, col, S, total, avisos, inf):
     for k, (e, o, n) in suyas.items():                       # lo demás: a la mano que diga, a la cabeza o a la espalda
         q = V.limpio(o.get("constraint") or "mano_derecha"); lado, hueso = HUESO.get(q, HUESO["mano_derecha"]); q in HUESO or avisos.append(f"{k}: no conozco el sitio «{q}»; va a la mano derecha")
         if lado:
-            z = "" if lado == "R" else "_izq"; a = P.cosas["Agarre_objeto" + z]; s = P.alto / 1.7; B = rig.data.bones["ORG-upper_arm." + lado].head_local; ag = (S.ind.get(n, {}).get("agarre") or {}).get("abajo", [0, 0, 0.05]); p = Vector((B.x * 1.25, B.y - 0.34 * s, B.z - 0.42 * s)); a.location = rig.matrix_world @ p; a.rotation_euler.z = np.radians(P.giro)
+            z = "" if lado == "R" else "_izq"; a = P.cosas["Agarre_objeto" + z]; s = rig["alto"] / 1.7; B = rig.data.bones["ORG-upper_arm." + lado].head_local; ag = (S.ind.get(n, {}).get("agarre") or {}).get("abajo", [0, 0, 0.05]); p = Vector((B.x * 1.25, B.y - 0.34 * s, B.z - 0.42 * s)); a.location = rig.matrix_world @ p; a.rotation_euler.z = np.radians(P.giro)
             if info:                                           # si anda, lo que lleva va con él: el sitio de la mano sigue al cuerpo, sin mecerse con el brazo
-                g = info["h"]; A = bpy.data.actions.new(f"obra · {P.id} · {a.name}"); ra, bo = MV.canal(A, a); ad = a.animation_data or a.animation_data_create(); ad.action = A; ad.action_slot = ra; W = info["raiz"] + np.einsum("nij,j->ni", MV._rot("z", g), np.array(p)); [MV.curva(bo, "location", x, W[:, x]) for x in range(3)]; MV.curva(bo, "rotation_euler", 2, np.radians(g)); a.location = W[0]; a.rotation_euler.z = np.radians(g[0])
+                g = info["h"]; A = bpy.data.actions.new(f"obra · {P.id} · {a.name}"); ra, bo = MV.canal(A, a); ad = a.animation_data or a.animation_data_create(); ad.action = A; ad.action_slot = ra; W = info["raiz"] + np.einsum("nij,j->ni", MV._rot("z", g), np.array(p) * rig.scale[0]); [MV.curva(bo, "location", x, W[:, x]) for x in range(3)]; MV.curva(bo, "rotation_euler", 2, np.radians(g)); a.location = W[0]; a.rotation_euler.z = np.radians(g[0])
             for m, v in (("alcance", 1), ("agarre", 1), ("radio_objeto", 0.018)): rig[m + z] = float(v)
             e.matrix_world = Matrix.LocRotScale(a.location - Vector((0, 0, ag[2])), a.rotation_euler, e.scale); P.fija.append([e.name, rig.name, lado, None, None])
-        elif hueso.endswith("006"): k = rig["escala"]; e.scale = (k * 0.98,) * 3; e.location = rig.matrix_world @ Vector((0, rig.data.bones["DEF-spine.006"].head_local.y - 0.010 * k, P.alto - 0.098 * k)); e.rotation_euler = (np.radians(-6), 0, np.radians(P.giro)); P.fija.append([e.name, rig.name, None, hueso, None])
+        elif hueso.endswith("006"): k = rig["escala"]; e.scale = (k * 0.98 * rig.scale[0],) * 3; e.location = rig.matrix_world @ Vector((0, rig.data.bones["DEF-spine.006"].head_local.y - 0.010 * k, rig["alto"] - 0.098 * k)); e.rotation_euler = (np.radians(-6), 0, np.radians(P.giro)); P.fija.append([e.name, rig.name, None, hueso, None])
         else: e.location = rig.matrix_world @ (rig.data.bones[hueso].head_local + Vector((0, 0.16, -0.2))); P.fija.append([e.name, rig.name, None, hueso, None])
 
 
 def tierra_en_la_pala(P, col, total, az, S):
     """El terrón: sale con la hoja, viaja en ella, y cae de lado hasta el montón. Sus claves salen de la guía, fotograma a fotograma."""
-    esc = bpy.context.scene; g = P.cosas["Guia_herramienta"]; s = P.alto / 1.7; m = material("Tierra suelta", "#5d432e", 0.95, relieve=0.6, escala=14); D = AC.HERRAMIENTA[P.accion]; T = D["dura"] * FPS; a, b = (x * FPS for x in P.carga); G0 = P.rig.matrix_world.copy(); pa = [P.rig]; te = [bulto(f"Terron_{P.id}_{i}", col, r, (0, 0, 0), m, az, 0.16, (1, 1.2, 0.7), 3) for i, r in enumerate((0.075, 0.045, 0.04, 0.03, 0.03))]; off = [Vector(v) for v in ((0, -0.045, 0.15), (0.05, -0.04, 0.10), (-0.05, -0.04, 0.12), (0.03, -0.07, 0.20), (-0.03, -0.07, 0.08))]; sale = {}; fin = None
+    esc = bpy.context.scene; g = P.cosas["Guia_herramienta"]; s = P.rig["alto"] / 1.7; m = material("Tierra suelta", "#5d432e", 0.95, relieve=0.6, escala=14); D = AC.HERRAMIENTA[P.accion]; T = D["dura"] * FPS; a, b = (x * FPS for x in P.carga); G0 = P.rig.matrix_world.copy(); pa = [P.rig]; te = [bulto(f"Terron_{P.id}_{i}", col, r, (0, 0, 0), m, az, 0.16, (1, 1.2, 0.7), 3) for i, r in enumerate((0.075, 0.045, 0.04, 0.03, 0.03))]; off = [Vector(v) for v in ((0, -0.045, 0.15), (0.05, -0.04, 0.10), (-0.05, -0.04, 0.12), (0.03, -0.07, 0.20), (-0.03, -0.07, 0.08))]; sale = {}; fin = None
     for f in range(1, total + 1):
         t = (f - 1) % T; ci = int((f - 1) // T); esc.frame_set(f); M = g.evaluated_get(bpy.context.evaluated_depsgraph_get()).matrix_world
         for i, o in enumerate(te):
@@ -263,24 +282,25 @@ def salida(esc, J, cam_s, avisos, previa):
     return w, h, int(round(float(d or d2 or 8) * FPS))
 
 
-def monta(ruta, sal, lib, piezas):
+def monta(ruta, sal, lib, piezas, quienes_=None):
     t0 = time.time(); avisos, inf = [], {"objetos": [], "personajes": []}; J = lee(ruta, avisos); inf["escena_id"] = J["escena_id"]; ind = LB.indice(lib)
     if not ind: print("LIBRERÍA vacía: hago los objetos"); subprocess.run([bpy.app.binary_path, "-b", "--python-exit-code", "3", "--python", str(AQUI / "libreria.py"), "--", str(lib)], check=True, stdout=subprocess.DEVNULL, stdin=subprocess.DEVNULL); ind = LB.indice(lib)
     con, hora, fuerza = CL.lee(J["escenario"].get("clima") or {}, avisos); llueve = fuerza if con in ("lluvia", "tormenta") else 0.0; su = J["superficie"]; barro, charcos = (float(np.clip(su.get(k, 0) or 0, 0, 1)) for k in ("barro_en_piso", "charcos")); estado0 = {"barro": 0.75 * barro, "mojado": 0.85 * llueve, "polvo": 0.0 if llueve else 0.25 * (barro == 0 and V.limpio(su.get("tipo", "")).startswith("tierra"))}
     # 1. los personajes (y los extras), que es lo que más tarda la primera vez
-    per, pedidos = [], []
+    per, pedidos = [], []; Rep = RP.Reparto(base, quienes_ or sal.parent / "reparto.json", J["escena_id"])
     for i, p in enumerate(J["personajes"]):
-        pid = str(p.get("personaje_id") or f"personaje_{i + 1}"); f0, de = base(p.get("libreria_base"), avisos, pid); f = V.ficha({**p, "personaje_id": pid}, f0, avisos); ac = V.limpio(p.get("animacion") or p.get("pose") or "esperar"); ac = AC.SINONIMOS.get(ac, ac); po = V.limpio(p.get("pose") or ""); po = po if po in POSTURAS else None
+        pid = str(p.get("personaje_id") or f"personaje_{i + 1}"); q = Rep.quien(p, avisos, pid); ac = V.limpio(p.get("animacion") or p.get("pose") or "esperar"); de_frase = MV.entiende(q["frase"]) if q["frase"] else (None, None); ac = de_frase[0] or ac if ac == "esperar" else ac; ac = AC.SINONIMOS.get(ac, ac); po = V.limpio(p.get("pose") or ""); po = po if po in POSTURAS else None
         if ac in POSTURAS: po, ac = ac, "esperar"
         animo = None; ges = [(g[0], *(list(g[1:]) + [0.4, None][len(g) - 1:])) if not isinstance(g, str) else (g, 0.4, None) for g in p.get("gestos") or []]; orden = p.get("ordenes") or []; MV.lee(orden)
         if ac in MV.GESTO_DE: ges.append((MV.GESTO_DE[ac], 0.4, None)); ac = "esperar"
         elif ac not in AC.HERRAMIENTA and ac != "esperar" and MV.entiende(ac)[0]: ac, animo = MV.entiende(ac); ac = "esperar" if ac == "espera" else ac
+        v, m = RP.actuacion(p.get("actuacion") or p.get("animo"), avisos, pid); ac = v if v and ac == "esperar" and v != "espera" else ac; animo = m or animo or de_frase[1]; orden = [(v, {"animo": animo, **(o or {})}) for v, o in MV.lee(orden)] if animo and not isinstance(animo, list) else orden
         if ac not in AC.HERRAMIENTA and ac != "esperar" and ac not in MV.VELOCIDAD and ac not in MV.QUIETO: q = AC.SINONIMOS.get(V.limpio(p.get("pose") or ""), "esperar"); avisos.append(f"{pid}: no hay animación «{ac}»; queda en «{q}»"); ac = q
         est = {**estado0, **{k: v for k, v in ((p.get("ropa") or {}).get("estado") or {}).items() if k in ("barro", "mojado", "polvo")}}
         if llueve and not isinstance(est["mojado"], list) and est["mojado"] < 0.15: avisos.append(f"{pid}: llueve y el JSON lo pide seco; se respeta")
         ex, di = p.get("expresion") or [], p.get("dice") or []; ex = [(0, ex)] if isinstance(ex, str) else ex; [AT.expresion(q[1]) for q in ex]; di = [(0.5, di)] if isinstance(di, str) else di
-        P = SimpleNamespace(id=pid, ficha=f, animo=p.get("animo") or animo, ordenes=orden, gestos=ges, caras=ex, dichos=di, accion=ac, postura=po, giro=float(p.get("rotacion_z", p.get("rotacion_y", 0)) or 0), pos=p.get("posicion"), estado=est, carga=None); per.append(P); pedidos.append((f, [ac] if ac in AC.HERRAMIENTA else [], False)); inf["personajes"].append({"id": pid, "base": de, "huella": V.huella(f), "seed": p.get("seed", 0), "accion": ac, "estado": est})
-    mul = bool(J["multitud"].get("activa")); print(f"PERSONAJES {len(per)}" + (f" y {V.ARQUETIPOS} cuerpos de extras" if mul else "")); arq = [(V.ficha(V.arquetipo(n), base(V.arquetipo(n)["libreria_base"], avisos, "extra")[0], avisos), [], True) for n in range(V.ARQUETIPOS)] if mul else []; hechos = fabrica(pedidos + arq, lib, piezas); inf["segundos_personajes"] = round(time.time() - t0, 1)
+        P = SimpleNamespace(id=pid, capa=q["capa"], animo=animo, ordenes=orden, gestos=ges, caras=ex, dichos=di, accion=ac, postura=po, giro=float(p.get("rotacion_z", p.get("rotacion_y", 0)) or 0), pos=p.get("posicion"), estado=est, carga=None); per.append(P); pedidos.append((q["cuerpo"], q["capa"], [ac] if ac in AC.HERRAMIENTA else [], False)); inf["personajes"].append({"id": pid, "base": q["base"], "cuerpo": V.huella(q["cuerpo"]), "seed": q["seed"], "recurrente": q["recurrente"], "lleva": V.piezas(q["capa"]), "capa": q["capa"], "accion": ac, "actuacion": animo, "estado": est})
+    mul = bool(J["multitud"].get("activa")); print(f"PERSONAJES {len(per)}" + (f" y {V.ARQUETIPOS} cuerpos de extras" if mul else "")); Rep.guarda(); arq = [(*V.personaje(V.arquetipo(n), base(V.arquetipo(n)["libreria_base"], avisos, "extra")[0], avisos), [], True) for n in range(V.ARQUETIPOS)] if mul else []; hechos = fabrica(pedidos + arq, lib, piezas); inf["segundos_personajes"] = round(time.time() - t0, 1)
     for P, b in zip(per, hechos): P.blend = b
     # 2. la escena, guardada antes de enlazar: así las rutas quedan relativas
     bpy.ops.wm.read_factory_settings(use_empty=True); bpy.context.preferences.filepaths.save_version = 0; esc = bpy.context.scene; F = sal / f"{J['escena_id']}.blend"; bpy.ops.wm.save_as_mainfile(filepath=str(F)); w, h, total = salida(esc, J, J["camara"].get("duracion_segundos"), avisos, False); esc.frame_start, esc.frame_end = 1, total; az = np.random.default_rng(int.from_bytes(J["escena_id"].encode()[-6:], "little")); C = {n: coleccion(n) for n in ("Escenario", "Objetos", "Reparto", "Clima", "Camaras")}
@@ -307,12 +327,10 @@ def monta(ruta, sal, lib, piezas):
     CL.cielo(esc, C["Clima"], con, hora, fuerza, (J["escenario"].get("clima") or {}).get("hdri"), lib, avisos, inf); quita = [o for o in C["Clima"].objects if o.type == "MESH"]
     if llueve and "interior" not in van: quita.append(CL.lluvia(esc, C["Clima"], fuerza, S.techo, az))
     # 3. el reparto, lo que hace, y las cámaras
-    reparto(per, C["Reparto"], total); fijas = []
+    tapados = []; reparto(per, C["Reparto"], total, tapados); fijas = []
     for P in per:
         P.sitio = (*P.sitio[:2], S.alto(*P.sitio[:2])); P.rig.location = P.sitio; actua(P, obj, C["Objetos"], S, total, avisos, inf); fijas += P.fija
     bpy.ops.wm.save_as_mainfile(filepath=str(F)); mias = []
-    tapados = [o for o in C["Reparto"].all_objects if o.type in ("MESH", "CURVES") and not o.hide_viewport]
-    for o in tapados: o.hide_viewport = True      # de aquí a las cámaras solo cuentan los Empties: sin deformar la piel va mucho más rápido
     for P in per:
         if P.carga: mias += tierra_en_la_pala(P, C["Objetos"], total, az, S)
     if mul: quita.append(multitud(J, lib, hechos[len(per):], C["Reparto"], S, avisos, inf, estado0))
@@ -324,10 +342,11 @@ def monta(ruta, sal, lib, piezas):
     if per: foco, alto, gi = per[0].rig, per[0].alto, np.radians(per[0].giro)
     else: foco, alto, gi = objeto("Foco", None, C["Camaras"]), 1.7, 0.0
     ocultos = [o for o in C["Reparto"].all_objects if o not in quita and o.type != "ARMATURE"] + [bpy.data.objects[f[0]] for f in fijas] + [o for o in C["Objetos"].objects if o.name.startswith(("Terron", "Tierra_removida", "Monton_"))]; inf["camaras"] = K.secuencia(esc, C["Camaras"], foco, alto, modos, total, gi, w / h, quita + ocultos)
-    for o in tapados: o.hide_viewport = False
     if not per:
         for c in bpy.data.cameras: c.dof.focus_subtarget = ""
-    quienes = [(P.id, P.rig.name) for P in per]; esc.frame_set(1); bpy.ops.wm.save_as_mainfile(filepath=str(F)); bpy.ops.wm.open_mainfile(filepath=str(F)); bpy.context.preferences.filepaths.save_version = 0; fija_todo(fijas); esc = bpy.context.scene; esc["fijas"] = json.dumps(fijas); esc["personajes"] = json.dumps({P_id: n for P_id, n in quienes});      # en la escena: un personaje enlazado no guarda propiedades nuevas
+    quienes = [(P.id, P.rig.name) for P in per]; esc.frame_set(1); bpy.ops.wm.save_as_mainfile(filepath=str(F)); bpy.ops.wm.open_mainfile(filepath=str(F)); bpy.context.preferences.filepaths.save_version = 0; fija_todo(fijas)
+    for n in tapados: bpy.data.objects[n].hide_viewport = False
+    esc = bpy.context.scene; esc["fijas"] = json.dumps(fijas); esc["personajes"] = json.dumps({P_id: n for P_id, n in quienes});      # en la escena: un personaje enlazado no guarda propiedades nuevas
     bpy.ops.file.make_paths_relative(); bpy.ops.wm.save_as_mainfile(filepath=str(F), compress=True)
     inf["avisos"] = list(dict.fromkeys(avisos)); inf["fotogramas"] = total; inf["segundos"] = round(time.time() - t0, 1); (sal / "informe.json").write_text(json.dumps(inf, indent=1, ensure_ascii=False), encoding="utf-8", newline="\n")
     for a in inf["avisos"]: print("  aviso:", a)
@@ -358,5 +377,5 @@ def renderiza(F, sal, previa, desde, hasta, cada=1):
 if __name__ == "__main__":
     a = sys.argv[sys.argv.index("--") + 1:]; arg = lambda n, d=None: a[a.index(n) + 1] if n in a else d; SAL = Path(a[1]).resolve(); SAL.mkdir(parents=True, exist_ok=True); LIB = Path(arg("--libreria", str(Path.home() / "estudio3d/libreria"))).expanduser().resolve(); LIB.mkdir(parents=True, exist_ok=True)
     if "--solo-render" in a: FF = SAL / f"{V.limpio(json.loads(Path(a[0]).read_text(encoding='utf-8')).get('escena_id') or Path(a[0]).stem)}.blend"
-    else: FF = monta(a[0], SAL, LIB, Path(arg("--piezas", str(Path.home() / "taller-3d/bajadas"))).expanduser().resolve())
+    else: FF = monta(a[0], SAL, LIB, Path(arg("--piezas", str(Path.home() / "taller-3d/bajadas"))).expanduser().resolve(), arg("--reparto"))
     if "--render" in a or "--previa" in a: renderiza(FF, SAL, "--previa" in a, int(arg("--desde", 0)), int(arg("--hasta", 0)), int(arg("--cada", 1)))

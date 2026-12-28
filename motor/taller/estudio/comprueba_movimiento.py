@@ -16,7 +16,7 @@ def mira(que, bien, dato=""):
 esc = bpy.context.scene; plano = "suelo" in sys.argv[sys.argv.index("--"):] if "--" in sys.argv else False
 for o in bpy.data.objects:
     for m in o.modifiers: m.show_viewport = m.type == "ARMATURE" and o.type != "MESH"      # solo hacen falta los huesos
-gente = [o for o in esc.objects if o.type == "ARMATURE" and "alto" in o and o.animation_data and o.animation_data.action and o.animation_data.action.name.startswith("obra")]
+gente = [o for o in esc.objects if o.type == "ARMATURE" and "alto" in o and o.animation_data and any(t.name.startswith("locomoción") for t in o.animation_data.nla_tracks)]
 H = ["DEF-foot.L", "DEF-foot.R", "DEF-toe.L", "DEF-toe.R", "DEF-spine", "DEF-hand.L", "DEF-hand.R", "DEF-spine.006", "DEF-shin.L", "DEF-shin.R", "DEF-thigh.L", "DEF-thigh.R", "DEF-shin.L.001", "DEF-shin.R.001", "DEF-spine.004"]; N = esc.frame_end; X = {g.name: np.empty((N, len(H), 3)) for g in gente}; AV = {g.name: np.empty((N, 2)) for g in gente}; RU = {g.name: np.empty(N) for g in gente}
 for f in range(1, N + 1):
     esc.frame_set(f); dg = bpy.context.evaluated_depsgraph_get()
@@ -24,8 +24,8 @@ for f in range(1, N + 1):
 mira("hay alguien a quien medir", bool(gente))
 for g in gente:
     p = X[g.name]; k = g["alto"] / 1.7; bola = p[:, 2:4]; tob = p[:, 0:2]; print(g.name); v = np.linalg.norm(np.diff(p[:, 4], axis=0), axis=1) * 30
-    # apoyado: la bola del pie a su altura de reposo sobre lo más bajo que pisa cerca
-    r = g.data.bones["DEF-toe.L"].head_local.z; sue = np.zeros((N, 2)) if plano else np.stack([[bola[max(0, i - 6):i + 7, e, 2].min() - r for e in (0, 1)] for i in range(N)]); ap = bola[:, :, 2] - sue - r < 0.006 * k; res = []
+    # apoyado: la bola del pie a su altura de reposo sobre lo más bajo que pisa cerca (una zancada: con menos, un pie en el aire parece apoyado)
+    r = g.data.bones["DEF-toe.L"].head_local.z; sue = np.zeros((N, 2)) if plano else np.stack([[bola[max(0, i - 10):i + 11, e, 2].min() - r for e in (0, 1)] for i in range(N)]); ap = bola[:, :, 2] - sue - r < 0.006 * k; res = []
     for e in (0, 1):
         q = ap[1:, e] & ap[:-1, e]; res += list(np.linalg.norm(np.diff(bola[:, e, :2], axis=0), axis=1)[q] * 1000)
     res = np.array(res or [0]); mira("los pies apoyados no resbalan", np.percentile(res, 95) < 6 * k, f"{np.percentile(res, 95):.1f} mm por fotograma (el 95 %)")

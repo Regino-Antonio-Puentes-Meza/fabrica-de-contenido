@@ -1,5 +1,11 @@
-"""De lo que pide el orquestador («robusto», «corto_oscuro», «overol_industrial», seed 48213) a una ficha del taller. Sin Blender:
-la misma petición da siempre la misma ficha, y por eso la misma cara, el mismo cuerpo y el mismo peinado en cualquier escena."""
+"""De lo que pide el orquestador a un personaje, en dos partes. Sin Blender, y la misma petición da siempre lo mismo.
+
+- El **cuerpo**: la malla y el esqueleto (sexo, complexión, edad y la cara de partida). Es genérico: se fabrica una vez, y lo comparten todos
+  los personajes que lo tengan igual.
+- La **capa**: todo lo demás, en números y nombres (piel, pelo, ojos, ropa, rasgos de la cara, altura). `capa.py` la aplica encima del cuerpo en
+  la escena, con propiedades, drivers y Shape Keys; el pelo y las prendas que falten las añade `armario.py` al cuerpo, y ahí se quedan.
+
+Lo que no se dice sale de la semilla, cada cosa por su lado: pedir otra ropa no le cambia la cara a nadie."""
 import copy
 import hashlib
 import json
@@ -7,76 +13,271 @@ import random
 import re
 from pathlib import Path
 
-# rasgos de MakeHuman con dos sentidos (base-decr / base-incr), en un lado o en los dos
-PARES = [("chin", "chin-width"), ("chin", "chin-height"), ("chin", "chin-prominent"), ("nose", "nose-scale-horiz"), ("nose", "nose-scale-vert"), ("nose", "nose-width1"), ("nose", "nose-volume"), ("nose", "nose-hump"), ("nose", "nose-flaring"),
-         ("mouth", "mouth-scale-horiz"), ("mouth", "mouth-upperlip-volume"), ("mouth", "mouth-lowerlip-volume"), ("forehead", "forehead-scale-vert"), ("forehead", "forehead-temple"), ("head", "head-scale-horiz"), ("head", "head-scale-vert"), ("neck", "neck-scale-horiz")]
-PARES_LR = [("cheek", "cheek-bones"), ("cheek", "cheek-volume"), ("eyes", "eye-scale"), ("eyes", "eye-height1"), ("ears", "ear-scale"), ("ears", "ear-wing")]
-FORMAS = ["head/head-oval", "head/head-round", "head/head-square", "head/head-rectangular", "head/head-triangular", "head/head-diamond"]
-COMPLEXION = {"delgado": (0.28, 0.40), "delgada": (0.28, 0.40), "normal": (0.47, 0.50), "medio": (0.47, 0.50), "atletico": (0.45, 0.80), "atletica": (0.45, 0.72), "robusto": (0.72, 0.72), "robusta": (0.72, 0.62), "corpulento": (0.88, 0.60), "corpulenta": (0.88, 0.55)}      # peso, músculo
-PIEL = {"muy_claro": "#f6d7c3", "claro": "#f0c4a8", "medio_claro": "#dba67e", "medio": "#c08a62", "moreno": "#a26a48", "oscuro": "#7d4d32", "muy_oscuro": "#5c3524"}
-PELO = {"negro": "#17110f", "oscuro": "#241812", "castano": "#4a2a1a", "castano_claro": "#7a4c2a", "pelirrojo": "#8a3d1e", "rubio": "#c79a4a", "gris": "#9c9893", "canoso": "#c9c5bf", "blanco": "#eceae6"}
-COLOR = {"naranja": "#e06a1b", "rojo": "#b3121d", "azul": "#2f6fb5", "azul_marino": "#27345a", "amarillo": "#e0b02a", "verde": "#3f7a45", "gris": "#7c8086", "negro": "#26262a", "blanco": "#e9e6df", "marron": "#6b4a34", "rosa": "#dca0b0", "morado": "#6d4a86", "caqui": "#a08a5c", "beige": "#cdb893", "burdeos": "#6a1c2a"}
-PEINADO = {"corto": ("short04", "corto"), "rapado": ("short01", "rapado"), "melena": ("toigo_blunt_bob_with_bangs", "melena"), "largo": ("long01", "largo"), "rizado_largo": ("long01", "rizado_largo"), "largo_rizado": ("long01", "rizado_largo"), "afro": ("afro01", "afro"), "rizado": ("afro01", "afro"), "coleta": ("ponytail01", "coleta")}
-# prenda: (pieza de hombre, pieza de mujer, dónde va el color, color de la otra parte, calzado)
-PRENDA = {"overol_industrial": ("male_worksuit01", "male_worksuit01", "mono", None, "toigo_ankle_boots_male"), "camiseta": ("male_casualsuit04", "female_casualsuit01", "arriba", None, "shoes05"), "camiseta_larga": ("male_casualsuit02", "male_casualsuit02", "arriba", "#27345a", "shoes05"),
-          "camisa": ("male_casualsuit03", "male_casualsuit03", "arriba", None, "shoes03"), "chaqueta": ("male_casualsuit05", "male_casualsuit05", "arriba", None, "toigo_ankle_boots_male"), "traje": ("male_elegantsuit01", "female_elegantsuit01", None, None, "shoes01"), "vestido": (None, None, "vestido", None, "toigo_ballet_flats")}
-SINONIMO = {"overol": "overol_industrial", "mono": "overol_industrial", "uniforme_obra": "overol_industrial", "vestido_cruzado": "vestido", "jeans": "camiseta", "casual": "camiseta", "henley": "camiseta_larga", "abrigo": "chaqueta"}
+import rasgos as RG
+
+COMPLEXION = {"delgado": (0.28, 0.40), "normal": (0.47, 0.50), "medio": (0.47, 0.50), "atletico": (0.45, 0.78), "robusto": (0.72, 0.68), "corpulento": (0.88, 0.58), "gordo": (1.0, 0.45), "embarazada": (0.55, 0.45)}      # peso, músculo
+FLACO = {"flaco": "delgado", "esbelto": "delgado", "fino": "delgado", "grueso": "corpulento", "obeso": "gordo", "panzon": "gordo", "barrigon": "gordo", "fuerte": "atletico", "musculoso": "atletico", "fornido": "robusto", "rechoncho": "gordo", "mediano": "medio"}
+# lo que el peso de MakeHuman no da: la barriga, el pecho hondo, la papada
+VOLUMEN = {"corpulento": {"stomach/stomach-pregnant-incr": 0.22, "torso/torso-scale-depth-incr": 0.25}, "gordo": {"stomach/stomach-pregnant-incr": 0.5, "torso/torso-scale-depth-incr": 0.5, "torso/torso-scale-horiz-incr": 0.35, "hip/hip-scale-horiz-incr": 0.35, "hip/hip-scale-depth-incr": 0.3, "neck/neck-double-incr": 0.6, "neck/neck-scale-horiz-incr": 0.4, "cheek/l-cheek-volume-incr": 0.6, "cheek/r-cheek-volume-incr": 0.6}, "embarazada": {"stomach/stomach-pregnant-incr": 0.95}}
+EDADES = (6, 9, 13, 17, 23, 32, 42, 52, 62, 72, 82)      # a la más cercana: cada una es un cuerpo que se fabrica una vez
+PIEL = {"muy_claro": "#eec3ab", "claro": "#e8b799", "medio_claro": "#dba67e", "medio": "#c08a62", "moreno": "#a26a48", "oscuro": "#7d4d32", "muy_oscuro": "#5c3524"}
+IGUAL_PIEL = {"palido": "muy_claro", "muy_palido": "muy_claro", "blanco": "claro", "rosado": "claro", "trigueno": "medio_claro", "triguena": "medio_claro", "bronceado": "medio", "canela": "medio", "aceitunado": "medio_claro", "mestizo": "medio", "mulato": "moreno", "marron": "moreno", "morena_clara": "medio", "moreno_claro": "medio", "negro": "oscuro", "ebano": "muy_oscuro", "muy_moreno": "oscuro", "intermedio": "medio"}
+PELO = {"negro": "#17110f", "oscuro": "#241812", "castano": "#4a2a1a", "castano_claro": "#7a4c2a", "castano_oscuro": "#33190f", "pelirrojo": "#8a3d1e", "cobrizo": "#a04a22", "rubio": "#c79a4a", "rubio_oscuro": "#a37a3a", "rubio_platino": "#e0cfa0", "platino": "#dcd3c0", "gris": "#9c9893", "canoso": "#c9c5bf", "blanco": "#eceae6", "moreno": "#241812", "marron": "#4a2a1a", "rojo": "#8a3d1e"}
+OJOS = {"marron": "#5a3a22", "castano": "#5a3a22", "cafe": "#4a2c19", "oscuro": "#33200f", "negro": "#24160c", "miel": "#8a5a24", "avellana": "#7a6a3a", "verde": "#5f8f5a", "azul": "#4a7fb5", "celeste": "#7fb0d0", "gris": "#7c8b94"}
+COLOR = {"naranja": "#e06a1b", "rojo": "#b3121d", "azul": "#2f6fb5", "azul_marino": "#27345a", "azul_claro": "#8fb8dc", "celeste": "#8fc3e0", "turquesa": "#2f9c9a", "amarillo": "#e0b02a", "mostaza": "#c08a24", "verde": "#3f7a45", "verde_oliva": "#6b6b35", "verde_militar": "#565a38", "gris": "#7c8086", "gris_claro": "#b4b7ba", "gris_oscuro": "#45484e", "negro": "#1a1a1d", "blanco": "#e9e6df", "crema": "#ddd0b4", "marron": "#6b4a34", "cafe": "#5a3d2a", "rosa": "#dca0b0", "fucsia": "#b8307a", "morado": "#6d4a86", "lila": "#a48cc0", "violeta": "#6a4a9a", "caqui": "#a08a5c", "beige": "#cdb893", "burdeos": "#6a1c2a", "granate": "#6a1c2a", "vino": "#6a1c2a", "coral": "#dc6a58", "salmon": "#e09a84", "dorado": "#b8923c", "plateado": "#a8abb0", "vaquero": "#4a6488", "terracota": "#a85a3a"}
+TINTE = {**COLOR, **PELO}                                       # el pelo, natural o teñido: «pelo azul»
+# peinado: (el de pelo.py, hasta dónde llega si no se dice: metros desde los ojos; None, el suyo)
+PEINADO = {"corto": ("corto", None), "degradado": ("degradado", None), "arreglado": ("degradado", None), "pincho": ("degradado", None), "tupe": ("corto", None), "rapado": ("rapado", None), "calvo": (None, None), "sin_pelo": (None, None), "melena": ("melena", None), "media_melena": ("melena", None), "flequillo": ("melena", None), "largo": ("largo", None), "liso": ("largo", None), "lacio": ("largo", None), "liso_largo": ("largo", -0.24), "largo_liso": ("largo", -0.24), "ondulado": ("rizado_largo", None), "rizado_largo": ("rizado_largo", None), "largo_rizado": ("rizado_largo", None), "rizos": ("rizos_sueltos", None), "rizos_sueltos": ("rizos_sueltos", None), "tirabuzones": ("rizos_sueltos", None), "afro": ("afro", None), "rizado": ("afro", None), "coleta": ("coleta", None), "mono": ("coleta", None), "recogido": ("coleta", None)}
+PEINADO.update({"trenza": ("trenza", None), "trenzas": ("trenzas", None), "trenzado": ("trenza", None)})
+LARGO = {"mandibula": -0.055, "nuca": -0.075, "medio": -0.13, "hombros": -0.13, "por_los_hombros": -0.13, "largo": -0.24, "pecho": -0.24, "espalda": -0.28, "muy_largo": -0.31, "cintura": -0.31}
+
+# las prendas: qué pieza CC0 es, en él y en ella. Una parte de arriba, una de abajo y un calzado se combinan como se quiera
+ARRIBA = {"camiseta": ("male_casualsuit04", "female_casualsuit01"), "camiseta_larga": ("male_casualsuit02", "male_casualsuit02"), "camisa": ("male_casualsuit03", "female_elegantsuit01"), "chaqueta": ("male_casualsuit05", "male_casualsuit05"), "americana": ("male_elegantsuit01", "male_elegantsuit01")}
+ABAJO = {"vaquero": ("male_casualsuit04", "female_casualsuit01"), "pantalon": ("male_elegantsuit01", "male_elegantsuit01"), "mallas": ("female_sportsuit01", "female_sportsuit01"), "falda": ("female_elegantsuit01", "female_elegantsuit01"), "corto": ("male_casualsuit04+corto", "female_casualsuit01+corto")}      # «+corto»: ese pantalón, cortado por encima de la rodilla (armario.py)
+ALTAS = {"culturalibre_hero_boots_2", "culturalibre_heroine_boots_2"}      # el pantalón va por dentro
+ENTERO = {"overol_industrial": ("male_worksuit01", "male_worksuit01")}
+CALZADO = {"zapatillas": ("shoes05", "shoes05"), "zapatos": ("shoes04", "shoes04"), "zapatos_marrones": ("shoes01", "shoes01"), "botines": ("toigo_ankle_boots_male", "toigo_ankle_boots_female"), "botas": ("culturalibre_hero_boots_2", "culturalibre_heroine_boots_2"), "bailarinas": ("toigo_ballet_flats", "toigo_ballet_flats"), "sandalias": ("sandalias", "sandalias"), "descalzo": (None, None)}
+# las que se cosen sobre el cuerpo (prendas.vestido): cuánto de largo (0, medio muslo; 0,5, la rodilla; 1, el tobillo), la manga (1, el codo; 1,9, la muñeca)…
+COSIDO = {"vestido": dict(largo=0.5, manga=0.52, escote=0.30, vuelo=1.0, cierre="lazo", tela="raso"), "tunica": dict(largo=0.42, manga=1.85, escote=0.10, vuelo=0.7, cierre="cinturon", tela="lana"), "toga": dict(largo=0.95, manga=1.2, escote=0.16, vuelo=1.2, cierre="cinturon", tela="lana")}
+# lo que se pide con una palabra: (arriba o entero, abajo, calzado); None, lo que toque
+PRENDA = {"camiseta": ("camiseta", "vaquero", "zapatillas"), "camiseta_larga": ("camiseta_larga", "vaquero", "zapatillas"), "camisa": ("camisa", "vaquero", "zapatos"), "chaqueta": ("chaqueta", "vaquero", "botines"), "traje": ("americana", "pantalon", "zapatos"), "overol_industrial": ("overol_industrial", None, "botines"), "vestido": ("vestido", None, "bailarinas"), "tunica": ("tunica", "mallas", "botas"), "toga": ("toga", None, "sandalias")}
+IGUAL_PRENDA = {"overol": "overol_industrial", "mono": "overol_industrial", "peto": "overol_industrial", "mono_de_trabajo": "overol_industrial", "uniforme_obra": "overol_industrial", "vestido_cruzado": "vestido", "vestido_largo": "vestido", "vestido_corto": "vestido", "casual": "camiseta", "remera": "camiseta", "playera": "camiseta", "henley": "camiseta_larga", "sueter": "camiseta_larga", "jersey": "camiseta_larga", "sudadera": "camiseta_larga", "abrigo": "chaqueta", "cazadora": "chaqueta", "chamarra": "chaqueta", "blusa": "camisa", "americana": "traje", "saco": "traje", "esmoquin": "traje", "sotana": "toga", "habito": "toga"}
+IGUAL_ABAJO = {"jeans": "vaquero", "vaqueros": "vaquero", "tejanos": "vaquero", "pantalon_vaquero": "vaquero", "pantalones": "pantalon", "pantalones_cortos": "corto", "pantalon_corto": "corto", "short": "corto", "shorts": "corto", "bermudas": "corto", "bermuda": "corto", "leggings": "mallas", "malla": "mallas", "calzas": "mallas", "falda_tubo": "falda", "minifalda": "falda"}
+IGUAL_CALZADO = {"zapatilla": "zapatillas", "deportiva": "zapatillas", "deportivas": "zapatillas", "tenis": "zapatillas", "zapato": "zapatos", "botin": "botines", "bota": "botas", "sandalia": "sandalias", "planos": "bailarinas"}
+# estilos: conjuntos entre los que elige la semilla (arriba o entero, abajo, calzado, colores de arriba, colores de abajo)
+ESTILO = {
+    "casual": dict(el=[("camiseta", "vaquero", "zapatillas"), ("camiseta_larga", "vaquero", "zapatillas"), ("camisa", "vaquero", "zapatos_marrones"), ("chaqueta", "vaquero", "botines")], ella=[("camiseta", "vaquero", "zapatillas"), ("camisa", "vaquero", "bailarinas"), ("camiseta_larga", "falda", "bailarinas"), ("vestido", None, "bailarinas"), ("chaqueta", "vaquero", "botines")], arriba=["azul", "verde", "mostaza", "burdeos", "gris_claro", "blanco", "terracota", "turquesa", "coral"], abajo=[None, None, "negro", "beige"]),
+    "formal": dict(el=[("americana", "pantalon", "zapatos")], ella=[("camisa", "falda", "bailarinas"), ("americana", "pantalon", "zapatos"), ("vestido", None, "bailarinas")], arriba=["azul_marino", "gris_oscuro", "negro", "burdeos"], abajo="igual"),
+    "uniforme": dict(el=[("camisa", "pantalon", "zapatos")], ella=[("camisa", "pantalon", "zapatos")], arriba=["azul_marino", "caqui", "celeste", "verde_militar"], abajo=["azul_marino", "gris_oscuro", "negro"]),
+    "trabajo": dict(el=[("overol_industrial", None, "botines")], ella=[("overol_industrial", None, "botines")], arriba=["azul", "naranja", "verde_oliva", "gris"], abajo=[None]),
+    "deportivo": dict(el=[("camiseta", "corto", "zapatillas"), ("camiseta", "mallas", "zapatillas")], ella=[("camiseta", "mallas", "zapatillas")], arriba=["rojo", "azul", "amarillo", "turquesa", "negro"], abajo=["negro", "azul_marino"]),
+    "epoca": dict(el=[("tunica", "mallas", "botas")], ella=[("vestido_epoca", None, "bailarinas")], arriba=["terracota", "verde_oliva", "burdeos", "azul_marino", "mostaza"], abajo=["marron", "gris_oscuro"]),
+}
+IGUAL_ESTILO = {"informal": "casual", "moderno": "casual", "diario": "casual", "elegante": "formal", "gala": "formal", "fiesta": "formal", "oficina": "formal", "ejecutivo": "formal", "negocios": "formal", "uniformado": "uniforme", "policia": "uniforme", "militar": "uniforme", "obrero": "trabajo", "obra": "trabajo", "mecanico": "trabajo", "industrial": "trabajo", "deporte": "deportivo", "medieval": "epoca", "antiguo": "epoca", "antigua": "epoca", "victoriano": "epoca", "victoriana": "epoca", "romano": "epoca", "renacentista": "epoca", "colonial": "epoca", "historico": "epoca", "de_epoca": "epoca"}
+COSIDO_DE = {"vestido_epoca": ("vestido", dict(largo=0.95, manga=1.85, escote=0.16, vuelo=1.5, cierre="cinturon", tela="lana"))}
 
 
 def limpio(t):
     return re.sub(r"[^a-z0-9]+", "_", str(t).lower().translate(str.maketrans("áéíóúüñ", "aeiouun"))).strip("_")
 
 
-def hexa(c, por_defecto, avisos, que):
+def busca(n, *tablas):
+    """La palabra en esas tablas, como venga: «negras», «delgada» y «Azul marino» valen. Devuelve la clave, o None."""
+    q = limpio(n); r = [q]
+    for x in list(r): r += [x[:-1]] if x.endswith("s") else []
+    for x in list(r): r += [x[:-2]] if x.endswith("es") else []
+    for x in list(r): r += [x[:-1] + "o"] if x.endswith("a") else []
+    r += [re.sub(r"a(?=_|$)", "o", q), re.sub(r"as(?=_|$)", "o", q), re.sub(r"os(?=_|$)", "o", q)]
+    for x in r:
+        for i, t in enumerate(tablas):
+            if x in t: return t[x] if i else x      # la primera tabla son las claves; las demás, sinónimos
+    return None
+
+
+def hexa(c, por_defecto, avisos, que, tabla=None):
     if not c: return por_defecto
-    if re.fullmatch(r"#[0-9a-fA-F]{6}", str(c)): return c
-    n = limpio(c)
-    if n in COLOR: return COLOR[n]
+    if re.fullmatch(r"#[0-9a-fA-F]{6}", str(c)): return str(c).lower()
+    if re.fullmatch(r"#[0-9a-fA-F]{3}", str(c)): return "#" + "".join(2 * x for x in str(c)[1:].lower())
+    n = busca(c, tabla or COLOR)
+    if n: return (tabla or COLOR)[n]
+    q = limpio(c)                                              # «verde claro», «rojo oscuro»: el color, movido
+    for fin, k in (("_claro", 0.42), ("_clara", 0.42), ("_oscuro", -0.42), ("_oscura", -0.42)):
+        if q.endswith(fin) and (n := busca(q[:-len(fin)], tabla or COLOR)): return mueve((tabla or COLOR)[n], k)
     avisos.append(f"{que}: no conozco el color «{c}»; queda el de serie"); return por_defecto
 
 
-def rasgos(r, base, amp):
-    """Los de la base, movidos al azar hasta `amp` (0, la cara de la base; 1, otra persona)."""
-    q = dict(base)
-    for (c, n), lr in [(p, False) for p in PARES] + [(p, True) for p in PARES_LR]:
-        v = r.uniform(-1, 1) * amp
-        for l in (("l-", "r-") if lr else ("",)):
-            a, b = f"{c}/{l}{n}-decr", f"{c}/{l}{n}-incr"; x = q.pop(b, 0) - q.pop(a, 0) + v
-            if abs(x) > 0.02: q[b if x > 0 else a] = round(min(1.0, abs(x)), 3)
-    f = r.choice(FORMAS); fuerza = r.uniform(0.35, 0.8) * amp
-    for k in FORMAS:
-        if k in q: q[k] = round(q[k] * (1 - amp), 3)
-    q[f] = round(min(1, q.get(f, 0) + fuerza), 3); return q
+def _rgb(h): return [int(h[i:i + 2], 16) for i in (1, 3, 5)]
+def _hex(c): return "#" + "".join(f"{int(round(min(255, max(0, x)))):02x}" for x in c)
+def mueve(h, k): return _hex([x + (255 - x) * k if k > 0 else x * (1 + k) for x in _rgb(h)])
+def labios_de(piel): return _hex([a * b for a, b in zip(_rgb(piel), (0.84, 0.62, 0.68))])      # los labios van con la piel: el mismo tono, más rojo
+def rubor_de(piel): return round(min(0.75, max(0.2, (sum(_rgb(piel)) / 765 - 0.35) * 1.5)), 2)
 
 
-def ficha(pide: dict, base: dict, avisos: list) -> dict:
-    """La ficha del personaje que pide el JSON, a partir de la ficha `base` de la librería."""
-    F = copy.deepcopy(base); r = random.Random(f"persona-{pide.get('seed', 0)}"); R, C, P = pide.get("rasgos") or {}, F["cuerpo"], F.setdefault("pinta", {}); E = F.setdefault("estudio", {}); amp = min(1.0, max(0.0, float(R.get("rostro_variacion", 0)))); hombre = C.get("gender", 1) > 0.5; quien = pide.get("personaje_id", "personaje")
-    if amp: F["rasgos"] = rasgos(r, F.get("rasgos", {}), amp); C["height"] = round(min(0.75, max(0.25, C.get("height", 0.5) + r.uniform(-0.14, 0.14) * amp)), 3); C["proportions"] = round(r.uniform(0.55, 0.85), 2)
-    k = limpio(R.get("cuerpo_complexion", ""))
-    if k in COMPLEXION: C["weight"], C["muscle"] = (round(v + r.uniform(-0.04, 0.04), 3) for v in COMPLEXION[k])
-    elif k: avisos.append(f"{quien}: no conozco la complexión «{k}»")
-    if "edad_factor" in R: e = min(1, max(0, float(R["edad_factor"]))); C["age"] = round(0.46 + 0.46 * e, 3)
-    k = limpio(R.get("tono_piel", ""))
-    if k in PIEL: P["piel"] = PIEL[k]
-    elif k: avisos.append(f"{quien}: no conozco el tono de piel «{k}»")
-    k = limpio(R.get("cabello_estilo", ""))
-    if k:
-        n = next((n for n in sorted(PEINADO, key=len, reverse=True) if k.startswith(n)), None); c = next((c for c in sorted(PELO, key=len, reverse=True) if k.endswith(c)), None)
-        if n: F["pelo"], E["peinado"] = PEINADO[n]
-        else: avisos.append(f"{quien}: no hay peinado para «{k}»; queda el de la base")
-        if c: P["pelo"] = PELO[c]
-    pr = pide.get("ropa") or {}; k = limpio(pr.get("prenda", "")); k = SINONIMO.get(k, k)
-    if k in PRENDA:
-        el, ella, donde, otra, zapato = PRENDA[k]; pz = el if hombre else ella; F["ropa"] = [pz] if pz else []; F["calzado"] = zapato; E.pop("vestido", None); E.pop("mono", None); col = {"contraste": 0.35, "contrasteAbajo": 0.5}
-        c = hexa(pr.get("color"), None, avisos, quien)
-        if donde == "vestido": E["vestido"] = {"color": c or "#b3121d"}
-        elif donde == "mono": E["mono"] = c or "#2f6fb5"; col["calzado"] = "#5a4030"      # peto y camiseta son una sola pieza: el peto se tiñe aparte
-        elif donde: col[donde] = c; col["abajo" if donde == "arriba" else "arriba"] = otra
-        F["colores"] = col
-    elif k: avisos.append(f"{quien}: la prenda «{k}» no está; queda la ropa de la base")
-    if any(limpio(a).startswith("reloj") for a in pide.get("accesorios") or []): E["reloj"] = "L"      # los demás accesorios son objetos de la librería: los pone la escena
-    return F
+# ---- el cuerpo y la capa de una ficha del taller
+def separa(F: dict) -> tuple[dict, dict]:
+    """Una ficha entera (motor/taller/fichas) partida en su cuerpo y su capa."""
+    E, P, C = F.get("estudio", {}), F.get("pinta", {}), F.get("colores", {}); hombre = F["cuerpo"].get("gender", 1) > 0.5
+    cuerpo = {"cuerpo": F["cuerpo"], "dibujo": F.get("dibujo", {}), "rasgos": F.get("rasgos", {}), "ceja": F.get("ceja", {}), "gafas": "#2a2430", "bigote": True, "estudio": {k: E[k] for k in ("iris", "pestanas", "sonrisa") if k in E}}
+    ropa = dict(arriba=None, abajo=None, entero=None, calzado=F.get("calzado"), cosido=None, tira=E.get("botonadura")); col = dict(arriba=C.get("arriba"), abajo=C.get("abajo"), calzado=C.get("calzado"), segundo=None)
+    for p in F.get("ropa", []):
+        if p == "male_worksuit01": ropa["entero"] = p; col["arriba"] = E.get("mono") or col["arriba"]
+        else: ropa["arriba"] = ropa["abajo"] = p
+    if E.get("vestido"): v = E["vestido"]; ropa["entero"] = "vestido"; ropa["cosido"] = {**COSIDO["vestido"], **{k: v[k] for k in ("escote", "vuelo", "largo", "manga") if k in v}}; col["arriba"] = v.get("color", "#b3121d")
+    if ropa["entero"] == "male_worksuit01": col["segundo"] = "#d9d4c9"
+    piel = P.get("piel", "#f2c3a4"); n = F.get("pelo") or ""
+    pe = E.get("peinado") or ("afro" if "afro" in n else "coleta" if "ponytail" in n else "melena" if "bob" in n else "largo" if "long" in n else "rapado" if n == "short01" else "corto" if n else None)
+    return cuerpo, {"piel": piel, "labios": P.get("labios") or labios_de(piel), "rubor": P.get("rubor", rubor_de(piel)), "ojos": P.get("ojos", "#4f9a86"), "pelo": {"peinado": pe, "corte": None, "color": P.get("pelo", "#6b3f26"), "canas": 0.0},
+                    "gafas": F.get("gafas"), "bigote": bool(F.get("bigote")), "reloj": E.get("reloj"), "ropa": ropa, "colores": col, "rayas": bool(C.get("rayas")), "rasgos": {k: float(v) for k, v in E.get("gestos", {}).items()}, "altura": None}
+
+
+def edad_de(r, avisos, quien):
+    """Años, de `edad` (un número) o de `edad_factor` (0, joven; 1, muy mayor)."""
+    if r.get("edad") is not None:
+        try: return float(r["edad"])
+        except (TypeError, ValueError): avisos.append(f"{quien}: no entiendo la edad «{r['edad']}»"); return None
+    return None if r.get("edad_factor") is None else 23 + 59 * min(1.0, max(0.0, float(r["edad_factor"])))
+
+
+def _macro(a):                                                 # años a la edad de MakeHuman: 1, 10, 25 y 90 años son 0; 0,1875; 0,5 y 1
+    for (x0, y0), (x1, y1) in (((1, 0.0), (10, 0.1875)), ((10, 0.1875), (25, 0.5)), ((25, 0.5), (90, 1.0))):
+        if a <= x1: return round(y0 + (y1 - y0) * (max(x0, a) - x0) / (x1 - x0), 4)
+    return 1.0
+
+
+def anos_de(m):                                                 # la cuenta de `_macro`, al revés
+    for (x0, y0), (x1, y1) in (((1, 0.0), (10, 0.1875)), ((10, 0.1875), (25, 0.5)), ((25, 0.5), (90, 1.0))):
+        if m <= y1: return x0 + (x1 - x0) * (m - y0) / (y1 - y0)
+    return 90.0
+
+
+def edad_cerca(m): return min(EDADES, key=lambda x: abs(x - anos_de(m)))
+def canas_de(e): return round(min(1.0, max(0.0, (e - 42) / 36)), 2)
+ALTO = {6: (1.17, 1.16), 9: (1.33, 1.32), 13: (1.56, 1.55)}      # lo que mide cada uno sin decir nada; de mayor, 1,76 y 1,65
+
+
+def _viste(pide, capa, hombre, quien, avisos, az):
+    """La ropa: por prendas sueltas, por una prenda que trae su conjunto, o por un estilo."""
+    i = 0 if hombre else 1; R, K = capa["ropa"], capa["colores"]; est = limpio(pide.get("estilo") or ""); est = busca(est, ESTILO, IGUAL_ESTILO) if est else None; pr = limpio(pide.get("prenda") or ""); suelto = {}
+    if pide.get("estilo") and not est: avisos.append(f"{quien}: no conozco el estilo de ropa «{pide['estilo']}»; hay: {', '.join(ESTILO)}")
+    cos = None; de_estilo = None
+    if pr and not busca(pr, PRENDA, IGUAL_PRENDA) and busca(pr, ABAJO, IGUAL_ABAJO): pide = {"abajo": pr, "color_abajo": pide.get("color"), **{k: v for k, v in pide.items() if k not in ("prenda", "color")}}; pr = ""      # «prenda: falda» es la de abajo
+    if pr:
+        q = busca(pr, PRENDA, IGUAL_PRENDA)
+        if not q: avisos.append(f"{quien}: la prenda «{pr}» no está; queda la ropa que tenía"); pr = ""
+        else:
+            suelto = dict(zip(("arriba", "abajo", "calzado"), PRENDA[q])); suelto["abajo"] = None if q == "tunica" and not hombre else suelto["abajo"]
+            if q == "vestido" and pr != "vestido": cos = {"vestido_largo": {"largo": 0.95}, "vestido_corto": {"largo": 0.12}}.get(pr)
+            if q == "vestido" and est == "epoca": suelto["arriba"] = "vestido_epoca"
+    elif est: de_estilo = ESTILO[est]; suelto = dict(zip(("arriba", "abajo", "calzado"), az("conjunto").choice(de_estilo["el" if hombre else "ella"])))
+    if suelto:                                                 # conjunto nuevo: los colores de antes ya no valen
+        a = suelto["arriba"]; K.update(arriba=None, abajo=None, calzado=None, segundo=None); R.update(arriba=None, abajo=None, entero=None, cosido=None, tira=None); capa["rayas"] = False
+        if a in COSIDO_DE: a, extra = COSIDO_DE[a]; cos = {**extra, **(cos or {})}
+        if a in COSIDO: R["entero"] = a; R["cosido"] = {**COSIDO[a], **(cos or {})}
+        elif a in ENTERO: R["entero"] = ENTERO[a][i]
+        else: R["arriba"] = ARRIBA[a][i]
+        R["abajo"] = ABAJO[suelto["abajo"]][i] if suelto["abajo"] else None; R["calzado"] = CALZADO[suelto["calzado"]][i]
+        if limpio(pide.get("prenda") or "") == "henley": R["tira"] = "#8a8a8a"
+        if de_estilo:
+            K["arriba"] = COLOR[az("arriba").choice(de_estilo["arriba"])]; c = K["arriba"] if de_estilo["abajo"] == "igual" else az("abajo").choice(de_estilo["abajo"]); K["abajo"] = COLOR.get(c, c)
+        elif a in COSIDO: K["arriba"] = "#b3121d" if a == "vestido" else COLOR["terracota"]; K["abajo"] = COLOR["marron"] if R["abajo"] else None
+        elif a == "overol_industrial": K["arriba"] = "#2f6fb5"; K["calzado"] = "#5a4030"
+        if a == "overol_industrial": K["segundo"] = "#d9d4c9"      # la camiseta de debajo
+    for parte, tabla, iguales, clave in (("abajo", ABAJO, IGUAL_ABAJO, "abajo"), ("calzado", CALZADO, IGUAL_CALZADO, "calzado")):      # y lo que se pida suelto, por encima
+        if not pide.get(clave): continue
+        q = busca(pide[clave], tabla, iguales)
+        if not q: avisos.append(f"{quien}: «{pide[clave]}» no está; hay: {', '.join(tabla)}"); continue
+        if parte == "abajo" and R["entero"] and not R["cosido"]: avisos.append(f"{quien}: con un overol no se ve «{pide[clave]}»"); continue
+        if parte == "abajo" and R["entero"] and R["entero"] != "tunica": R.update(entero=None, cosido=None, arriba=ARRIBA["camisa" if q in ("falda", "pantalon") else "camiseta"][i]); K["arriba"] = K["segundo"] = None      # pantalón o falda en vez del vestido
+        R[parte] = tabla[q][i]; K[parte] = None
+    if R["cosido"]:
+        for k in ("largo", "manga", "escote", "vuelo"):
+            if isinstance(pide.get(k), (int, float)): R["cosido"][k] = round(float(pide[k]), 2)
+    for clave, a in (("color", "arriba"), ("color_abajo", "abajo"), ("color_calzado", "calzado"), ("color2", "segundo")):
+        if pide.get(clave): K[a] = hexa(pide[clave], K[a], avisos, quien)
+    if pide.get("color") and limpio(pide.get("prenda") or "") in ("traje", "americana", "saco", "esmoquin") and not pide.get("color_abajo"): K["abajo"] = K["arriba"]      # un traje es de un color
+    pa = limpio(pide.get("patron") or "")
+    if pa in ("rayas", "franjas"): capa["rayas"] = True
+    elif pa and pa not in ("liso", "traje", "peto", "botones"): avisos.append(f"{quien}: el dibujo de tela «{pa}» no está en 3D realista; queda liso")
+    if capa["rayas"] and K["segundo"] is None: K["segundo"] = COLOR["azul_marino"] if K["arriba"] and sum(_rgb(K["arriba"])) > 560 else COLOR["blanco"]      # la otra raya
+    if K["segundo"] is None and R["cosido"]: K["segundo"] = K["arriba"] if R["cosido"]["cierre"] == "lazo" else COLOR["marron"]
+
+
+def _peina(r, capa, quien, avisos):
+    P = capa["pelo"]; k = limpio(r.get("cabello_estilo") or ""); color = r.get("cabello_color")
+    if k:                                                      # «corto_oscuro», «largo rizado pelirrojo»: el estilo delante y el color detrás
+        if not color:
+            c = next((c for c in sorted(PELO, key=len, reverse=True) if re.search(rf"_{c[:-1] if c[-1] in 'oa' else c}[oa]?$", k)), None)
+            if c: color = c; k = re.sub(r"_?[a-z]+$", "", k) if c.count("_") == 0 else k[:-len(c) - 1]
+        q = busca(k, PEINADO) or next((n for n in sorted(PEINADO, key=len, reverse=True) if re.search(rf"(^|_){n}(_|$)", k)), None)
+        if q: P["peinado"], P["corte"] = PEINADO[q]
+        else: avisos.append(f"{quien}: no hay peinado para «{r['cabello_estilo']}»; queda el que tenía")
+    if r.get("cabello_largo") is not None:
+        v = r["cabello_largo"]; q = limpio(v); riza = P["peinado"] in ("afro", "rizado_largo", "rizos_sueltos")
+        if isinstance(v, (int, float)): z = None if v < 0.2 else round(-0.055 - 0.255 * min(1.0, (v - 0.2) / 0.8), 2); corto = v < 0.2
+        elif q in ("corto", "muy_corto", "rapado"): z, corto = None, True
+        elif q in LARGO: z, corto = LARGO[q], False
+        else: avisos.append(f"{quien}: no entiendo el largo de pelo «{v}»"); z = corto = None
+        if corto: P["peinado"], P["corte"] = ("afro" if riza else "rapado" if q in ("rapado", "muy_corto") else "corto" if P["peinado"] != "degradado" else "degradado"), None
+        elif z is not None and not (k and P["peinado"] in ("coleta", "trenza", "trenzas")): P["corte"] = z; P["peinado"] = ("rizos_sueltos" if z < -0.2 else "rizado_largo") if riza else "melena" if z > -0.10 else "largo"
+    if color: P["color"] = hexa(color, P["color"], avisos, quien, TINTE)
+    if r.get("canas") is not None: P["canas"] = min(1.0, max(0.0, float(r["canas"])))
+
+
+def personaje(pide: dict, base: dict, avisos: list) -> tuple[dict, dict]:
+    """(cuerpo, capa) de lo que pide el JSON (ya leído por reparto.py), a partir de la ficha `base`."""
+    return retoca(pide, *separa(copy.deepcopy(base)), avisos)
+
+
+def retoca(pide: dict, cuerpo: dict, capa: dict, avisos: list) -> tuple[dict, dict]:
+    """Lo mismo sobre alguien ya resuelto: cambia lo que se pide y nada más. Así cambia de ropa o envejece un personaje recurrente."""
+    cuerpo, capa = copy.deepcopy((cuerpo, capa)); quien, sem = pide.get("personaje_id", "personaje"), pide.get("seed", 0); r = pide.get("rasgos") or {}; C = cuerpo["cuerpo"]; hombre = C.get("gender", 1) > 0.5; az = lambda que: random.Random(f"{sem}-{que}")
+    if r.get("envejece"): r = {**r, "edad": anos_de(C["age"]) + float(r["envejece"])}
+    q = None
+    if k := r.get("cuerpo_complexion"):
+        q = busca(k, COMPLEXION, FLACO)
+        if q: C["weight"], C["muscle"] = COMPLEXION[q]; cuerpo["rasgos"] = {**{n: v for n, v in cuerpo["rasgos"].items() if n not in {x for t in VOLUMEN.values() for x in t}}, **VOLUMEN.get(q, {})}
+        else: avisos.append(f"{quien}: no conozco la complexión «{k}»; hay: {', '.join(COMPLEXION)}")
+    if (e := edad_de(r, avisos, quien)) is not None: e = min(EDADES, key=lambda x: abs(x - e)); C["age"] = _macro(e)
+    if e and e >= 60: cuerpo["dibujo"].update(alisa=8, luzSuave=0.6)      # las arrugas de una persona mayor sí se ven
+    if r.get("envejece") and e >= 45 and r.get("canas") is None: capa["pelo"]["canas"] = max(capa["pelo"]["canas"], canas_de(e))
+    amp = min(1.0, max(0.0, float(r.get("rostro_variacion", 0.55 if pide.get("libre") else 0))))
+    if e and e <= 13: amp *= 0.6                               # una cara de niño con mucho carácter es la de un adulto
+    if amp:                                                    # otra cara, con deslizadores: la malla es la misma
+        x = az("cara"); capa["rasgos"] = {k: round(max(-1, min(1, v * (1 - amp) + x.triangular(-1, 1, 0) * amp * (0.5 if k[6:] in RG.BOCA else 0.9 if k[6:] in RG.DE_CAMPO else 1.0))), 3) for k, v in {**{"rasgo_" + n: 0.0 for n in [*RG.DE_CAMPO, *RG.DE_MALLA]}, **capa["rasgos"]}.items()}; capa["rasgos"]["rasgo_" + x.choice(list(RG.FORMAS))] = round(x.uniform(0.4, 0.9) * amp, 3)
+    if k and q in ("gordo", "corpulento"):                      # la cara engorda con el cuerpo
+        for n, v in (("mejillas_llenas", 0.7), ("carrillos", 0.7), ("cara_ancha", 0.35), ("mandibula_ancha", 0.45)): capa["rasgos"]["rasgo_" + n] = round(min(1.0, max(0.0, capa["rasgos"].get("rasgo_" + n, 0)) * 0.5 + v * (1 if q == "gordo" else 0.6)), 3)
+    for n, v in r.items():                                     # y los que se digan uno a uno: {"ojos_grandes": 0.4}
+        if n in RG.DE_CAMPO or n in RG.DE_MALLA or n in RG.FORMAS: capa["rasgos"]["rasgo_" + n] = min(1.0, max(-1.0, float(v)))
+    nuevo = pide.get("libre")                                  # nadie dijo de quién partir: lo que no se diga, lo elige la semilla
+    clara = any((q := hexa(r.get(n), None, [], "", t)) and q in {t[x] for x in cl} for n, t, cl in (("cabello_color", PELO, ("rubio", "rubio_oscuro", "rubio_platino", "platino", "pelirrojo", "cobrizo")), ("ojos", OJOS, ("azul", "celeste", "verde", "gris"))) if isinstance(r.get(n), str))
+    if nuevo: capa["piel"] = az("piel").choice(list(PIEL.values())[:3 if clara else None])      # «niña rubia», sin decir la piel: de las claras
+    if k := r.get("tono_piel"):
+        q = busca(k, PIEL, IGUAL_PIEL); h = PIEL[q] if q else hexa(k, None, [], quien) if str(k).startswith("#") else None
+        if h: capa["piel"] = h
+        else: avisos.append(f"{quien}: no conozco el tono de piel «{k}»; hay: {', '.join(PIEL)}, o #rrggbb")
+    morena = sum(_rgb(capa["piel"])) < 460                     # sin decirlo, a una piel morena no le salen el pelo naranja ni los ojos azules
+    if nuevo:
+        capa["pelo"].update(color=PELO[az("color").choice(["negro", "negro", "oscuro", "castano_oscuro"] if morena else ["negro", "oscuro", "castano", "castano", "castano_claro", "pelirrojo", "rubio"])], corte=None, canas=0.0); capa["pelo"]["peinado"] = az("peinado").choice(["corto", "degradado", "corto", "rapado", "afro"] if hombre else ["melena", "largo", "rizado_largo", "rizos_sueltos", "coleta", "afro"]); capa["ojos"] = OJOS[az("ojos").choice(["marron", "cafe", "oscuro"] if morena else ["marron", "cafe", "oscuro", "avellana", "verde", "azul"])]
+        capa["altura"] = round(az("altura").uniform(0.96, 1.04), 3); capa["gafas"] = None; capa["bigote"] = False; capa["reloj"] = None
+        if e and e >= 45: capa["pelo"]["canas"] = canas_de(e)
+        _viste({"estilo": "casual"}, capa, hombre, quien, avisos, az)
+    if nuevo or r.get("tono_piel"): capa["labios"], capa["rubor"] = labios_de(capa["piel"]), rubor_de(capa["piel"])
+    if r.get("labios"): capa["labios"] = hexa(r["labios"], capa["labios"], avisos, quien)
+    if r.get("ojos") and not isinstance(r["ojos"], (int, float)): capa["ojos"] = hexa(r["ojos"], capa["ojos"], avisos, quien, OJOS)
+    _peina(r, capa, quien, avisos); _viste(pide.get("ropa") or {}, capa, hombre, quien, avisos, az)
+    if "gafas" in r: capa["gafas"] = None if not r["gafas"] else hexa(r["gafas"], "#2a2430", [], quien) if isinstance(r["gafas"], str) else "#2a2430"
+    if "bigote" in r: capa["bigote"] = bool(r["bigote"])
+    if any(limpio(a).startswith("reloj") for a in pide.get("accesorios") or []): capa["reloj"] = "L"      # los demás accesorios son objetos de la librería: los pone la escena
+    if r.get("altura"):                                        # metros, o una proporción (1,05: un 5 % más alto)
+        try: a = float(r["altura"]); a = a / ALTO.get(edad_cerca(C["age"]), (1.76, 1.65))[0 if hombre else 1] if a > 1.3 or a < 0.7 else a; capa["altura"] = round(min(1.15, max(0.85, a)), 3)
+        except (TypeError, ValueError): avisos.append(f"{quien}: no entiendo la altura «{r['altura']}»")
+    return cuerpo, capa
+
+
+# ---- qué piezas hacen falta
+def _cosido(c): return "|".join(f"{k}={c[k]}" for k in ("largo", "manga", "escote", "vuelo", "cierre", "tela"))
+
+
+def piezas(capa: dict) -> list[str]:
+    """Las del armario que lleva puestas esta capa: las que se ven. Las demás, si están, se quedan ocultas."""
+    R, P = capa["ropa"], capa["pelo"]; r = []
+    if R["entero"]: r.append(f"cosido|{R['entero']}|{_cosido(R['cosido'])}" if R["cosido"] else f"entero|{R['entero']}")
+    else: r += [f"arriba|{R['arriba']}"] if R["arriba"] else []
+    if R["arriba"] and R["tira"]: r.append(f"tira|{R['arriba']}")
+    if R["abajo"]: r.append(f"abajo|{R['abajo']}")
+    if R["calzado"]: r.append(f"calzado|{R['calzado']}")
+    if P["peinado"]: r.append("pelo|" + P["peinado"] + (f"|{P['corte']}" if P["corte"] is not None else "") + (f"|sobre {r[0]}" if r and (P["corte"] or {"largo": -0.13, "rizado_largo": -0.165, "rizos_sueltos": -0.31, "trenza": -0.26, "trenzas": -0.24}.get(P["peinado"], 0)) < -0.1 else ""))      # el pelo largo cae por fuera de la ropa que haya
+    return r + [x for x, si in (("gafas", capa["gafas"]), ("bigote", capa["bigote"]), (f"reloj|{capa['reloj']}", capa["reloj"])) if si]
+
+
+def parejas(capa: dict) -> list[str]:
+    """Qué tapa a qué: «par§lo de dentro§lo de fuera». El pantalón no asoma por la prenda de encima; unas botas altas van por fuera de él, y
+    cualquier otro calzado (con su calcetín), por dentro del pantalón o del overol."""
+    p = piezas(capa); de = lambda *q: next((x for x in p if x.startswith(q)), None); ab, za = de("abajo|"), de("calzado|"); ar = de("arriba|"); falda = bool(ab) and ab[6:] in ABAJO["falda"]
+    if falda and ar and ar[7:] != ab[6:]: r = [f"par§{ar}§{ab}"]      # la camisa que no nació con esa falda, metida por dentro
+    else: r = [f"par§{ab}§{x}" for x in p if x.startswith(("arriba|", "cosido|"))] if ab else []
+    largo = ab if ab and not ab.endswith("+corto") and not falda else de("entero|")
+    return r + ([f"par§{largo}§{za}" if za[8:] in ALTAS and largo == ab else f"par§{za}§{largo}"] if za and largo else [])
 
 
 ARQUETIPOS = 8
@@ -84,8 +285,8 @@ ARQUETIPOS = 8
 
 def arquetipo(n: int) -> dict:
     """Uno de los cuerpos de los extras: sexo, complexión, edad, pelo, ropa y colores, todo de su número."""
-    r = random.Random(f"extra-{n}"); ella = n % 2 == 1; pelos = ["melena", "largo", "rizado_largo", "coleta", "afro"] if ella else ["corto", "rapado", "corto", "afro"]; ropas = ["camiseta", "vestido", "camiseta", "vestido"] if ella else ["camiseta_larga", "camisa", "camiseta", "chaqueta"]; tono = list(PIEL)[1:]
-    return {"personaje_id": f"extra_{n}", "seed": 9000 + n, "libreria_base": "ref_mujer" if ella else "ref_hombre", "rasgos": {"rostro_variacion": 0.9, "cabello_estilo": f"{pelos[(n // 2) % len(pelos)]}_{r.choice(list(PELO)[:7])}", "cuerpo_complexion": ["normal", "delgado", "robusto", "atletico", "corpulento"][(n * 3) % 5], "edad_factor": round(r.uniform(0.1, 0.8), 2), "tono_piel": tono[(n * 2 + 1) % len(tono)]}, "ropa": {"prenda": ropas[(n // 2) % 4], "color": r.choice(["azul", "verde", "amarillo", "rosa", "morado", "burdeos", "beige", "blanco", "rojo", "gris"])}}
+    r = random.Random(f"extra-{n}"); ella = n % 2 == 1; tono = list(PIEL)[1:]
+    return {"personaje_id": f"extra_{n}", "seed": 9000 + n, "libre": True, "libreria_base": "ref_mujer" if ella else "ref_hombre", "rasgos": {"rostro_variacion": 0.6, "cuerpo_complexion": ["normal", "delgado", "robusto", "atletico", "corpulento"][(n * 3) % 5], "edad": r.choice([23, 32, 42, 52, 62, 72]), "tono_piel": tono[(n * 2 + 1) % len(tono)]}, "ropa": {"estilo": ["casual", "casual", "formal", "casual"][(n // 2) % 4]}}
 
 
 def extra(semilla: int, posturas: int) -> dict:
@@ -94,10 +295,10 @@ def extra(semilla: int, posturas: int) -> dict:
 
 
 # el código que fabrica a un personaje: si cambia, el que estaba guardado ya no vale
-CODIGO = ("../persona.py", "hazlo.py", "acciones.py", "agarre.py", "cara.py", "comun.py", "esqueleto.py", "estados.py", "extras.py", "materiales.py", "pelo.py", "prendas.py", "resto.py")
-VERSION = hashlib.sha1(b"".join((Path(__file__).resolve().parent / f).read_bytes().replace(b"\r\n", b"\n") for f in CODIGO)).hexdigest()[:10]
+CODIGO = ("../persona.py", "hazlo.py", "acciones.py", "agarre.py", "armario.py", "capa.py", "cara.py", "comun.py", "esqueleto.py", "estados.py", "extras.py", "materiales.py", "pelo.py", "prendas.py", "rasgos.py", "resto.py")
+VERSION = hashlib.sha1(b"".join((Path(__file__).resolve().parent / f).read_bytes().replace(b"\r\n", b"\n") for f in CODIGO if (Path(__file__).resolve().parent / f).exists())).hexdigest()[:10]
 
 
-def huella(f: dict) -> str:
-    """El nombre de un personaje fabricado: el de su ficha y el del código que lo hizo."""
+def huella(f) -> str:
+    """El nombre de lo fabricado: el de lo que se pidió y el del código que lo hizo."""
     return hashlib.sha1((VERSION + json.dumps(f, sort_keys=True)).encode()).hexdigest()[:10]

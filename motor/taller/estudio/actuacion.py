@@ -18,7 +18,7 @@ def dos(n, v, w=None): return {n + "Left": v, n + "Right": v if w is None else w
 
 # lo que va en un lado y en otro no es igual del todo: una cara simétrica parece de goma
 EXPRESIONES = {
-    "neutro": {"mouthSmileLeft": 0.15, "mouthSmileRight": 0.12, **dos("eyeBlink", 0.03)},
+    "neutro": {"mouthSmileLeft": 0.28, "mouthSmileRight": 0.25, **dos("eyeBlink", 0.03)},
     "contento": {**dos("mouthSmile", 0.52, 0.46), **dos("cheekSquint", 0.30), **dos("mouthDimple", 0.15), "browInnerUp": 0.06},
     "sonrisa": {**dos("mouthSmile", 0.80, 0.74), **dos("cheekSquint", 0.45), **dos("mouthUpperUp", 0.32), **dos("mouthLowerDown", 0.26), "jawOpen": 0.03, **dos("eyeSquint", 0.18)},
     "risa": {**dos("mouthSmile", 0.95, 0.9), "jawOpen": 0.36, **dos("cheekSquint", 0.7), **dos("eyeSquint", 0.45), **dos("mouthUpperUp", 0.35), "browInnerUp": 0.15, **dos("browOuterUp", 0.2)},
@@ -45,12 +45,24 @@ IGUALES = {"neutra": "neutro", "normal": "neutro", "contenta": "contento", "feli
 VISEMA = dict(a="aa", e="E", i="I", y="I", o="O", u="U", w="U", m="PP", b="PP", p="PP", f="FF", v="PP", t="DD", d="DD", n="nn", l="nn", ñ="nn", s="SS", z="SS", c="SS", x="SS", j="kk", r="RR", k="kk", g="kk", q="kk", C="CH")
 ABRE = {"aa": 1.0, "E": 0.92, "O": 1.0, "I": 0.85, "U": 0.95, "PP": 1.0, "FF": 0.95}      # cuánto de cada forma: hablando no se llega al extremo; al cerrar los labios, sí
 BOCA = ("mouth", "jaw", "tongue")
+# la cara de quien actúa así, si nadie pide otra: acompaña, sin llegar al extremo
+CARA_DE = {"alegre": ("contento", 0.7), "cansado": ("aburrido", 0.7), "triste": ("triste", 0.7), "orgulloso": ("orgulloso", 0.8), "miedo": ("miedo", 0.75), "sigiloso": ("serio", 0.6), "nervioso": ("nervioso", 0.75), "confiado": ("orgulloso", 0.55), "enfadado": ("enfado", 0.75), "timido": ("preocupado", 0.5)}
 
 
 def expresion(n):
     q = str(n).lower().strip(); q = IGUALES.get(q, q)
     if q not in EXPRESIONES: raise ValueError(f"no conozco la expresión «{n}»; hay: {', '.join(EXPRESIONES)}")
     return q
+
+
+def cara_de(estilos, n):
+    """Las expresiones que van con la actuación: {estilo: peso por fotograma} a [(segundo, expresión, cuánta)]."""
+    r, antes = [], "neutro"
+    for f in range(0, n, 3):
+        e, w = max(((e, float(w[f])) for e, w in estilos.items() if e in CARA_DE), key=lambda q: q[1], default=("", 0.0)); x = CARA_DE[e][0] if w > 0.3 else "neutro"
+        if x != antes: r.append((f / FPS, x, CARA_DE[e][1] * min(1.0, w) if w > 0.3 else 1.0)); antes = x
+    if r and r[0][0] < 0.35: r[0] = (0.0, *r[0][1:])      # la actuación entra poco a poco; la cara, ya puesta
+    return r
 
 
 def letras(palabra):
@@ -138,9 +150,10 @@ def interpreta(nombre, rig, mandos, n, plan=None, cuerpo=None, suelo=lambda t, x
 
     import bpy
     import movimiento as MV
-    propia = json.loads(mandos.get("sonrisa", "null")); semilla = 5 + sum(map(ord, nombre)) % 97; info = None; que = []
-    if plan is not None: _, cab = actua(mandos, n, caras, dichos, None, propia, semilla); R, info = MV.cuerpo_entero(plan, cuerpo, suelo, miradas, gestos, cab, lleva); que.append((rig, lambda b: MV.escribe(rig, b, R, info)))
-    W, _ = actua(mandos, n, caras, dichos, info and info["ojos"], propia, semilla, sueltos); que.append((mandos, lambda b: escribe(b, W)))
-    for o, haz in que: ac = bpy.data.actions.new(f"obra · {nombre} · {o.name}"); ra, bolsa = MV.canal(ac, o); haz(bolsa); ad = o.animation_data or o.animation_data_create(); ad.action = ac; ad.action_slot = ra
+    propia = json.loads(mandos.get("sonrisa", "null")); semilla = MV.semilla_de(nombre); info = None
+    if plan is not None:
+        if not caras and plan["estilos"]: caras = cara_de({e: w[plan["n0"]:] for e, w in plan["estilos"].items()}, n)
+        _, cab = actua(mandos, n, caras, dichos, None, propia, semilla); base, capas, info = MV.por_capas(plan, cuerpo, suelo=suelo, mira=miradas, gestos=gestos, cabeceo=cab, lleva=lleva); info["bolsa"] = MV.escribe(rig, base, capas, info, nombre)
+    W, _ = actua(mandos, n, caras, dichos, info and info["ojos"], propia, semilla, sueltos); ac = bpy.data.actions.new(f"obra · {nombre} · {mandos.name}"); ra, bolsa = MV.canal(ac, mandos); escribe(bolsa, W); ad = mandos.animation_data or mandos.animation_data_create(); ad.action = ac; ad.action_slot = ra
     if info: print(f"ACTÚA {nombre}: {info['fase'][-1] - info['fase'][0]:.1f} ciclos, hasta {info['v'].max():.1f} m/s, piernas al {100 * info['estira'].max():.0f} %")
     return info

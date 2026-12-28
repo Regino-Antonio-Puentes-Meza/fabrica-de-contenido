@@ -1,4 +1,6 @@
 """Lo que comparten las partes del estudio: puntos de la malla, colecciones, conductores (drivers) y nodos."""
+import hashlib
+
 import bpy
 import numpy as np
 from mathutils.bvhtree import BVHTree
@@ -67,6 +69,16 @@ def propiedad(o, nombre, valor=0.0, minimo=-1.0, maximo=1.0, ayuda=""):
     """Un deslizador en el objeto, que también se puede mover en un escenario que lo tenga enlazado (library override)."""
     o[nombre] = float(valor); o.id_properties_ui(nombre).update(min=minimo, max=maximo, soft_min=minimo, soft_max=maximo, description=ayuda)
     o.property_overridable_library_set(f'["{nombre}"]', True)
+
+
+def propiedad_color(o, nombre, ayuda=""):
+    """Un color en el objeto, como parámetro: rojo, verde, azul (lineales) y alfa. Con alfa 0 no manda: queda el del material."""
+    o[nombre] = [0.0, 0.0, 0.0, 0.0]; o.id_properties_ui(nombre).update(subtype="COLOR", min=0.0, max=1.0, soft_min=0.0, soft_max=1.0, description=ayuda); o.property_overridable_library_set(f'["{nombre}"]', True)
+
+
+def corto(clave: str) -> str:
+    """Un nombre corto para algo que se llama muy largo (los de Blender no pasan de 63 letras)."""
+    return hashlib.sha1(clave.encode()).hexdigest()[:8]
 
 
 def nodos(arbol_nodos):

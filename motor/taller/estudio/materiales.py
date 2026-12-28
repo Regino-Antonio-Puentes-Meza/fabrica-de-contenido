@@ -35,6 +35,14 @@ def de_semilla(n, base, paleta, clave):
     return n("ShaderNodeMix", data_type="RGBA", _ent={"Factor": hay.outputs["Fac"], 6: lineal(base) if isinstance(base, str) else base, 7: r.outputs[0]}).outputs[2]
 
 
+def parametro(n, cual, base):
+    """El color que diga la propiedad `cual` del objeto (la copia del rig por un driver, capa.py); con alfa 0 o sin ella, `base`."""
+    a = n("ShaderNodeAttribute", attribute_type="OBJECT", attribute_name=cual); return n("ShaderNodeMix", data_type="RGBA", _ent={"Factor": a.outputs["Alpha"], 6: lineal(base) if isinstance(base, str) else base, 7: a.outputs["Color"]}).outputs[2]
+
+
+def numero(n, cual): return n("ShaderNodeAttribute", attribute_type="OBJECT", attribute_name=cual).outputs["Fac"]
+
+
 def ruido(n, celdas, r):
     """Ruido suave de n x n: una rejilla al azar, ampliada."""
     g = r.random((celdas + 1, celdas + 1)); x = np.linspace(0, celdas - 1e-6, n); i = x.astype(int); f = x - i; f = f * f * (3 - 2 * f)
@@ -76,10 +84,10 @@ def haz(piel, cara, pinta, carpeta, nombre):
     t0 = time.time()
     M = {}; rug, poro = mapa_rugosidad(piel, cara); print(f"TIEMPO rugosidad: {time.time() - t0:.1f} s")
     # -- piel
-    m, n, L = nuevo("Piel"); mas = n("ShaderNodeSeparateColor", _ent={"Color": n("ShaderNodeAttribute", attribute_name="Color").outputs["Color"]}); base = de_semilla(n, pinta.get("piel", "#f2c3a4"), PIELES, 1)
-    lab = n("ShaderNodeMix", data_type="RGBA", _ent={"Factor": 0.52, 6: base, 7: lineal(pinta.get("labios", "#b8404c"))}).outputs[2]; rub = n("ShaderNodeMix", data_type="RGBA", blend_type="MULTIPLY", _ent={"Factor": n("ShaderNodeMath", operation="MULTIPLY", _ent={0: mas.outputs["Green"], 1: 0.30 * pinta.get("rubor", 1.0)}).outputs[0], 6: base, 7: lineal("#ff9a8c")}).outputs[2]
-    col = n("ShaderNodeMix", data_type="RGBA", _ent={"Factor": mas.outputs["Red"], 6: rub, 7: lab}).outputs[2]; cuero = n("ShaderNodeAttribute", attribute_name="cuero"); pelo = de_semilla(n, pinta.get("pelo", "#6b3f26"), PELOS, 2)
-    col = n("ShaderNodeMix", data_type="RGBA", _ent={"Factor": n("ShaderNodeMath", operation="MULTIPLY", _ent={0: cuero.outputs["Fac"], 1: 0.94}).outputs[0], 6: col, 7: pelo}).outputs[2]      # el cuero cabelludo, del tono del pelo: no clarea
+    m, n, L = nuevo("Piel"); mas = n("ShaderNodeSeparateColor", _ent={"Color": n("ShaderNodeAttribute", attribute_name="Color").outputs["Color"]}); base = de_semilla(n, parametro(n, "color_piel", pinta.get("piel", "#f2c3a4")), PIELES, 1); por = lambda *v: n("ShaderNodeMath", operation="MULTIPLY", _ent=dict(enumerate(v))).outputs[0]; cano = lambda c, k: n("ShaderNodeMix", data_type="RGBA", _ent={"Factor": por(numero(n, "canas"), k), 6: c, 7: lineal("#cfcac2")}).outputs[2]
+    lab = n("ShaderNodeMix", data_type="RGBA", _ent={"Factor": 0.52, 6: base, 7: parametro(n, "color_labios", pinta.get("labios", "#b8404c"))}).outputs[2]; rub = n("ShaderNodeMix", data_type="RGBA", blend_type="MULTIPLY", _ent={"Factor": por(mas.outputs["Green"], por(numero(n, "rubor"), 0.30)), 6: base, 7: lineal("#ff9a8c")}).outputs[2]
+    col = n("ShaderNodeMix", data_type="RGBA", _ent={"Factor": mas.outputs["Red"], 6: rub, 7: lab}).outputs[2]; cuero = n("ShaderNodeAttribute", attribute_name="cuero"); pelo = cano(de_semilla(n, parametro(n, "color_pelo", pinta.get("pelo", "#6b3f26")), PELOS, 2), 0.8)
+    col = n("ShaderNodeMix", data_type="RGBA", _ent={"Factor": por(por(cuero.outputs["Fac"], 0.94), numero(n, "con_pelo")), 6: col, 7: pelo}).outputs[2]      # el cuero cabelludo, del tono del pelo: no clarea (a un calvo, no)
     # la piel no es de un color: manchas suaves y grano fino, más rojizo unas veces y más dorado otras
     gn = n("ShaderNodeAttribute", attribute_name="reposo").outputs["Vector"]; man = n("ShaderNodeTexNoise", _ent={"Vector": gn, "Scale": 38.0, "Detail": 3.0}).outputs["Fac"]; gra = n("ShaderNodeTexNoise", _ent={"Vector": gn, "Scale": 520.0, "Detail": 2.0}).outputs["Fac"]; ran = lambda v, a, z: n("ShaderNodeMapRange", _ent={"Value": v, "From Min": 0.3, "From Max": 0.7, "To Min": a, "To Max": z}).outputs[0]
     col = n("ShaderNodeHueSaturation", _ent={"Hue": ran(man, 0.493, 0.507), "Saturation": ran(man, 1.06, 0.94), "Value": ran(gra, 0.90, 1.08), "Color": col}).outputs[0]
@@ -90,7 +98,7 @@ def haz(piel, cara, pinta, carpeta, nombre):
     m, n, L = nuevo("Esclera"); g = n("ShaderNodeTexCoord"); z = n("ShaderNodeSeparateXYZ", _ent={"Vector": g.outputs["Object"]}); q = n("ShaderNodeMapRange", _ent={"Value": z.outputs["Y"], "From Min": -0.95, "From Max": -0.35})
     c = n("ShaderNodeMix", data_type="RGBA", _ent={"Factor": q.outputs[0], 6: lineal("#f7f4f1"), 7: lineal("#e2c4bb")}).outputs[2]
     L.new(n("ShaderNodeBsdfPrincipled", _ent={"Base Color": c, "Roughness": 0.18, "Subsurface Weight": 0.25, "Subsurface Radius": (1.0, 0.5, 0.4), "Subsurface Scale": 0.004, "Coat Weight": 0.6, "Coat Roughness": 0.03}).outputs[0], n("ShaderNodeOutputMaterial").inputs[0]); M["esclera"] = m
-    m, n, L = nuevo("Iris"); im = bpy.data.images.get("iris") or imagen("iris", mapa_iris(), carpeta); t = n("ShaderNodeTexImage", image=im); c = de_semilla(n, pinta.get("ojos", "#4f9a86"), IRIS, 3)
+    m, n, L = nuevo("Iris"); im = bpy.data.images.get("iris") or imagen("iris", mapa_iris(), carpeta); t = n("ShaderNodeTexImage", image=im); c = de_semilla(n, parametro(n, "color_ojos", pinta.get("ojos", "#4f9a86")), IRIS, 3)
     tono = n("ShaderNodeMix", data_type="RGBA", blend_type="MULTIPLY", _ent={"Factor": 1.0, 6: n("ShaderNodeHueSaturation", _ent={"Saturation": 1.15, "Value": 3.4, "Color": c}).outputs[0], 7: t.outputs[0]}).outputs[2]
     L.new(n("ShaderNodeBsdfPrincipled", _ent={"Base Color": tono, "Roughness": 0.55, "Specular IOR Level": 0.2, "Emission Color": tono, "Emission Strength": 0.10, "Normal": n("ShaderNodeBump", _ent={"Strength": 0.4, "Distance": 0.01, "Height": t.outputs[0]}).outputs[0]}).outputs[0], n("ShaderNodeOutputMaterial").inputs[0]); M["iris"] = m
     m, n, L = nuevo("Pupila"); L.new(n("ShaderNodeBsdfDiffuse", _ent={"Color": (0.002, 0.002, 0.002, 1)}).outputs[0], n("ShaderNodeOutputMaterial").inputs[0]); M["pupila"] = m
@@ -100,7 +108,9 @@ def haz(piel, cara, pinta, carpeta, nombre):
     print(f"TIEMPO ojos: {time.time() - t0:.1f} s")
     # -- pelo: el sombreado de fibra de Cycles
     for cual, osc, clave in (("Pelo", 1.0, 2), ("Cejas", 0.55, 2)):
-        m, n, L = nuevo(cual); c = de_semilla(n, pinta.get("pelo", "#6b3f26"), PELOS, clave); hi = n("ShaderNodeHairInfo"); v = n("ShaderNodeMapRange", _ent={"Value": hi.outputs["Random"], "To Min": 0.55 * osc, "To Max": 0.95 * osc})
+        m, n, L = nuevo(cual); c = de_semilla(n, parametro(n, "color_pelo", pinta.get("pelo", "#6b3f26")), PELOS, clave); hi = n("ShaderNodeHairInfo")
+        gris = n("ShaderNodeMath", operation="LESS_THAN", _ent={0: n("ShaderNodeTexWhiteNoise", noise_dimensions="1D", _ent={"W": n("ShaderNodeMath", operation="MULTIPLY", _ent={0: hi.outputs["Random"], 1: 913.7}).outputs[0]}).outputs["Value"], 1: n("ShaderNodeMath", operation="MULTIPLY", _ent={0: numero(n, "canas"), 1: 1.0 if cual == "Pelo" else 0.6}).outputs[0]}).outputs[0]; c = n("ShaderNodeMix", data_type="RGBA", _ent={"Factor": gris, 6: c, 7: lineal("#d8d4cc")}).outputs[2]      # las canas, hebra a hebra
+        v = n("ShaderNodeMapRange", _ent={"Value": hi.outputs["Random"], "To Min": 0.55 * osc, "To Max": 0.95 * osc})
         c = n("ShaderNodeHueSaturation", _ent={"Value": v.outputs[0], "Color": c}); mo = n("ShaderNodeAttribute", attribute_type="OBJECT", attribute_name="estado_mojado").outputs["Fac"]; c = n("ShaderNodeHueSaturation", _ent={"Value": n("ShaderNodeMapRange", _ent={"Value": mo, "To Min": 1.0, "To Max": 0.45}).outputs[0], "Color": c.outputs[0]})      # mojado: más oscuro y con más brillo
         h = n("ShaderNodeBsdfHairPrincipled", _ent={"Color": c.outputs[0], "Roughness": n("ShaderNodeMapRange", _ent={"Value": mo, "To Min": 0.32, "To Max": 0.14}).outputs[0], "Radial Roughness": 0.42, "Random Roughness": 0.2, "Coat": 0.0}); h.parametrization = "COLOR"; L.new(h.outputs[0], n("ShaderNodeOutputMaterial").inputs[0]); M[cual.lower()] = m
     m, n, L = nuevo("Pestañas"); L.new(n("ShaderNodeBsdfPrincipled", _ent={"Base Color": lineal("#1c1210"), "Roughness": 0.45}).outputs[0], n("ShaderNodeOutputMaterial").inputs[0]); M["pestanas"] = m
@@ -108,7 +118,7 @@ def haz(piel, cara, pinta, carpeta, nombre):
     m, n, L = nuevo("Dientes"); mat = lambda op, a, b=0.0: n("ShaderNodeMath", operation=op, _ent={0: a, 1: b}).outputs[0]; x = mat("ABSOLUTE", mat("SUBTRACT", mat("FRACT", mat("ADD", n("ShaderNodeAttribute", attribute_name="diente").outputs["Fac"], 100.0)), 0.5)); raya = n("ShaderNodeMapRange", _ent={"Value": x, "From Min": 0.43, "From Max": 0.5}).outputs[0]
     L.new(n("ShaderNodeBsdfPrincipled", _ent={"Base Color": n("ShaderNodeMix", data_type="RGBA", _ent={"Factor": raya, 6: lineal("#f7f2ea"), 7: lineal("#d9c8ba")}).outputs[2], "Roughness": 0.22, "Subsurface Weight": 0.15, "Subsurface Scale": 0.004, "Emission Color": lineal("#fff4e8"), "Emission Strength": 0.05, "Normal": n("ShaderNodeBump", _ent={"Strength": 0.5, "Distance": 0.0012, "Height": mat("SUBTRACT", 1.0, mat("POWER", mat("MULTIPLY", x, 2.0), 4.0))}).outputs[0]}).outputs[0], n("ShaderNodeOutputMaterial").inputs[0]); M["dientes"] = m
     for cual, color, ru in (("Lengua", "#c04a58", 0.4), ("Gafas", pinta.get("gafas", "#2a2430"), 0.3)):
-        m, n, L = nuevo(cual); L.new(n("ShaderNodeBsdfPrincipled", _ent={"Base Color": lineal(color), "Roughness": ru, "Subsurface Weight": 0.15 if cual != "Gafas" else 0, "Subsurface Scale": 0.004}).outputs[0], n("ShaderNodeOutputMaterial").inputs[0]); M[cual.lower()] = m
+        m, n, L = nuevo(cual); L.new(n("ShaderNodeBsdfPrincipled", _ent={"Base Color": parametro(n, "color_gafas", color) if cual == "Gafas" else lineal(color), "Roughness": ru, "Subsurface Weight": 0.15 if cual != "Gafas" else 0, "Subsurface Scale": 0.004}).outputs[0], n("ShaderNodeOutputMaterial").inputs[0]); M[cual.lower()] = m
     return M
 
 
@@ -116,9 +126,21 @@ def liso(nombre, color, rugosidad=0.5, metal=0.0):
     m = bpy.data.materials.new(nombre); m.use_nodes = True; b = m.node_tree.nodes["Principled BSDF"]; b.inputs["Base Color"].default_value = lineal(color); b.inputs["Roughness"].default_value = rugosidad; b.inputs["Metallic"].default_value = metal; return m
 
 
-def raso(nombre, color):
-    """Tela satinada: brillo suave, y arrugas finas que caen."""
-    m = liso(nombre, color, 0.40); t = m.node_tree; b = t.nodes["Principled BSDF"]; n = nodos(t); b.inputs["Sheen Weight"].default_value = 0.12; b.inputs["Sheen Tint"].default_value = lineal(color); b.inputs["Specular IOR Level"].default_value = 0.42; b.inputs["Specular Tint"].default_value = lineal(color)      # el brillo, del color de la tela: si no, el cielo la veta de morado
+def de_vertices(nombre):
+    """Cuero liso con el color que la prenda trae pintado en sus caras, o el que se pida."""
+    m = liso(nombre, "#8a5a34", 0.55); t = m.node_tree; n = nodos(t); t.links.new(parametro(n, "color_tela", n("ShaderNodeAttribute", attribute_name="Color").outputs["Color"]), t.nodes["Principled BSDF"].inputs["Base Color"]); return m
+
+
+def franjas(n, de, donde=1.0, f=1.0):
+    """Rayas de 2,5 cm con el segundo color, si la capa las pide. Van con el atributo `franja` (armario.py): la altura en el cuerpo, y a lo largo del brazo en la manga."""
+    mat = lambda op, a, b=0.0: n("ShaderNodeMath", operation=op, _ent={0: a, 1: b}).outputs[0]; banda = mat("LESS_THAN", mat("FRACT", mat("DIVIDE", n("ShaderNodeAttribute", attribute_name="franja").outputs["Fac"], 0.05)), 0.46)
+    return n("ShaderNodeMix", data_type="RGBA", _ent={"Factor": mat("MULTIPLY", mat("MULTIPLY", banda, numero(n, "rayas")), donde), 6: de, 7: n("ShaderNodeVectorMath", operation="SCALE", _ent={0: parametro(n, "color_segundo", "#e9e6df"), "Scale": f}).outputs[0]}).outputs[2]
+
+
+def raso(nombre, color, cual="color_tela", mate=False):
+    """Tela satinada: brillo suave, y arrugas finas que caen. `mate`: de lana, sin brillo. Su color es un parámetro: el que diga `cual`."""
+    m = liso(nombre, color, 0.88 if mate else 0.40); t = m.node_tree; b = t.nodes["Principled BSDF"]; n = nodos(t); c = parametro(n, cual, color); c = franjas(n, c) if cual == "color_tela" else c; b.inputs["Sheen Weight"].default_value = 0.3 if mate else 0.12; b.inputs["Specular IOR Level"].default_value = 0.2 if mate else 0.42
+    for x in ("Base Color", "Sheen Tint", "Specular Tint"): t.links.new(c, b.inputs[x])      # el brillo, del color de la tela: si no, el cielo la veta de morado
     r = n("ShaderNodeTexNoise", _ent={"Vector": n("ShaderNodeMapping", _ent={"Vector": n("ShaderNodeAttribute", attribute_name="reposo").outputs["Vector"], "Scale": (1.0, 1.0, 0.28)}).outputs[0], "Scale": 16.0, "Detail": 3.0, "Distortion": 0.8}); t.links.new(n("ShaderNodeBump", _ent={"Strength": 0.55, "Distance": 0.02, "Height": r.outputs[0]}).outputs[0], b.inputs["Normal"]); return m
 
 
@@ -131,28 +153,32 @@ def frunces(m, nudo):
     t.links.new(n("ShaderNodeBump", _ent={"Strength": 0.7, "Distance": 0.012, "Height": mat("MULTIPLY", onda, cae), "Normal": antes}).outputs[0], b.inputs["Normal"])
 
 
-def tine_peto(o, color):
-    """El peto de trabajo viene azul y la camiseta blanca, en una sola textura: lo azul pasa a `color`, con sus claros y oscuros."""
-    c = np.array([int(color[i:i + 2], 16) / 255 for i in (1, 3, 5)])
-    for im in {n.image for m in o.data.materials if m and m.use_nodes for n in m.node_tree.nodes if n.type == "TEX_IMAGE" and n.image and n.image.colorspace_settings.name != "Non-Color" and "normal" not in n.image.name.lower()}:
-        a = np.empty(len(im.pixels), np.float32); im.pixels.foreach_get(a); a = a.reshape(-1, 4); azul = np.clip((a[:, 2] - a[:, 0] - 0.05) / 0.10, 0, 1)[:, None]; l = a[:, :3].mean(axis=1, keepdims=True); l /= max(0.05, float(l[azul[:, 0] > 0.9].mean())); a[:, :3] = a[:, :3] * (1 - azul) * np.array([0.86, 0.84, 0.80]) + azul * np.clip(c * (1 + 1.1 * (l - 1)), 0, 1); im.pixels.foreach_set(a.ravel()); im.update(); im.pack()
+def tinte(n, o, de):
+    """El color de la prenda y el segundo, encima de su textura: `tinte` (persona.py --vestir) dice dónde va cada uno y cuánto aclara la arruga."""
+    t = n("ShaderNodeSeparateColor", _ent={"Color": n("ShaderNodeTexImage", image=bpy.data.images[o["tinte"]]).outputs[0]}).outputs; mat = lambda op, a, b: n("ShaderNodeMath", operation=op, _ent={0: a, 1: b}).outputs[0]
+    f = mat("POWER", mat("MULTIPLY", t[0], 2.0), 2.2)
+    for cual, donde in (("color_tela", t[1]), ("color_segundo", t[2])):
+        a = n("ShaderNodeAttribute", attribute_type="OBJECT", attribute_name=cual); de = n("ShaderNodeMix", data_type="RGBA", _ent={"Factor": mat("MULTIPLY", a.outputs["Alpha"], donde), 6: de, 7: n("ShaderNodeVectorMath", operation="SCALE", _ent={0: a.outputs["Color"], "Scale": f}).outputs[0]}).outputs[2]
+    return franjas(n, de, t[1], f) if o["pieza"].startswith(("arriba", "entero")) else de
 
 
 def ropa(o):
-    """La tela: la textura que ya trae, rugosa y con su pelusa (sheen). En una multitud, la prenda de arriba cambia de tono."""
+    """La tela: la textura que ya trae con el color que se pida, rugosa y con su pelusa (sheen). En una multitud, la prenda de arriba cambia de tono."""
     o.shadow_terminator_shading_offset, o.shadow_terminator_geometry_offset = 0.12, 0.3      # la luz rasante no recorta los polígonos
     for m in o.data.materials:
         if not m or not m.use_nodes: continue
         b = next((x for x in m.node_tree.nodes if x.type == "BSDF_PRINCIPLED"), None)
         if not b: continue
-        n, L = nodos(m.node_tree), m.node_tree.links; zapato = any(x in o.name for x in ("shoes", "boots", "flats", "booties")); b.inputs["Roughness"].default_value = 0.45 if zapato else 0.85
+        n, L = nodos(m.node_tree), m.node_tree.links; zapato = o.get("pieza", "").startswith("calzado"); b.inputs["Roughness"].default_value = 0.45 if zapato else 0.85
         for e in ("Metallic",): b.inputs[e].default_value = 0
         for l in list(b.inputs["Alpha"].links): L.remove(l)
         b.inputs["Alpha"].default_value = 1
-        if zapato: continue
-        b.inputs["Sheen Weight"].default_value = 0.25; b.inputs["Sheen Roughness"].default_value = 0.5; s = b.inputs["Base Color"].links
+        s = b.inputs["Base Color"].links
         if not s: continue
-        de = s[0].from_socket; se = n("ShaderNodeAttribute", attribute_type="INSTANCER", attribute_name="semilla"); hay = n("ShaderNodeAttribute", attribute_type="INSTANCER", attribute_name="en_multitud")
+        de = s[0].from_socket
+        if o.get("tinte"): de = tinte(n, o, de); L.new(de, b.inputs["Base Color"])
+        if zapato: coloca(m.node_tree); continue
+        b.inputs["Sheen Weight"].default_value = 0.25; b.inputs["Sheen Roughness"].default_value = 0.5; se = n("ShaderNodeAttribute", attribute_type="INSTANCER", attribute_name="semilla"); hay = n("ShaderNodeAttribute", attribute_type="INSTANCER", attribute_name="en_multitud")
         arriba = n("ShaderNodeSeparateColor", _ent={"Color": n("ShaderNodeAttribute", attribute_name="Color").outputs["Color"]}); az = n("ShaderNodeTexWhiteNoise", noise_dimensions="2D", _ent={"Vector": n("ShaderNodeCombineXYZ", _ent={"X": se.outputs["Fac"], "Y": 4.0}).outputs[0]})
         mul = lambda x, y: n("ShaderNodeMath", operation="MULTIPLY", _ent={0: x, 1: y}).outputs[0]; al = n("ShaderNodeSeparateColor", _ent={"Color": az.outputs["Color"]}).outputs; en = lambda v, x, y: n("ShaderNodeMapRange", _ent={"Value": v, "To Min": x, "To Max": y}).outputs[0]
         c = n("ShaderNodeHueSaturation", _ent={"Hue": az.outputs["Value"], "Saturation": en(al[0], 0.35, 1.25), "Value": en(al[1], 0.35, 1.25), "Fac": mul(hay.outputs["Fac"], arriba.outputs["Red"]), "Color": de}).outputs[0]

@@ -3,6 +3,9 @@
     blender -b --python motor/taller/persona.py -- <ficha.json> <salida.glb> --piezas <carpeta con lo bajado> [--blend <x.blend>]
 
 Con `--blend` guarda además la escena de Blender (en cuadriláteros, sin exportar): de ahí parte `estudio/` (su ayuda, en estudio/LEEME.md).
+El estudio lo llama de otras dos formas, que solo dejan el .blend: `--estudio`, el cuerpo entero (sin quitar la piel tapada) y con más rasgos en
+Shape Keys (`estudio/rasgos.py`); y `--vestir a,b`, nada más que esas prendas ajustadas a ese cuerpo, partidas en arriba, abajo y calzado, con una
+máscara de tinte en vez de pintadas, y con la piel que tapa cada una.
 
 Parte de la malla base de MakeHuman (MPFB, extensión de Blender) y de sus paquetes CC0: sistema (ropa, ojos, cejas, pelo),
 hair01, shoes01, faceunits01 (52 gestos de cara, los nombres de ARKit) y visemes02 (15 formas de boca). Solo se usan piezas
@@ -20,6 +23,7 @@ Las proporciones de dibujo son una deformación del espacio (la cabeza crece des
 aplica igual a la malla y a cada gesto: por eso los párpados siguen cerrando sobre unos ojos más grandes. La ropa, el pelo
 y los ojos se ajustan después a la malla ya deformada, que es como MakeHuman los viste.
 """
+import gzip
 import json
 import re
 import sys
@@ -38,6 +42,8 @@ args = sys.argv[sys.argv.index("--") + 1:]
 arg = lambda n, d=None: args[args.index(n) + 1] if n in args else d
 FICHA = json.loads(Path(args[0]).read_text(encoding="utf-8"))
 SALIDA, PIEZAS = Path(args[1]), Path(arg("--piezas"))
+ESTUDIO, VESTIR = "--estudio" in args, [x for x in (arg("--vestir") or "").split(",") if x]
+if VESTIR: FICHA = {**FICHA, "ropa": [x for x in VESTIR if x != "sandalias"], "calzado": "sandalias" if "sandalias" in VESTIR else None, "gafas": None, "bigote": False}
 
 
 def coords(datos) -> np.ndarray:
@@ -121,15 +127,17 @@ h.data.vertices.foreach_set("co", P1.ravel())
 
 # ---- 3. esqueleto con dedos, y lo que lleva puesto
 rig = HumanService.add_builtin_rig(h, "game_engine")
+TAPA = {}                                              # de cada prenda, los grupos con la piel que tapa
 def pieza(nombre, tipo):
+    antes = {m.name for m in h.modifiers}
     f = next((x for x in PIEZAS.rglob("*.mhclo") if x.parent.name == nombre), None)
     if not f: sys.exit(f"no está la pieza {nombre}")
     cab = f.read_text(encoding="utf-8", errors="replace")[:1500]
     if not re.search(r"license[: ]*cc-?0|released as CC0", cab, re.I): sys.exit(f"{nombre} no es CC0: no se usa")
     o = HumanService.add_mhclo_asset(str(f), h, asset_type=tipo, subdiv_levels=0, material_type="NONE" if tipo == "Eyes" else "MAKESKIN")
-    o.name = tipo.lower() + ":" + nombre
+    o.name = tipo.lower() + ":" + nombre; TAPA[o.name] = [m.vertex_group for m in h.modifiers if m.type == "MASK" and m.invert_vertex_group and m.name not in antes]
     return o
-puesto = [pieza("high-poly", "Eyes")]
+puesto = [] if VESTIR else [pieza("high-poly", "Eyes")]
 
 # las cejas, propias: una cinta de trazo limpio sobre la frente, gruesa por dentro y afilada por fuera
 def cejas(alto=0.021, largo=0.03, grueso=0.0042, arco=0.006, sube=0.0):      # sube: la punta de fuera, más alta que la de dentro
@@ -150,7 +158,7 @@ def cejas(alto=0.021, largo=0.03, grueso=0.0042, arco=0.006, sube=0.0):      # s
     me = bpy.data.meshes.new("cejas"); me.from_pydata(vs, [], fs); o = bpy.data.objects.new("eyebrows:trazo", me); bpy.context.collection.objects.link(o)
     o.vertex_groups.new(name="head").add(range(len(vs)), 1.0, "REPLACE"); o.parent = rig; o.modifiers.new("Armature", "ARMATURE").object = rig
     return o
-puesto.append(cejas())
+if not VESTIR: puesto.append(cejas())
 
 # el bigote: dos trazos gruesos desde debajo de la nariz (se mueve con la cara, como las cejas)
 def arbol_piel():
@@ -261,21 +269,26 @@ for o in CARA_PUESTA:
         for k, (_, i, d) in enumerate(kd.find_n(c, 4)): ix[j, k], w[j, k] = i, 1 / (d + 1e-4)
     agarre[o.name] = (vs, ix, w / w.sum(axis=1, keepdims=True)); o.shape_key_add(name="Basis", from_mix=False)
 DELTAS = {}
-for f in sorted([*PIEZAS.rglob("targets/faceunits/*.target"), *PIEZAS.rglob("targets/visemes/*.target")]):
-    d = np.zeros_like(P0); hay = False
-    for linea in f.read_text(encoding="utf-8", errors="replace").splitlines():
+def objetivo(f):                                       # lo que mueve un .target cada punto de la malla
+    d = np.zeros_like(P0)
+    for linea in (gzip.decompress(f.read_bytes()).decode("utf-8", "replace") if f.suffix == ".gz" else f.read_text(encoding="utf-8", errors="replace")).splitlines():
         t = linea.split()
-        if len(t) == 4 and t[0].isdigit():             # los .target: decímetros, y hacia arriba; la malla: metros, z arriba
-            d[int(t[0])] = (float(t[1]) * 0.1, -float(t[3]) * 0.1, float(t[2]) * 0.1); hay = True
-    if not hay: continue
+        if len(t) == 4 and t[0].isdigit(): d[int(t[0])] = (float(t[1]) * 0.1, -float(t[3]) * 0.1, float(t[2]) * 0.1)      # los .target: decímetros, y hacia arriba; la malla: metros, z arriba
+    return d
+def llave(nombre, P, siguen=CARA_PUESTA):              # una Shape Key en la piel, y en lo que va pegado a ella
     if not h.data.shape_keys: h.shape_key_add(name="Basis", from_mix=False)
-    kb = h.shape_key_add(name=f.stem, from_mix=False); kb.value = 0
-    P = alisa(_dibuja(P0 + d)); kb.data.foreach_set("co", P.ravel())
-    DELTAS[f.stem] = P - P1
-    for o in CARA_PUESTA:
+    kb = h.shape_key_add(name=nombre, from_mix=False); kb.value = 0; kb.data.foreach_set("co", P.ravel()); DELTAS[nombre] = P - P1
+    for o in siguen:
         vs, ix, w = agarre[o.name]; m = ((P - P1)[ix] * w[..., None]).sum(axis=1)
         if np.abs(m).max() > 1e-4:
-            ko = o.shape_key_add(name=f.stem, from_mix=False); ko.value = 0; ko.data.foreach_set("co", (vs + m).ravel())
+            ko = o.shape_key_add(name=nombre, from_mix=False); ko.value = 0; ko.data.foreach_set("co", (vs + m).ravel())
+for f in [] if VESTIR else sorted([*PIEZAS.rglob("targets/faceunits/*.target"), *PIEZAS.rglob("targets/visemes/*.target")]):
+    d = objetivo(f)
+    if d.any(): llave(f.stem, alisa(_dibuja(P0 + d)))
+if ESTUDIO:                                            # quién es: rasgos de MakeHuman como Shape Keys, con la misma deformación; alrededor del ojo no mueven nada (el globo es otra pieza)
+    sys.path.insert(0, str(Path(__file__).resolve().parent / "estudio")); import rasgos as RG
+    _o = dibuja(np.array(OJOS)); _l = np.linalg.norm(_o[0] - _o[1]) / 2; _w = suave(0.62, 1.7, np.min([np.linalg.norm(P1 - e, axis=1) for e in _o], axis=0) / _l)[:, None]
+    for n in [*RG.DE_MALLA, *RG.FORMAS]: llave("rasgo_" + n, P1 + (alisa(_dibuja(P0 + sum(v * objetivo(Path(TargetService.target_full_path(q.split("/")[-1]))) for q, v in RG.objetivos(n)))) - P1) * _w)
 
 # ---- 4b. el color de la cara: labios (los de la malla base), mejillas y punta de la nariz, en los vértices
 labios = np.zeros(len(P0)); labios[del_grupo("lips")] = 1
@@ -296,9 +309,9 @@ def aparte(nombre, gs, f=lambda p: p):
         if np.abs(dl[ix]).max() > 2e-4: ko = o.shape_key_add(name=n, from_mix=False); ko.value = 0; ko.data.foreach_set("co", f(P1[ix] + dl[ix]).ravel())
     print("APARTE", nombre, len(ix), len(fs), "jawOpen", np.abs(DELTAS["jawOpen"][ix]).max(axis=0).round(4))
     o.vertex_groups.new(name="head").add(range(len(ix)), 1.0, "REPLACE"); o.parent = rig; o.modifiers.new("Armature", "ARMATURE").object = rig; puesto.append(o)
-aparte("dientes", ["helper-upper-teeth", "helper-lower-teeth"]); aparte("lengua", ["helper-tongue"])
+if not VESTIR: aparte("dientes", ["helper-upper-teeth", "helper-lower-teeth"]); aparte("lengua", ["helper-tongue"])
 # las pestañas, una raya limpia en el párpado de arriba: la tira de la malla base, recortada (más larga hacia fuera)
-for l, e in zip("lr", dibuja(np.array(OJOS))):
+for l, e in zip("" if VESTIR else "lr", dibuja(np.array(OJOS))):
     arriba = max((f"helper-{l}-eyelashes-{k}" for k in (1, 2)), key=lambda g: P1[del_grupo(g)][:, 2].mean()); r0 = np.linalg.norm(P1[del_grupo(arriba)] - e, axis=1).min()
     def corta(p, e=e, r0=r0):
         d = p - e; r = np.linalg.norm(d, axis=1, keepdims=True); fuera = np.clip(d[:, :1] * np.sign(e[0]) / r0, 0, 1)
@@ -310,7 +323,7 @@ def vertices_de(o, nombres):
     ix = {g.index for g in o.vertex_groups if g.name in nombres}
     return {v.index for v in o.data.vertices if any(g.group in ix and g.weight > 0.5 for g in v.groups)}
 tapados = [m.vertex_group for m in h.modifiers if m.type == "MASK" and m.invert_vertex_group]
-fuera = vertices_de(h, tapados) | (set(range(len(P0))) - vertices_de(h, ["body"]))
+fuera = (set() if ESTUDIO or VESTIR else vertices_de(h, tapados)) | (set(range(len(P0))) - vertices_de(h, ["body"])); TAPA = {n: vertices_de(h, g) for n, g in TAPA.items()}
 for m in list(h.modifiers):
     if m.type == "MASK": h.modifiers.remove(m)
 # cómo le da la luz a la piel: las normales, de una copia alisada (los pliegues de las comisuras, la nariz y el cuello se veían
@@ -340,7 +353,7 @@ for o in [h, *puesto]:
     print("PIEZA", o.name, len(o.data.vertices), len(o.data.polygons), [m.name for m in o.data.materials], "grupos", len(o.vertex_groups))
     ps = coords(o.data.vertices); print("   caja", ps.min(axis=0).round(3), ps.max(axis=0).round(3))
 h.data.normals_split_custom_set_from_vertices([tuple(v / np.linalg.norm(v)) for v in NORMALES[_queda]])
-print("GESTOS", len(h.data.shape_keys.key_blocks) - 1, "HUESOS", len(rig.data.bones), [b.name for b in rig.data.bones][:70])
+print("GESTOS", len(DELTAS), "HUESOS", len(rig.data.bones), [b.name for b in rig.data.bones][:70])
 
 # ---- 6. las texturas, a 1024 como mucho. La ropa, de un color por prenda (con sus arrugas, suavizadas: sin manchas, dibujos ni
 # logotipos); el pelo, en gris: el motor le pone el color. Los píxeles van de abajo arriba, como las UV
@@ -379,6 +392,41 @@ def difumina(l, m, r):                                 # la media de alrededor (
 def pinta(a, m, color, c, liso=False):                 # los píxeles `m`, de `color`, con sus claros y oscuros a `c`; `liso`, sin dibujos
     l = a[..., :3] @ LUZ; l = (difumina(l, m, 26 * a.shape[0] // 1024) if liso else l)[m]; a[m, :3] = np.clip(hexa(color) * np.clip(1 + c * (l / max(0.02, np.mean(l)) - 1), 0.5, 1.35)[:, None], 0, 1)
 CADERA = rig.data.bones["thigh_l"].head_local.z; usadas, parejas = set(), {}
+# ---- 6b. solo las prendas (`--vestir`): cada una partida en sus partes. El color no se pinta: `tinte` dice, por píxel, cuánto aclara u oscurece la
+# tela (rojo, la mitad), dónde va el color de la prenda (verde) y dónde el segundo (azul: la camisa de debajo). `tapa`, la piel que no se ve
+def prendas_sueltas(o):
+    if o.name.startswith("sandalias"): o["pieza"] = "calzado|sandalias"; o["tapa"] = [-1]; o.name = "calzado sandalias"; return [o]      # hechas aquí, con su color por cara: no tienen textura que teñir
+    from mathutils.bvhtree import BVHTree
+    nombre = o.name.split(":")[1]; T = trozos(o); co = coords(o.data.vertices); caras = [list(f.vertices) for f in o.data.polygons]; tam = np.bincount(T, minlength=len(T)); parte = np.empty(len(T), object); segundo = np.zeros(len(T), bool)
+    if re.search("shoes|boots|flats|booties", nombre): parte[:] = "calzado"
+    else:
+        for t in np.unique(T): q = T == t; parte[q] = "entero" if co[q, 2].min() < CADERA * 0.6 and co[q, 2].max() > CADERA * 1.22 else "arriba" if co[q, 2].mean() > CADERA + 0.02 else "abajo"
+        if (parte == "entero").any(): parte[:] = "entero"
+        for p in set(parte): mayor = max(np.unique(T[parte == p]), key=lambda t: tam[t]); segundo |= (parte == p) & (T != mayor) & (tam[T] > (250 if p == "arriba" else 700))
+    im = next(im for im, _ in imagenes(o) if im.colorspace_settings.name != "Non-Color" and "normal" not in im.name.lower())
+    for x, _ in imagenes(o):
+        if max(x.size) > 1024: x.scale(*[max(1, s * 1024 // max(x.size)) for s in x.size])
+        x.pack()
+    a = pixeles(im); l = a[..., :3] @ LUZ; F, G, B = np.full(l.shape, 0.5), np.zeros(l.shape), np.zeros(l.shape);
+    for p in sorted(set(parte)):
+        for es2 in (False, True):
+            cs = [f for f in o.data.polygons if parte[f.vertices[0]] == p and segundo[f.vertices[0]] == es2]
+            if not cs: continue
+            m = np.ones(l.shape, bool) if p == "calzado" else tapa(o, cs, *l.shape); q = l
+            if "elegantsuit" in nombre and p == "arriba" and nombre.startswith("male"):      # americana, camisa y corbata son una sola malla: lo claro es la camisa, y la corbata se queda como está
+                cl = difumina(np.where(l > 0.35, 1.0, 0.0), np.ones(l.shape, bool), 7) > 0.10; B[m & (l > 0.42)] = 1; F[m & cl] = np.clip(l[m & cl] / 0.8, 0.5, 1.2) / 2; m = m & ~cl
+            c = 0.8 if p == "calzado" else 0.6 if p == "abajo" else 0.3; me = max(0.02, float(l[m].mean())); q = difumina(l, m, 26 * l.shape[0] // 1024) if p == "arriba" else l; F[m] = np.clip(1 + c * (q[m] / me - 1), 0.5, 1.35) / 2; (B if es2 else G)[m] = 1
+    ti = bpy.data.images.new("tinte " + nombre, l.shape[1], l.shape[0], alpha=False); ti.colorspace_settings.name = "Non-Color"; ti.pixels.foreach_set(np.stack([F, G, B, np.ones(l.shape)], -1).astype(np.float32).ravel()); ti.pack()
+    ix = {int(v): i for i, v in enumerate(_queda)}; dele = np.array(sorted(v for v in TAPA["clothes:" + nombre] if v in ix), int); hechas = []
+    for p in sorted(set(parte)):                       # cada parte, en su objeto; y de la piel que tapaba el conjunto, la que tiene esta parte por fuera
+        x = o.copy(); x.data = o.data.copy(); bpy.context.collection.objects.link(x); x.name = f"{p} {nombre}"; bm = bmesh.new(); bm.from_mesh(x.data); bm.verts.ensure_lookup_table(); bmesh.ops.delete(bm, geom=[v for v in bm.verts if parte[v.index] != p], context="VERTS"); bm.to_mesh(x.data); bm.free()
+        A = BVHTree.FromPolygons([tuple(v) for v in co], [f for f in caras if parte[f[0]] == p]); ta = [ix[int(v)] for v in dele if A.ray_cast(Vector(P1[v] - NORMALES[v] / np.linalg.norm(NORMALES[v]) * 0.004), Vector(NORMALES[v]).normalized(), 0.12)[0] is not None] if (parte != p).any() else [ix[int(v)] for v in dele]
+        c = x.data.color_attributes.get("Color") or x.data.color_attributes.new(name="Color", type="FLOAT_COLOR", domain="POINT"); c.data.foreach_set("color", np.tile([float(p in ("arriba", "entero")), float(p == "abajo"), 0, 1], (len(x.data.vertices), 1)).ravel()); x["pieza"] = f"{p}|{nombre}"; x["tinte"] = ti.name; x["tapa"] = ta or [-1]; hechas.append(x); print("PRENDA", x["pieza"], len(x.data.vertices), "tapa", len(ta), "de", len(dele))
+    bpy.data.objects.remove(o); return hechas
+if VESTIR:
+    for o in [x for o in puesto for x in prendas_sueltas(o)]:
+        if o.get("tinte"): bpy.data.images[o["tinte"]].use_fake_user = True
+    bpy.data.objects.remove(h); Path(arg("--blend")).parent.mkdir(parents=True, exist_ok=True); bpy.ops.wm.save_as_mainfile(filepath=str(Path(arg("--blend")).resolve()), compress=True); sys.exit(0)
 for o in puesto:
     ims = imagenes(o)
     for im, _ in ims:
@@ -404,6 +452,7 @@ for o in puesto:
 rig["pinta"] = json.dumps({**FICHA.get("pinta", {}), **{k: v for k, v in COL.items() if k in ("arriba", "abajo") and v}, **({"gafas": FICHA["gafas"]} if FICHA.get("gafas") else {})})
 rig["ojos"] = [[round(float(c), 5) for c in dibuja(e[None])[0]] for e in OJOS]      # en Blender: z arriba, mira a -y
 if arg("--blend"): Path(arg("--blend")).parent.mkdir(parents=True, exist_ok=True); bpy.ops.wm.save_as_mainfile(filepath=str(Path(arg("--blend")).resolve()), compress=True)
+if ESTUDIO: sys.exit(0)
 
 bpy.ops.object.select_all(action="DESELECT")
 for o in [rig, h, *puesto]: o.hide_set(False); o.select_set(True)

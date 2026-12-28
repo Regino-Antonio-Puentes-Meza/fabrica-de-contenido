@@ -111,5 +111,23 @@ for quien, c in CUERPOS.items():
 for texto, verbo in (("correr cansado", "corre"), ("caminar de lado izquierda", "lado_izquierda"), ("caminar hacia atrás", "retrocede"), ("cruza derecha", "cruza_derecha"), ("bailar", None)):
     comprueba(f"«{texto}» → {verbo}", MV.entiende(texto)[0] == verbo, MV.entiende(texto))
 
+# cómo actúa: el mismo cuerpo, de muchas maneras, en capas que se suman a la locomoción sin tocar las piernas
+comprueba("«correr asustada», «un poco nervioso y cansado»", MV.entiende("correr asustada") == ("corre", "miedo") and MV.actuacion("un poco nervioso y cansado") == {"nervioso": 0.35, "cansado": 0.7}, MV.actuacion("un poco nervioso y cansado"))
+for quien, c in CUERPOS.items():
+    va = {a: mueve(c, [("camina", {"seg": 4, "animo": a})]) for a in ("normal", "nervioso", "confiado", "miedo")}
+    mira = {a: np.ptp(np.degrees(np.arctan2(r["head"][0][:, 1, 0], r["head"][0][:, 0, 0]))) for a, (r, _) in va.items()}
+    comprueba(f"{quien}: nervioso mira a los lados; confiado, no", mira["nervioso"] > 3 * mira["confiado"], mira)
+    v = {a: MV.vel_de("camina", a, c.k) for a in va}
+    comprueba(f"{quien}: con miedo anda despacio y corre deprisa", v["miedo"] < 0.85 * v["normal"] and MV.vel_de("corre", "miedo", c.k) > 1.05 * MV.vel_de("corre", None, c.k))
+    for a in MV.ANIMOS:
+        r, i = mueve(c, [("camina", {"seg": 3, "animo": a}), ("corre", {"seg": 2, "animo": a})])
+        d = np.linalg.norm(i["tobillos"]["L"][0][:, :2] - i["tobillos"]["R"][0][:, :2], axis=1).min()
+        comprueba(f"{quien}, {a}: los pies no se atraviesan", d > 0.085, f"{100 * d:.0f} cm")
+    Q = MV.plan([("camina", {"seg": 3, "animo": "confiado"}), ("camina", {"seg": 3, "animo": "muy nervioso"})], c)
+    (R0, _), capas, info = MV.por_capas(Q, c)
+    comprueba(f"{quien}: dos actuaciones seguidas, dos capas que se cruzan", set(capas) == {"confiado", "nervioso"} and all(w.min() < 0.02 and 0.98 < w.max() <= 1.001 for *_, w in capas.values()), {e: (w.min(), w.max()) for e, (*_, w) in capas.items()})
+    total = MV.cuerpo_entero(Q, c)[0]
+    comprueba(f"{quien}: las piernas de la base ya llevan su actuación", all(np.allclose(R0[h][q], total[h][q]) for h in ("foot_ik.L", "foot_ik.R") for q in (0, 1)))
+
 print("\nTODO BIEN" if not fallos else f"\nFALLAN {len(fallos)}: {fallos}")
 sys.exit(1 if fallos else 0)

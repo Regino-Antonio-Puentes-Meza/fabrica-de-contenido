@@ -1,0 +1,18 @@
+{
+ "escena_id": "reparto_por_indicaciones_004",
+ "escenario": {"tipo": "via", "modulos": [], "clima": {"condicion": "despejado", "intensidad": 0.3, "hora_dia": "tarde"}},
+ "camara": {"modo": "dinamica", "secuencia": ["estatica", "acercamiento"], "duracion_segundos": 6},
+ "reparto": {
+  "abuela": "mujer mayor, delgada, piel morena, pelo rizado corto blanco, vestido largo verde oscuro",
+  "mensajero": {"cuerpo": "tubo", "altura": 1.75, "piel": "#7d4d32", "pelo": "rizado", "colorPelo": "#17110f", "ropa": {"color": "#e0b02a", "color2": "#b3121d"}, "piernas": "#27345a", "calzado": "deportiva", "sexo": "hombre"}
+ },
+ "personajes": [
+  {"personaje_id": "abuela", "recurrente": true, "animacion": "caminar", "actuacion": "nerviosa", "posicion": [0, 0, 0], "rotacion_y": 0},
+  {"personaje_id": "mensajero", "animacion": "correr asustado", "posicion": [1.7, 0.8, 0], "rotacion_y": 0},
+  {"personaje_id": "jefa", "descripcion": "mujer de 40 años, piel muy clara, pelo largo pelirrojo, gafas, traje gris oscuro con camisa blanca", "animacion": "caminar", "actuacion": [[0, "confiada"], [3, "muy nerviosa"]], "posicion": [-1.7, 0.5, 0], "rotacion_y": 0}
+ ],
+ "multitud": {"activa": false},
+ "objetos": [],
+ "superficie": {"tipo": "asfalto", "charcos": 0.0, "barro_en_piso": 0.0},
+ "salida": {"formato": "mp4", "resolucion": "1080x1920", "duracion_segundos": 6, "motor_render": "cycles"}
+}

@@ -25,7 +25,7 @@ que se transforma) o de `ejemplos/encuentro.py` (dos personas que se hablan y sa
 
 | De | Qué hay |
 |---|---|
-| `ob` (`obra.py`) | `persona(ficha)`, a la que se le dan indicaciones (abajo); `cielo`, `luz`, `camara`, `col` |
+| `ob` (`obra.py`) | `persona(quien)`: alguien de la librería, una frase o los campos de `ESCENAS.md` (también `recurrente` y `cambios`). A ella se le dan indicaciones (abajo); `cielo`, `luz`, `camara`, `col` |
 | `generadores.py`: ciudad | `pasarela`, `barrio`, `farolas`, `arbol` |
 | `generadores.py`: campo | `malla_terreno` (con una altura por estado), `suelo_de_montana`, `mata`, `rio`, `reparte` (miles de copias sobre una superficie) |
 | `generadores.py`: otros | `puente_de_cuerda`; `junta` y `copia` para piezas propias; `fractal` para relieves |
@@ -36,7 +36,7 @@ Los tiempos van en segundos. La cámara se da por puntos, y cada punto puede seg
 ## Las indicaciones a una persona
 
 ```python
-ella = ob.persona("ref_mujer")
+ella = ob.persona("ref_mujer")      # o ob.persona("mujer mayor, piel morena, abrigo verde", "abuela")
 ella.mueve([("camina", {"a": (0, 1)}), ("espera", {"seg": 1.2}), ("corre", {"metros": 12, "animo": "alegre"})], sitio=(0, 5), en_marcha=True, sigue=True)
 ella.mira((0.8, el), (4.7, None)); ella.siente((1.7, "contento"), (5.0, "risa")); ella.dice(3.1, "¡Vamos, corre!"); ella.gesto("saluda", 0.5, 1.6)
 ```
@@ -48,10 +48,10 @@ ella.mira((0.8, el), (4.7, None)); ella.siente((1.7, "contento"), (5.0, "risa"))
 | `mirando`, en cualquiera de ir | Va a un sitio con el cuerpo hacia otro: un punto, unos grados o `"frente"` |
 | `dirige` | Como con una palanca: `{"vector": [(0, (0, 1)), (2, (-1, 0)), (4, (0, 0))]}`. Cada (x, y) vale hasta el siguiente: x a su derecha, y hacia delante, 1 es andar normal. La mezcla y los cambios suaves salen solos |
 | `mueve`: en el sitio | `espera`, `gira` (`grados` o `hacia`), `salta` (`alto`, `metros`), `agacha`, `sienta` (`asiento`) |
-| `animo`, en cada orden | `normal`, `alegre`, `cansado`, `triste`, `prisa`, `orgulloso`, `miedo`, `sigiloso`, `mayor` |
+| `animo`, en cada orden | Cómo actúa: `nervioso`, `confiado`, `miedo`, `enfadado`, `timido`, `relajado`, `alegre`, `cansado`, `triste`, `prisa`, `orgulloso`, `sigiloso`, `mayor`. Con «muy» o «un poco», y mezclados: `{"nervioso": 0.6, "cansado": 0.4}`. Cada orden puede llevar el suyo |
 | `siente` | `neutro` (la de serie), `contento`, `sonrisa`, `risa`, `sorpresa`, `miedo`, `preocupado`, `enfado`, `triste`, `serio`, `pensativo`… (`EXPRESIONES`, en `actuacion.py`) |
 | `dice` | Un texto, o las palabras con su tiempo (`palabras.json` de la voz): los labios hacen cada letra |
-| `gesto` | `saluda`, `explica`, `celebra`, `en_jarras`, `piensa`, `se_protege`, `equilibrio`, `señala` (a un punto) |
+| `gesto` | `saluda`, `explica`, `celebra`, `en_jarras`, `se_frota` (las manos), `cruza_los_brazos`, `piensa`, `se_protege`, `equilibrio`, `señala` (a un punto) |
 | `mira` | Un punto, otra persona, unos grados o `None` (al frente). Un tercer número, de 0 a 1, es cuánto de la mirada hace la cabeza; sin él, casi toda parada y un 40 % en marcha, y los ojos ponen el resto |
 | `atiende` | La cabeza sigue en vivo a un objeto de Blender que se mueve: `ella.atiende(bola, (1, 1), (6, 0))`. Es una restricción del hueso de la cabeza y se puede tocar en el .blend |
 
@@ -62,7 +62,10 @@ arrancar, frenar, girar o pasar de andar a correr no necesita nada nuevo. Una fo
 **Las direcciones se mezclan antes de pisar, no después.** La mezcla de adelante, de lado y atrás se hace con las reglas del paso, y las pisadas salen ya
 mezcladas. Mezclar poses o pistas NLA movería el pie que está apoyado. `ejemplos/en_todas_direcciones.py` lo enseña todo en un plano.
 
-**La cara es neutra si no se dice otra cosa.** La expresión va con lo que pasa, y vuelve a `neutro` cuando el momento acaba.
+**La actuación va en capas del NLA.** La pista `locomoción` lleva las piernas y la cadera, con el paso ya cambiado por el ánimo; cada estilo suma
+encima su tronco, sus brazos y su cabeza, con la influencia que le toque. Por eso los pies no resbalan al mezclar dos.
+
+**La cara es neutra si no se dice otra cosa.** Con una actuación pone la suya, y `siente` manda sobre ella. La expresión va con lo que pasa, y vuelve a `neutro` cuando el momento acaba.
 
 ## Lo que conviene saber
 

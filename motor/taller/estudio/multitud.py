@@ -28,7 +28,7 @@ for v in range(CUANTAS):
     for n in RASGOS: ctrl["rasgo_" + n] = float(np.clip(az.normal(0, 0.5), -0.9, 0.9)) if v else 0.0      # la primera, el personaje tal cual
     s = az.uniform(0.2, 0.7); ctrl["mouthSmileLeft"], ctrl["mouthSmileRight"] = s, s * az.uniform(0.8, 1); ctrl["mira_x"] = float(az.uniform(-0.4, 0.4)); ctrl.update_tag(); S.cambia_postura(rig, posturas[v % len(posturas)]); esc.frame_set(1 + int(az.integers(0, 96))); dg = bpy.context.evaluated_depsgraph_get(); c = coleccion(f"Variante_{v + 1}", var)
     for o in list(geo.objects):
-        if o.type in ("MESH", "CURVE", "CURVES"): hornea(o, dg, f"{o.name}·{v + 1}", c)
+        if o.type in ("MESH", "CURVE", "CURVES") and not o.hide_render: hornea(o, dg, f"{o.name}·{v + 1}", c)
     print("VARIANTE", v + 1, posturas[v % len(posturas)], len(c.objects), "piezas")
 # fuera el personaje: el fichero se queda con las variantes
 per = bpy.data.collections[PERSONAJE]; ap = bpy.data.collections.get("Metarig (para regenerar)")

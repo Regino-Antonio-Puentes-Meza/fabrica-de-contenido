@@ -1,7 +1,8 @@
 """De un personaje, sus copias ligeras para una multitud: horneado en tres posturas, sin huesos, con menos hebras de pelo.
 
-    blender -b <personaje.blend> --python motor/taller/estudio/extras.py -- <salida.blend> <prefijo>
+    blender -b <cuerpo.blend> --python motor/taller/estudio/extras.py -- <salida.blend> <prefijo> <capa.json>
 """
+import json
 import sys
 from pathlib import Path
 
@@ -9,18 +10,23 @@ import bpy
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import capa as CP      # noqa: E402
 import esqueleto as S      # noqa: E402
 from comun import PERSONAJE, coleccion, objeto      # noqa: E402
 
 POSTURAS = ("peso_izquierda", "peso_derecha", "relajado")
 
 
+def es_pelo(o): return o.get("pieza", "").startswith("pelo|")
+
+
 def aligera(geo):
     """El pelo, con menos hebras y más gruesas: de lejos se ve igual."""
     for o in geo.objects:
+        if o.hide_render: continue
         for m in o.modifiers:
             if m.type == "NODES" and m.node_group.name.startswith("Duplicate"): m["Input_2"], m["Input_4"] = 1, 1.0
-            if o.name == "Pelo" and m.type == "NODES" and m.node_group.name.startswith("Set Hair"): m["Input_3"] = m["Input_3"] * 2.2
+            if es_pelo(o) and m.type == "NODES" and m.node_group.name.startswith("Set Hair"): m["Input_3"] = m["Input_3"] * 2.2
 
 
 def hornea(o, dg, nombre, col, mechones=None):
@@ -34,15 +40,15 @@ def hornea(o, dg, nombre, col, mechones=None):
         c = bpy.data.hair_curves.new(nombre); c.add_curves(q.tolist()); c.attributes["position"].data.foreach_set("vector", pos); (c.attributes.get("radius") or c.attributes.new("radius", "FLOAT", "POINT")).data.foreach_set("value", r); datos = c
         for m in o.data.materials: c.materials.append(m)
     else: datos = bpy.data.meshes.new_from_object(ev, preserve_all_data_layers=True, depsgraph=dg)
-    x = objeto(nombre, datos, col); x.matrix_world = ev.matrix_world.copy(); x.visible_shadow = o.visible_shadow; return x
+    x = objeto(nombre, datos, col); [x.__setitem__(k, ev[k]) for k in ev.keys() if k.startswith("color_") or k in CP.NUMEROS]; x.matrix_world = ev.matrix_world.copy(); x.visible_shadow = o.visible_shadow; return x
 
 
 if __name__ == "__main__":
-    SAL, PRE = sys.argv[sys.argv.index("--") + 1:][:2]; bpy.context.preferences.filepaths.save_version = 0; rig = next(o for o in bpy.data.objects if o.type == "ARMATURE" and "alto" in o); geo = bpy.data.collections["Malla"]; aligera(geo); ctrl = bpy.data.objects["Cara_mandos"]; az = np.random.default_rng(int.from_bytes(PRE.encode()[-4:], "little"))
+    SAL, PRE, CAPA = sys.argv[sys.argv.index("--") + 1:][:3]; bpy.context.preferences.filepaths.save_version = 0; rig = next(o for o in bpy.data.objects if o.type == "ARMATURE" and "alto" in o); geo = bpy.data.collections["Malla"]; ctrl = bpy.data.objects["Cara_mandos"]; CP.aplica(rig, list(geo.objects), json.loads(Path(CAPA).read_text(encoding="utf-8")), ctrl); aligera(geo); az = np.random.default_rng(int.from_bytes(PRE.encode()[-4:], "little"))
     for i, p in enumerate(POSTURAS):
         ctrl["mira_x"] = float(az.uniform(-0.4, 0.4)); s = float(az.uniform(0.1, 0.6)); ctrl["mouthSmileLeft"], ctrl["mouthSmileRight"] = s, s * 0.9; ctrl.update_tag(); S.cambia_postura(rig, p); bpy.context.scene.frame_set(1 + i * 30); dg = bpy.context.evaluated_depsgraph_get(); c = coleccion(f"{PRE}_{i}")
         for o in list(geo.objects):
-            if o.type in ("MESH", "CURVE", "CURVES"): hornea(o, dg, f"{o.name}·{PRE}·{i}", c, 3000 if o.name == "Pelo" else 500)
+            if o.type in ("MESH", "CURVE", "CURVES") and not o.hide_render: hornea(o, dg, f"{o.name}·{PRE}·{i}", c, 3000 if es_pelo(o) else 500)
     for o in list(bpy.data.objects):
         if not any(c.name.startswith(PRE + "_") for c in o.users_collection): bpy.data.objects.remove(o)
     for c in [c for c in bpy.data.collections if not c.name.startswith(PRE + "_")]: bpy.data.collections.remove(c)

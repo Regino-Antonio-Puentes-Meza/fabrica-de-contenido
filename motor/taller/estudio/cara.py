@@ -7,14 +7,7 @@ import numpy as np
 from mathutils import Matrix, Vector
 
 from comun import arbol, conductor, coords, malla, objeto, propiedad, suave
-
-# rasgo: qué hace a +1 (a -1, lo contrario)
-RASGOS = {
-    "ojos_grandes": "Ojos más grandes", "ojos_separados": "Ojos más separados", "ojos_rasgados": "La punta de fuera del ojo, más alta",
-    "nariz_ancha": "Nariz más ancha", "nariz_larga": "Nariz más larga y saliente", "nariz_respingona": "La punta de la nariz, hacia arriba",
-    "boca_ancha": "Boca más ancha", "labios_gruesos": "Labios más gruesos", "mandibula_ancha": "Mandíbula más ancha", "menton_largo": "Mentón más largo",
-    "mejillas_llenas": "Mejillas más llenas", "cara_ancha": "Cara más ancha", "cejas_altas": "Cejas más altas",
-}
+from rasgos import DE_CAMPO as RASGOS
 
 
 class Cara:
@@ -39,7 +32,7 @@ class Cara:
         elif n == "nariz_larga": w = g(self.nariz, np.array([0.012, 0.016, 0.014]) * k); m[:, 1] = -0.0065 * k * w; m[:, 2] = -0.003 * k * w
         elif n == "nariz_respingona": w = g(self.nariz, np.array([0.012, 0.012, 0.010]) * k); m[:, 2] = 0.0055 * k * w; m[:, 1] = -0.0015 * k * w
         elif n == "boca_ancha": m[:, 0] = 0.26 * p[:, 0] * (1 - suave(0.9, 2.1, np.linalg.norm((p - B) / (self.media * [1, 2, 2.2]), axis=1)))
-        elif n == "labios_gruesos": w = 1 - suave(0.7, 1.7, np.linalg.norm((p - B) / (self.media * [1, 1.3, 1.25]), axis=1)); m[:, 2] = 0.42 * (p - B)[:, 2] * w; m[:, 1] = -0.0025 * k * w
+        elif n == "labios_gruesos": w = 1 - suave(0.7, 1.7, np.linalg.norm((p - B) / (self.media * [1, 1.3, 1.25]), axis=1)); m[:, 2] = 0.42 * (p - B)[:, 2] * w * (1 - suave(0.45, 0.9, np.abs(p[:, 0]) / self.media[0])); m[:, 1] = -0.0025 * k * w      # la comisura no baja: sería una cara triste
         elif n == "mandibula_ancha": m[:, 0] = 0.15 * p[:, 0] * cabeza * (1 - suave(B[2], self.ojos[0][2], p[:, 2]))
         elif n == "menton_largo": m[:, 2] = -0.010 * k * (1 - suave(self.menton, B[2] - 0.004 * k, p[:, 2])) * suave(self.menton - 0.05 * k, self.menton - 0.01 * k, p[:, 2]) * (1 - suave(-0.09 * k, -0.05 * k, p[:, 1]))
         elif n == "mejillas_llenas":
@@ -107,8 +100,8 @@ def mandos(ancla, piel, col):
     c = objeto("Cara_mandos", None, col, ancla); c.empty_display_type = "CIRCLE"; c.empty_display_size = 0.06; c.rotation_euler = (0, 0, 0)
     for n, que in RASGOS.items(): propiedad(c, "rasgo_" + n, 0, -1, 1, que)
     propiedad(c, "mira_x", 0, -1, 1, "Los ojos, a un lado o a otro"); propiedad(c, "mira_y", 0, -1, 1, "Los ojos, arriba o abajo")
-    de_serie = {"mouthSmileLeft": 0.15, "mouthSmileRight": 0.12, "eyeBlinkLeft": 0.03, "eyeBlinkRight": 0.03}      # neutra: la sonrisa se pide
-    for kb in list(piel.data.shape_keys.key_blocks)[1:]: propiedad(c, kb.name, de_serie.get(kb.name, 0), 0, 1, "Gesto de la cara")
+    de_serie = {"mouthSmileLeft": 0.28, "mouthSmileRight": 0.25, "eyeBlinkLeft": 0.03, "eyeBlinkRight": 0.03}      # neutra: con menos, la comisura cae y parece triste; la sonrisa se pide
+    for kb in list(piel.data.shape_keys.key_blocks)[1:]: ra = kb.name.startswith("rasgo_"); propiedad(c, kb.name, de_serie.get(kb.name, 0), -1 if ra else 0, 1, "Rasgo de la cara" if ra else "Gesto de la cara")
     return c
 
 
