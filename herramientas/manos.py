@@ -4,6 +4,8 @@ no puede. Hecho orden de consola: aquí no hay servicio, cada orden alquila o re
     python manos.py render <carpeta del vídeo> [--previa] [--workers N]   el render de <carpeta>/escena en una máquina alquilada;
                                                                           deja <carpeta>/renders/render.mp4 (o previa.mp4)
     python manos.py fotos <carpeta del vídeo> --at 1.2,8,15.5             fotogramas sueltos pintados con tarjeta, en renders/fotos/
+    python manos.py pinta <tanda.json>                                    los fotogramas de «3D realista» que le tocan a una máquina: la
+                                                                          lanza cuadrilla.py, una vez por máquina, y solo con permiso
     python manos.py guardia <vídeo>                                       la máquina de guardia de un vídeo (la lanza fotos.py sola)
     python manos.py guardia-fin <vídeo>                                   la apaga ya (al acabar o parar el vídeo)
     python manos.py ofertas                                               las máquinas que servirían ahora, sin alquilar nada
@@ -58,11 +60,20 @@ Cómo funciona (lo aprendido en la fábrica de Reels, tal cual):
   destrucción se comprueba releyendo la máquina, y lo que costó va al libro, donde lo ve el tope. Y por debajo de todo, el
   vigilante de vast.ai de Talos destruye la `fabrica-shorts-*` que lleve 30 minutos sin hacer nada.
 
+- **La cuadrilla** (28-12-2026): un vídeo en «3D realista» lo pinta Blender, y son horas en vez de minutos. `cuadrilla.py` lo
+  reparte entre varias máquinas, y cada una es una orden `pinta`: su proceso, su máquina y su parte. Cambian cuatro cosas.
+  Se elige por lo que cuesta el trabajo entero (lo que pinta cada tarjeta, PUNTOS, y lo que corre su procesador, `ritmo_cpu`),
+  no por hora. Se prepara mientras suben los actos. Los fotogramas vuelven según se pintan, y de vuelta se le lleva su cola, que
+  cambia: si una se cae solo se pierde lo que tenía a medias, y la que acaba sigue con lo de otra. Y no se alquila nada sin el
+  permiso de quien encarga el vídeo (`permiso_vast` en su encargo.json, en dólares), que se comprueba aquí, contando lo
+  peor que pueden costar todas las de esa tanda a la vez.
+
 La clave de vast.ai: VAST_API_KEY, claves.env o ~/.config/vastai/vast_api_key (claves.py). La llave SSH, MANOS_SSH_KEY (por
 defecto ~/.ssh/vast_ed25519): una que la cuenta de vast.ai tiene dada de alta, y vast.ai la pone en cada máquina nueva.
 """
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import io
 import json
@@ -78,15 +89,17 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import despierto  # noqa: E402
 from claves import clave  # noqa: E402
 
 AQUI = Path(__file__).resolve().parent
 RECETAS = AQUI / "recetas"
-API = "https://console.vast.ai/api"
+API = os.environ.get("FABRICA_VAST_API") or "https://console.vast.ai/api"        # la variable, para las pruebas: un vast.ai de mentira
 IMAGEN = os.environ.get("MANOS_IMAGEN", "nvidia/cuda:12.6.3-base-ubuntu24.04")
 ETIQUETA = "fabrica-shorts"
 # Cada instalación marca sus máquinas: con la misma cuenta de vast.ai en dos sitios (el PC y una VPS), `limpiar` en uno
@@ -116,6 +129,8 @@ GUARDIA_DPH = float(os.environ.get("MANOS_GUARDIA_DPH", "0.40"))     # la de gua
 # lo que se espera a que una máquina recién alquilada conteste. Medido en 25 alquileres (20-11-2026): las que arrancan lo
 # hacen en 38 s de mediana y 47 s el 90 %; una de cada seis no arranca nunca, y con 120 s se perdían dos minutos con cada una
 ARRANQUE_S = int(os.environ.get("MANOS_ARRANQUE_S", "80"))
+CADA_MIRA_S = float(os.environ.get("MANOS_CADA_MIRA_S", "3"))        # cada cuánto se mira si ya ha arrancado
+ARRANQUE_CUADRILLA_S = 120     # las de Blender, varias a la vez: de 46 a 82 s las que contestaron de las ocho del 29-12-2026; con 80 se tiraron tres a las que ya les faltaba poco
 GUARDAR_S = int(os.environ.get("MANOS_GUARDAR_S", "600"))
 GUARDIAS = CASA / "guardias"               # <vídeo>.json: la máquina de guardia de cada vídeo (estado, pid de su vigía, destino)
 # el ocio que aguanta: lo que tardan los tres críticos (de 5 a 14 min), para que el render final la encuentre caliente
@@ -126,9 +141,46 @@ GUARDIA_MAX_S = int(os.environ.get("MANOS_GUARDIA_MAX_S", "5400"))
 # Europa, y ese día se tiraron por «lentas» dos máquinas, una de ellas la que acababa de renderizar bien): lo que medía era
 # la subida del servidor, no la máquina
 RED_MIN_MBS = float(os.environ.get("MANOS_RED_MIN_MBS", "0.6"))
+LENTA_S = float(os.environ.get("MANOS_LENTA_S", "30"))      # los segundos seguidos que puede ir casi parada una subida grande antes de dejar esa máquina
 # el render de un short es WebGL: manda la tarjeta (cualquiera de 8 GB sobra) y que Chrome llegue a ella; los hilos, para
 # repartir los fotogramas entre varios Chrome a la vez. La más rápida antes que la más barata: son minutos y céntimos
 PERFIL = {"hilos": 8, "ram": 16000, "dph": 0.60, "disco": 24, "gpu_ram": 7500}
+# Las de la cuadrilla: Blender quiere una tarjeta con núcleos de rayos y memoria para tener varias escenas abiertas a la vez
+PERFIL_BLENDER = {"hilos": 8, "ram": 24000, "dph": 1.00, "disco": 24, "gpu_ram": 10000}
+TIPICA = {"gpu_name": "RTX 4070 Ti", "dph_total": 0.20, "gpu_ram": 12000, "cpu_ram": 32000, "cpu_cores_effective": 12,       # para estimar sin clave: lo normal (29-12-2026)
+          "cpu_name": "AMD Ryzen 7 5700X", "cpu_ghz": 4.6}
+# Lo que pinta cada tarjeta con Blender: puntos de Blender Open Data, la mediana con OptiX en Blender 4.5.0
+# (opendata.blender.org, 28-12-2026). El doble de puntos, la mitad de tiempo de tarjeta. Con CUDA, unos dos tercios (de 0,58 a
+# 0,73 en las once que tienen las dos medidas)
+PUNTOS_DE = {
+    "RTX 5090": 14966, "RTX 4090": 11061, "RTX 4090 D": 10724, "RTX 6000 Ada": 10655, "L40": 9278, "RTX 5080": 9140, "RTX 4080 SUPER": 8419,
+    "RTX 4080": 8388, "RTX 5090 Laptop": 7880, "L40S": 7848, "RTX 5070 Ti": 7589, "RTX 4070 Ti SUPER": 7116, "RTX 4090 Laptop": 6919,
+    "RTX 4070 Ti": 6369, "RTX 4070 SUPER": 6251, "RTX 5070": 6174, "RTX 5000 Ada": 5677, "RTX 3090 Ti": 5553, "RTX 3090": 5412,
+    "RTX 3080 Ti": 5323, "RTX 4070": 5216, "RTX A6000": 5145, "RTX 3080": 4529, "RTX A5000": 4390, "RTX 5060 Ti": 4309, "A40": 4077,
+    "RTX 4060 Ti": 3941, "RTX 5060": 3680, "RTX 4070 Laptop": 3558, "RTX 3070 Ti": 3494, "RTX 4060 Laptop": 3276, "RTX 3070": 3190,
+    "RTX 4060": 3182, "RTX A4000": 2960, "RTX 3080 Laptop": 2857, "RTX 3060 Ti": 2764, "RTX 3070 Laptop": 2704, "RTX 3060": 2155,
+    "RTX 3060 Laptop": 2134, "RTX 3050": 1338, "RTX 3050 Laptop": 1144, "RTX 3050 6GB Laptop": 1036}
+CON_CUDA = 0.65
+# Lo que corre un hilo de cada familia de procesadores: puntos por GHz, a ojo y del orden de los de PassMark, y los GHz a los que llega.
+# Preparar un fotograma es casi todo de un hilo. Un servidor hace menos de la mitad de lo que dice su ficha: baja de vueltas y sus núcleos
+# se los reparten muchos inquilinos (SERVIDOR). Medido el 29-12-2026 con la misma escena y tarjetas parecidas: con un Threadripper PRO
+# 5945WX, 1,5 s por fotograma; con un Xeon E5-2698 v3, 4,3. Por fotograma cuestan lo mismo
+PROCESADORES = (
+    (r"ULTRA [579] 2\d\d", 880, 5.4), (r"I[3579]-1[234]\d\d\d|14TH GEN|13TH GEN|12TH GEN", 780, 4.8), (r"I[3579]-11\d\d\d|11TH GEN", 690, 4.7),
+    (r"XEON.*(W[579]-|[468]4\d\d[A-Z+]*\b|[68]5\d\d[A-Z+]*\b)", 720, 3.8), (r"XEON.*([68]3\d\d|[45]3\d\d)", 650, 3.5), (r"XEON.*E[35]-\d+.*V[34]", 380, 3.3),
+    (r"XEON.*E[35]-", 320, 3.3), (r"XEON|I[3579]-\d{4,5}", 580, 3.8),
+    (r"RYZEN(?! T).* 9\d{3}|EPYC 9\w\d5", 830, 5.4), (r"RYZEN(?! T).* [78]\d{3}|THREADRIPPER.* 79\d\d|EPYC [489]\w\d4", 780, 5.0),
+    (r"RYZEN(?! T).* 5\d{3}|THREADRIPPER.* 59\d\d|EPYC 7\w\d3", 710, 4.5), (r"RYZEN(?! T).* [34]\d{3}|THREADRIPPER.* 39\d\d|EPYC 7\w\d2", 610, 4.0),
+    (r"RYZEN|THREADRIPPER|EPYC", 540, 3.6))
+SERVIDOR = r"XEON(?!.*W[579]?-)|EPYC(?! 4)", 0.45
+# Un fotograma son tres cosas: lo que cualquier tarjeta tarda en cargarlo y limpiarle el grano (BASE_S), lo que pinta, que va con sus
+# PUNTOS, y lo que lo prepara el procesador. Y ponerla en marcha: lo que tarda en encender (de una en una, de 28 a 55 s; varias a la vez,
+# de 46 a 82) y en bajar y abrir Blender (de 22 a 40 s; 82 el Xeon), que es de un hilo: puntos de procesador por segundo
+BASE_S = 1.0
+ENCIENDE_S = 70
+PREPARA = 75000
+BLENDERS = 3
+CADA_TRAE_S = float(os.environ.get("MANOS_CADA_TRAE_S", "10"))      # cada cuánto se trae lo que una máquina va pintando, y se le lleva su cola
 CERCA = {"AT", "BE", "BG", "CH", "CY", "CZ", "DE", "DK", "EE", "ES", "FI", "FR", "GB", "GR", "HR", "HU", "IE", "IS", "IT", "LT",
          "LU", "LV", "MT", "NL", "NO", "PL", "PT", "RO", "RS", "SE", "SI", "SK", "UK"}
 HILOS_UTILES = 24
@@ -255,18 +307,62 @@ def _apunta(fila: dict) -> None:
         f.write(json.dumps(fila, ensure_ascii=False) + "\n")
 
 
-def ofertas(n: int = 10) -> list[dict]:
-    p = PERFIL
+def _piezas_de(tarjeta: str) -> frozenset:
+    """«RTX 4070S Ti» (vast.ai) y «NVIDIA GeForce RTX 4070 Ti SUPER» (Blender) son la misma: su número y sus apellidos, sin orden."""
+    t = re.sub(r"[^A-Z0-9]+", " ", str(tarjeta or "").upper().replace("SUPER", " S "))
+    t = re.sub(r"(\d)([A-Z])", r"\1 \2", t)
+    return frozenset(x for x in t.split() if x not in {"NVIDIA", "GEFORCE", "RTX", "GPU", "GENERATION", "PCIE", "SXM"})
+
+
+PUNTOS = {_piezas_de(k): v for k, v in PUNTOS_DE.items()}
+
+
+def puntos(tarjeta: str, api: str = "OPTIX") -> float:
+    """Lo que pinta esa tarjeta con Blender (PUNTOS_DE), se llame como se llame. 0: no la conozco."""
+    return PUNTOS.get(_piezas_de(tarjeta), 0) * (1.0 if api == "OPTIX" else CON_CUDA)
+
+
+def ritmo_cpu(nombre: object, ghz: object = None) -> float:
+    """Lo que corre un hilo de ese procesador, en puntos (PROCESADORES por sus GHz). De uno que no conozco, algo corriente."""
+    t, (_, por_ghz, tope) = _cpu(nombre), _familia(nombre)
+    return por_ghz * min(tope * 1.05, float(ghz or 0) or tope) * (SERVIDOR[1] if re.search(SERVIDOR[0], t) else 1.0)      # vast.ai da hasta 7 GHz a uno que llega a 4,5
+
+
+def _cpu(nombre: object) -> str:
+    return re.sub(r"\((R|TM)\)|[®™]", "", str(nombre or "")).upper()
+
+
+def _familia(nombre: object) -> tuple[str, float, float]:
+    """La fila de PROCESADORES de ese procesador."""
+    return next((x for x in PROCESADORES if re.search(x[0], _cpu(nombre))), ("", 600, 4.0))
+
+
+def cpu_de_aqui() -> float:
+    try:
+        return ritmo_cpu(re.search(r"^model name\s*: *(.+)$", Path("/proc/cpuinfo").read_text(encoding="utf-8", errors="replace"), re.M)[1])      # type: ignore[index]
+    except (OSError, TypeError):
+        return ritmo_cpu("")
+
+
+def ofertas(n: int = 10, perfil: dict | None = None, valora=None) -> list[dict]:
+    """Las máquinas que servirían ahora, por orden. `valora(oferta)` da lo que costaría el trabajo en cada una (None: no sirve); sin él,
+    primero las de cerca, las conocidas y las más rápidas."""
+    p = perfil or PERFIL
     q = {"rentable": {"eq": True}, "verified": {"eq": True}, "num_gpus": {"eq": 1}, "reliability": {"gte": 0.98},
          "dph_total": {"lte": p["dph"]}, "inet_down": {"gte": 100}, "direct_port_count": {"gte": 1},
          "disk_space": {"gte": p["disco"]}, "cuda_max_good": {"gte": 12.6}, "cpu_ram": {"gte": p["ram"]},
          "type": "ondemand", "limit": 400, "order": [["dph_total", "asc"]]}
+    if valora:
+        q["allocated_storage"] = p["disco"]                    # que el precio por hora lleve ya el disco que se va a pedir
     lista = _api("POST", "/v0/bundles/", q).get("offers") or []
     malas = _malas()
     buenas = {str((f.get("maquina") or {}).get("machine_id")) for f in libro(7) if f.get("estado") == "hecho"}
     sirven = [o for o in lista
               if str(o.get("machine_id")) not in malas and f"anfitrion:{o.get('host_id')}" not in malas
               and float(o.get("cpu_cores_effective") or 0) >= p["hilos"] and float(o.get("gpu_ram") or 0) >= p["gpu_ram"]]
+    if valora:
+        con_precio = [(c, i, o) for i, o in enumerate(sirven) if (c := valora(o)) is not None]
+        return [o for _, _, o in sorted(con_precio)][:n]
 
     def cerca(o: dict) -> bool:
         return str(o.get("geolocation") or "").rsplit(",", 1)[-1].strip().upper() in CERCA
@@ -299,6 +395,18 @@ def _instancias() -> list[dict]:
     raise Fallo("vast.ai no deja de dar páginas de máquinas: no sé cuáles hay")
 
 
+def _arrancando(iid: int) -> dict:
+    """Cómo va una recién alquilada: {} si aún no sale. Una sola pregunta a vast.ai, la lista de la cuenta, para todas las que arrancan a la vez, que vale unos
+    segundos: deja una petición por segundo, y ocho preguntando cada una por la suya se enteraban tarde (29-12-2026: contestaban en 72 s; de una en una, en 43)."""
+    f = CASA / "arrancando.json"
+    d = _lee(f, {})
+    if not 0 <= time.time() - float(d.get("cuando") or 0) < CADA_MIRA_S:
+        _escribe(f, {**d, "cuando": time.time()})          # las demás, con lo de antes hasta que llegue lo nuevo
+        d = {"cuando": time.time(), "hay": {str(m.get("id")): {k: m.get(k) for k in ("actual_status", "status_msg", "ports", "public_ipaddr", "ssh_host", "ssh_port")} for m in _instancias()}}
+        _escribe(f, d)
+    return (d.get("hay") or {}).get(str(iid)) or {}
+
+
 def _mia(etiqueta: object) -> bool:
     """Si una máquina es de esta instalación: su marca, o la etiqueta de antes de que llevaran marca. Las de otra instalación
     con la misma cuenta, las de la fábrica de ARGOS (fabrica-manos-…) y el oído de Baldur no se tocan nunca."""
@@ -306,11 +414,29 @@ def _mia(etiqueta: object) -> bool:
     return e.startswith(DE_AQUI + "-") or (e.startswith(ETIQUETA + "-") and not _CON_MARCA.match(e))
 
 
-def crear(oferta: dict, etiqueta: str) -> int:
+@contextlib.contextmanager
+def _sin_cortes():
+    """Un kill (SIGTERM) que llega aquí dentro espera a que acabe el bloque. Entre pedir una máquina y apuntar que es nuestra no se puede cortar:
+    vast.ai la crea igual, y no la soltaría nadie hasta el repaso (28-12-2026, parando una cuadrilla mientras alquilaba)."""
+    if os.name == "nt" or threading.current_thread() is not threading.main_thread():
+        yield
+        return
+    import signal
+    llego: list = []
+    antes = signal.signal(signal.SIGTERM, lambda *a: llego.append(a))
+    try:
+        yield
+    finally:
+        signal.signal(signal.SIGTERM, antes)
+        if llego:
+            os.kill(os.getpid(), signal.SIGTERM)
+
+
+def crear(oferta: dict, etiqueta: str, disco: int | None = None) -> int:
     # si el alquiler no contesta (se corta a los 40 s), vast.ai puede haberla creado igual: aquí se prueba otra oferta, y esa,
     # que no conoce ningún fichero, la destruye el repaso pasada la gracia
     try:
-        d = _api("PUT", f"/v0/asks/{oferta['id']}/", {"image": IMAGEN, "disk": PERFIL["disco"], "runtype": "ssh_direct",
+        d = _api("PUT", f"/v0/asks/{oferta['id']}/", {"image": IMAGEN, "disk": disco or PERFIL["disco"], "runtype": "ssh_direct",
                                                      "label": etiqueta, "env": {"NVIDIA_DRIVER_CAPABILITIES": "all"},
                                                      "cancel_unavail": True})
     except Fallo as e:
@@ -363,10 +489,13 @@ def _ssh(destino: list) -> list[str]:
 
 
 def esperar(iid: int, limite: int = ARRANQUE_S) -> list:
-    t0 = time.time()
+    t0, estado = time.time(), None
     while time.time() - t0 < limite:
-        m = _instancia(iid)
-        estado = m.get("actual_status")
+        try:
+            m = _arrancando(iid)
+        except Fallo:
+            m = {}                                             # que vast.ai no conteste una vez no es que la máquina no arranque
+        estado = m.get("actual_status") or estado
         if estado in ("exited", "unknown", "offline"):
             raise Otra(f"la máquina {iid} quedó en «{estado}»: {m.get('status_msg') or ''}"[:300])
         destino = None
@@ -380,8 +509,8 @@ def esperar(iid: int, limite: int = ARRANQUE_S) -> list:
             r = subprocess.run(_ssh(destino) + ["true"], stdin=subprocess.DEVNULL, capture_output=True, timeout=60)
             if r.returncode == 0:
                 return destino
-        time.sleep(8)
-    raise Otra(f"la máquina {iid} no contestó en {limite} s")
+        time.sleep(CADA_MIRA_S)
+    raise Otra(f"la máquina {iid} no contestó en {limite} s (seguía en «{estado}»)")
 
 
 def prueba_red(destino: list, mb: int = 8) -> float:
@@ -405,15 +534,43 @@ def prueba_red(destino: list, mb: int = 8) -> float:
     return mb / max(time.time() - t, 0.001) if rc == 0 else 0.0
 
 
-def subir(destino: list, paquete: Path) -> None:
-    p = subprocess.Popen(_ssh(destino) + ["rm -rf /trabajo && mkdir -p /trabajo && tar -xf - -C /trabajo"], stdin=subprocess.PIPE)
+def subir(destino: list, paquete: Path, mas: bool = False, minimo: float = 0.0) -> None:
+    """El trabajo, a la máquina. `mas`: al lado de lo que ya se subió. `minimo`: los MB/s que tiene que recibir; si pasa LENTA_S segundos por
+    debajo, se deja esa máquina (Otra). Una que al probarla recibía a 1 MB/s se quedó luego en 13 KB/s, y nadie lo miraba (29-12-2026)."""
+    p = subprocess.Popen(_ssh(destino) + [("" if mas else "rm -rf /trabajo && ") + "mkdir -p /trabajo && tar -xf - -C /trabajo"], stdin=subprocess.PIPE)
+    van, lenta, fin, todo = [0], [], threading.Event(), paquete.stat().st_size
+
+    def mira() -> None:
+        marcas = [(time.monotonic(), 0)]
+        while not fin.wait(min(2.0, LENTA_S / 4)):
+            t = time.monotonic()
+            marcas.append((t, van[0]))
+            while len(marcas) > 2 and t - marcas[1][0] >= LENTA_S:
+                marcas.pop(0)
+            # lo último que se escribe se queda un rato por el camino (un par de megas): eso no es ir lenta
+            espera = LENTA_S if van[0] < todo else max(LENTA_S, 2.5 / minimo)
+            if t - marcas[0][0] >= espera and (van[0] - marcas[0][1]) / 1e6 < minimo * (t - marcas[0][0]) * (van[0] < todo or 1e-9):
+                lenta.append((van[0] - marcas[0][1]) / 1e3 / (t - marcas[0][0]))
+                p.kill()
+                return
+    if minimo > 0:
+        threading.Thread(target=mira, daemon=True).start()
     try:
         with paquete.open("rb") as f:
-            while trozo := f.read(1 << 20):
+            while trozo := f.read(1 << 16):
                 p.stdin.write(trozo)            # type: ignore[union-attr]
-    finally:
+                van[0] += len(trozo)
         p.stdin.close()                          # type: ignore[union-attr]
-    if p.wait() != 0:
+    except OSError:
+        pass
+    finally:
+        with contextlib.suppress(OSError):
+            p.stdin.close()                      # type: ignore[union-attr]
+        rc = p.wait()
+        fin.set()
+    if lenta:
+        raise Otra(f"la subida se ha quedado en {lenta[0]:.0f} KB/s")
+    if rc != 0:
         raise Fallo("no se pudo subir el trabajo a la máquina")
 
 
@@ -731,6 +888,7 @@ def repaso() -> int:
 # --- el trabajo ---
 
 REAL_SOBRE_LIBRO = float(os.environ.get("MANOS_REAL_SOBRE_LIBRO", "1.6"))   # factura / libro, medido el 19-11-2026
+MARGEN_CUADRILLA = 1.2         # lo mismo en las de la cuadrilla: su precio ya lleva el disco, y falta la red (29-12-2026: la factura fue 1,10 y 1,18 veces el libro)
 CONCEPTOS = {"GPU": "tarjeta", "storage": "disco", "download": "bajada", "upload": "subida"}
 
 
@@ -782,9 +940,15 @@ def facturado(dias: int = 7) -> dict:
     return res
 
 
+def _de_factura(f: dict) -> float:
+    """Lo que habrá costado de verdad lo que apunta una fila del libro."""
+    return float(f.get("coste") or 0) * float(f.get("margen") or REAL_SOBRE_LIBRO)
+
+
 def _reservado_hoy() -> float:
+    """Lo gastado hoy, en dólares de factura: el libro solo cuenta la tarjeta, y vast.ai cobra más."""
     hoy = datetime.now(timezone.utc).strftime("%Y-%m-%d")
-    return sum(float(f.get("coste") or 0) for f in libro(1) if str(f.get("fecha", ""))[:10] == hoy)
+    return sum(_de_factura(f) for f in libro(1) if str(f.get("fecha", ""))[:10] == hoy)
 
 
 # --- el tope de cada vídeo ---
@@ -809,8 +973,8 @@ def tope_video(video: str) -> float:
 
 
 def gastado_video(video: str) -> float:
-    """Lo que lleva gastado un vídeo en máquinas, en dólares de factura (el libro por REAL_SOBRE_LIBRO)."""
-    return sum(float(f.get("coste") or 0) for f in libro(3650) if _video_de(f.get("trabajo")) == video) * REAL_SOBRE_LIBRO
+    """Lo que lleva gastado un vídeo en máquinas, en dólares de factura."""
+    return sum(_de_factura(f) for f in libro(3650) if _video_de(f.get("trabajo")) == video)
 
 
 def _cabe_en_su_tope(trabajo: str, peor: float) -> str:
@@ -834,15 +998,82 @@ def _cabe_en_su_tope(trabajo: str, peor: float) -> str:
     return motivo
 
 
-def _prepara_y_corre(destino: list, paquete: Path, orden: str, salida: Path, max_s: int, oferta: dict, fila: dict) -> int:
-    t = time.time()
-    subir(destino, paquete)
-    fila["subir_s"] = round(time.time() - t)
+@contextlib.contextmanager
+def _a_la_vez(destino: list, mientras):
+    """Corre `mientras(destino)` cada CADA_TRAE_S en lo que dura el bloque, y una última vez al acabar (también si lo que acabó fue el
+    tiempo: lo pintado hasta ahí ya está pagado). Que falle una vez no para el trabajo: se repite a la siguiente."""
+    if not mientras:
+        yield
+        return
+    para = threading.Event()
+
+    def una() -> None:
+        try:
+            mientras(destino)
+        except (Fallo, OSError, ValueError, subprocess.SubprocessError, tarfile.TarError) as e:
+            _di(f"no se pudo traer lo pintado (se vuelve a intentar): {str(e)[:160]}")
+
+    def bucle() -> None:
+        una()                            # la primera, ya: le lleva lo que tiene que pintar
+        while not para.wait(CADA_TRAE_S):
+            una()
+
+    hilo = threading.Thread(target=bucle, daemon=True)
+    hilo.start()
+    try:
+        yield
+    except subprocess.TimeoutExpired:
+        para.set()
+        hilo.join(timeout=300)
+        una()
+        raise
+    finally:
+        para.set()                       # (si lo paran, no se trae nada más: lo primero es soltar la máquina)
+    hilo.join(timeout=300)
+    una()
+
+
+def permiso_video(video: str) -> float:
+    """Hasta cuánto deja quien lo encargó que gaste un vídeo en máquinas para pintarlo con Blender (`permiso_vast`, lo pone el panel)."""
+    try:
+        e = json.loads((_carpeta_video(video) / "encargo.json").read_text(encoding="utf-8"))
+        return max(0.0, float(e.get("permiso_vast") or 0)) if e.get("pintar") == "maquinas" else 0.0
+    except (OSError, ValueError, TypeError, AttributeError):
+        return 0.0
+
+
+def _sin_permiso(trabajo: str, peor: float) -> str:
+    """'' si ese vídeo tiene permiso para gastar `peor` dólares más en pintar; si no, por qué no."""
+    video = _video_de(trabajo)
+    permiso, gastado = permiso_video(video), gastado_video(video)
+    if permiso and gastado + peor <= permiso + 0.005:
+        return ""
+    return (f"no hay permiso para alquilar: hay {permiso:.2f} $, lleva unos {gastado:.2f} $ y esto podría costar {peor:.2f} $. Lo da quien "
+            "encargó el vídeo, en su ficha del panel")
+
+
+def _prepara_y_corre(destino: list, paquete: Path, orden: str, salida: Path, max_s: int, oferta: dict, fila: dict, mientras=None, previo=None, a_la_vez=1) -> int:
+    """Sube el paquete, corre la orden y trae la salida. `previo` (paquete, orden): lo que la máquina puede ir haciendo mientras sube lo grande.
+    `a_la_vez`: entre cuántas se reparte la conexión de aquí."""
+    minimo = min(0.25, float(fila.get("red_mb_s") or 0) / 8 / a_la_vez)      # la octava parte de lo que daba al probarla: menos, es que se ha quedado sin red
     maq = (f"export MAQ_HILOS={int(float(oferta.get('cpu_cores_effective') or 0))} "
            f"MAQ_RAM_GB={int(float(oferta.get('cpu_ram') or 0) // 1024)} && ")
     t = time.time()
+    if previo:
+        subir(destino, previo[0], minimo=minimo)
+        aparte = subprocess.Popen(_ssh(destino) + [f"cd /trabajo && {maq}{previo[1]}"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        try:
+            subir(destino, paquete, mas=True, minimo=minimo)
+        except BaseException:
+            aparte.kill()
+            raise
+        threading.Thread(target=aparte.wait, daemon=True).start()      # (la orden de después le espera allí)
+    else:
+        subir(destino, paquete, minimo=minimo)
+    fila["subir_s"], fila["sube_mb"] = round(time.time() - t), round(paquete.stat().st_size / 1e6)
+    t = time.time()
     salida.mkdir(parents=True, exist_ok=True)
-    with (salida / "manos.log").open("ab") as f:
+    with (salida / "manos.log").open("ab") as f, _a_la_vez(destino, mientras):
         rc = subprocess.run(_ssh(destino) + [f"cd /trabajo && {maq}{orden}"], stdin=subprocess.DEVNULL, stdout=f,
                             stderr=subprocess.STDOUT, timeout=max_s).returncode
     fila["rc"], fila["orden_s"] = rc, round(time.time() - t)
@@ -857,10 +1088,20 @@ def _prepara_y_corre(destino: list, paquete: Path, orden: str, salida: Path, max
     return rc
 
 
-def _candidatas(g: dict | None, nombre: str):
+def _candidatas(g: dict | None, nombre: str, tanda: dict | None = None):
     """Dónde probar el trabajo, por orden: la guardada que ya tomó (o, sin ella, la de guardia de su vídeo: ya alquilada,
     preparada y caliente) y después las ofertas, que se piden solo si llega hasta ellas: con la búsqueda de vast.ai sin
-    contestar, el trabajo sale igual en la guardada."""
+    contestar, el trabajo sale igual en la guardada. Las de una tanda (la cuadrilla) buscan a la vez: cada una mira sus
+    ofertas, salteadas, para no ir todas a por la misma. Las trae ya elegidas de cuadrilla.py; si se le acaban, busca más."""
+    if tanda:
+        n, vistas = int(tanda["a_la_vez"]), set()
+        for o in tanda.get("ofertas") or []:
+            vistas.add(o.get("machine_id"))
+            yield o, None
+        for o in ofertas(6 * n, PERFIL_BLENDER, tanda["valora"])[int(tanda["cual"])::n]:
+            if o.get("machine_id") not in vistas:
+                yield o, None
+        return
     if g:
         yield g["oferta"], g
     else:
@@ -871,7 +1112,7 @@ def _candidatas(g: dict | None, nombre: str):
         yield o, None
 
 
-def correr(paquete: Path, orden: str, salida: Path, nombre: str, max_min: float = 30) -> dict:
+def correr(paquete: Path, orden: str, salida: Path, nombre: str, max_min: float = 30, mientras=None, tanda: dict | None = None) -> dict:
     """El trabajo, en una máquina guardada si la hay y contesta; si no, en la de guardia de su vídeo, y si no, en la primera
     oferta que arranque (hasta cinco). Devuelve la fila del libro. La máquina que acaba bien (o cuyo fallo es del vídeo: rc 4)
     se guarda; la demás, se destruye.
@@ -879,26 +1120,36 @@ def correr(paquete: Path, orden: str, salida: Path, nombre: str, max_min: float 
     La guardada que toma, o la recibe el try de abajo, cuyo finally la guarda o la destruye, o se destruye aquí mismo, pase lo
     que pase antes (24-11-2026, como _con_guardada en la fábrica de ARGOS): hasta ese día el tope del día y la búsqueda de
     ofertas podían fallar con la máquina ya fuera de guardadas.json, y su vigía, al no encontrarla, la daba por tomada. Así
-    perdió siete la fábrica de ARGOS el 23-11-2026 (30 horas, 80 $)."""
+    perdió siete la fábrica de ARGOS el 23-11-2026 (30 horas, 80 $).
+
+    `mientras(destino)` se corre cada poco en lo que dura el trabajo. `tanda` ({"a_la_vez", "cual", "valora"}) es una de las de la
+    cuadrilla: ni toma una guardada (son para HyperFrames, con otra tarjeta) ni se guarda al acabar, y los topes cuentan lo peor de
+    todas las que van a la vez, porque las demás aún no han apuntado nada."""
     max_s = int(max_min * 60)
-    g = _toma(nombre)
+    a_la_vez = int(tanda["a_la_vez"]) if tanda else 1
+    g = None if tanda else _toma(nombre)
     recibida = False
     try:
-        probadas = 0
-        for oferta, guardada in _candidatas(g, nombre):
+        probadas, cara = 0, ""
+        for oferta, guardada in _candidatas(g, nombre, tanda):
             if probadas >= 5:
                 break
-            probadas += 1
             dph = float(oferta["dph_total"])
-            gastado = _reservado_hoy() * REAL_SOBRE_LIBRO          # el libro solo cuenta la tarjeta: la factura sale más cara
-            peor = dph * max_min / 60 * REAL_SOBRE_LIBRO
+            gastado = _reservado_hoy()
+            peor = dph * max_min / 60 * (MARGEN_CUADRILLA if tanda else REAL_SOBRE_LIBRO) * a_la_vez
+            if tanda and (motivo := _sin_permiso(nombre, peor)):
+                cara = motivo                                      # esta se sale del permiso: la siguiente puede ser más barata
+                continue
+            probadas += 1
             if gastado + peor > TOPE_DIA:
                 raise Fallo(f"el tope del día ({TOPE_DIA:.2f} $) no deja: hoy van unos {gastado:.2f} $ y esta podría costar "
                             f"{peor:.2f} $ (MANOS_TOPE_DIA lo sube)")
             if (motivo := _cabe_en_su_tope(nombre, peor)):   # también con una guardada: mientras trabaja, cuesta
                 raise Fallo(motivo)
-            maquina = {k: oferta.get(k) for k in ("id", "machine_id", "host_id", "gpu_name", "cpu_name", "cpu_cores_effective",
+            maquina = {k: oferta.get(k) for k in ("id", "machine_id", "host_id", "gpu_name", "gpu_ram", "cpu_name", "cpu_ghz", "cpu_cores_effective",
                                                   "cpu_ram", "geolocation", "dph_total")}
+            if tanda:
+                tanda["maquina"] = maquina                         # para que quien la lanzó sepa cuál fue, también si la para a mitad
             fila = {"fecha": _ahora(), "trabajo": nombre, "maquina": maquina, "estado": "?"}
             t0 = time.time()
             iid, destino, guardar = 0, [], False
@@ -919,14 +1170,15 @@ def correr(paquete: Path, orden: str, salida: Path, nombre: str, max_min: float 
                 else:
                     _di(f"alquilo {maquina['gpu_name']} · {maquina['cpu_name']} · {int(float(maquina['cpu_cores_effective'] or 0))} hilos · "
                         f"{maquina['geolocation']} · {dph:.3f} $/h")
-                    iid = crear(oferta, f"{DE_AQUI}-{nombre}"[:60])
-                    with _Cerrojo():
-                        _uso(iid, nombre)
+                    with _sin_cortes():
+                        iid = crear(oferta, f"{DE_AQUI}-{nombre}"[:60], PERFIL_BLENDER["disco"] if tanda else None)
+                        with _Cerrojo():
+                            _uso(iid, nombre)
                     # al libro ya: si este proceso muere (la sesión se corta), la factura de esta máquina sigue sabiendo de quién es
                     _apunta({"fecha": _ahora(), "trabajo": nombre, "maquina": maquina, "instancia": iid, "estado": "alquilada", "coste": 0})
                     fila["instancia"] = iid
                     try:
-                        destino = esperar(iid)
+                        destino = esperar(iid, max(ARRANQUE_S, ARRANQUE_CUADRILLA_S) if tanda else ARRANQUE_S)
                     except Otra:
                         _apunta_mala(oferta, 24)
                         raise
@@ -942,10 +1194,18 @@ def correr(paquete: Path, orden: str, salida: Path, nombre: str, max_min: float 
                         _apunta_mala(oferta, 24 * 30, anfitrion=False)
                         raise Otra("da la tarjeta sin la parte de gráficos del driver (libEGL_nvidia)")
                 fila["instancia"] = iid
-                rc = _prepara_y_corre(destino, paquete, orden, salida, max_s, oferta, fila)
+                try:
+                    rc = _prepara_y_corre(destino, paquete, orden, salida, max_s, oferta, fila,
+                                          **{k: x for k, x in (("mientras", mientras), *((k, (tanda or {}).get(k)) for k in ("previo", "a_la_vez"))) if x})
+                except Otra:                                       # se ha quedado sin red a mitad de la subida
+                    _apunta_mala(oferta, 24)
+                    raise
+                if tanda and rc in (3, 6):                         # la receta no pudo con Blender, o no ve la tarjeta: es de la máquina
+                    _apunta_mala(oferta, 24 * 7, anfitrion=False)
+                    raise Otra("no sirve para Blender (no arranca, o no ve la tarjeta)")
                 _di(f"subir {fila['subir_s']} s · la orden {fila['orden_s']} s · bajar {fila.get('bajar_s', '?')} s · rc {rc}")
                 fila["estado"] = "hecho" if rc == 0 else "falló"
-                guardar = rc in (0, 4) and GUARDAR_S > 0
+                guardar = rc in (0, 4) and GUARDAR_S > 0 and not tanda
                 return fila
             except Otra as e:
                 fila["estado"] = f"no arrancó: {e}"
@@ -975,12 +1235,14 @@ def correr(paquete: Path, orden: str, salida: Path, nombre: str, max_min: float 
                             _al_repaso(iid)
                     fila["segundos"] = round(time.time() - t0)
                     fila["coste"] = round(dph * fila["segundos"] / 3600, 4)
+                    if tanda:
+                        fila["margen"] = MARGEN_CUADRILLA
                     _apunta(fila)
                     hecho = (f"guardada {GUARDAR_S // 60} min" if guardar else "destruida" if destruida
                              else "⚠ SIN DESTRUIR (la recoge el repaso)")
                     _di(f"máquina {iid} {hecho}: {fila['segundos']} s, unos {fila['coste']:.3f} $ ({fila['estado']})")
         if not probadas:
-            raise Fallo("ahora no hay ninguna máquina de vast.ai que sirva")
+            raise Fallo(cara or "ahora no hay ninguna máquina de vast.ai que sirva")
         raise Fallo(f"ninguna de las {probadas} máquinas que se probaron arrancó")
     except BaseException as e:
         if g is not None and not recibida:     # la guardada que tomó y no llegó al trabajo: fuera ya, no a esperar a nadie
@@ -1129,7 +1391,7 @@ def guardia(video: str) -> None:
             o = lista[0]
             probadas.add(o.get("id"))
             precio = float(o["dph_total"])
-            if _reservado_hoy() * REAL_SOBRE_LIBRO + precio * 0.75 * REAL_SOBRE_LIBRO > TOPE_DIA:
+            if _reservado_hoy() + precio * 0.75 * REAL_SOBRE_LIBRO > TOPE_DIA:
                 motivo = f"el tope del día ({TOPE_DIA:.2f} $) no deja alquilarla"
                 break
             if (motivo := _cabe_en_su_tope(nombre, precio * 0.75 * REAL_SOBRE_LIBRO)):
@@ -1138,9 +1400,10 @@ def guardia(video: str) -> None:
                                        "geolocation", "dph_total")}
             n, t1 = 0, time.time()
             try:
-                n = crear(o, f"{DE_AQUI}-{nombre}"[:60])
-                with _Cerrojo():
-                    _uso(n, nombre)
+                with _sin_cortes():
+                    n = crear(o, f"{DE_AQUI}-{nombre}"[:60])
+                    with _Cerrojo():
+                        _uso(n, nombre)
                 _apunta({"fecha": _ahora(), "trabajo": nombre, "maquina": m, "instancia": n, "estado": "alquilada", "coste": 0})
                 try:
                     d = esperar(n)
@@ -1324,6 +1587,8 @@ def _paquete(escena: Path, receta: str, destino: Path) -> float:
 
 def render(video: Path, previa: bool = False, workers: int = 0) -> Path:
     escena = video / "escena"
+    if (escena / "historia.json").is_file():
+        raise Fallo(f"{video.name} es de «3D realista»: python herramientas/realista.py render {video.name}{' --previa' if previa else ''}")
     if not (escena / "index.html").is_file():
         raise Fallo(f"{escena} no tiene index.html")
     salida = video / "renders" / ("manos-previa" if previa else "manos-render")
@@ -1371,6 +1636,210 @@ def fotos(video: Path, instantes: str) -> Path:
     return destino
 
 
+# --- la cuadrilla: una máquina, su parte de un vídeo de «3D realista» (la reparte cuadrilla.py) ---
+
+def _entero(datos: bytes, tam: list) -> bool:
+    """¿Es un PNG escrito hasta el final y del tamaño que toca?"""
+    return (datos[:8] == b"\x89PNG\r\n\x1a\n" and datos[-8:-4] == b"IEND"
+            and [int.from_bytes(datos[16:20], "big"), int.from_bytes(datos[20:24], "big")] == [int(x) for x in tam])
+
+
+def _es_de(datos: bytes, huella: str | None) -> bool:
+    try:
+        d = json.loads(datos)
+    except ValueError:
+        return False
+    return isinstance(d, dict) and bool(huella) and d.get("huella") == huella
+
+
+def _de_webp(datos: bytes, tam: list) -> bytes:
+    """El PNG de un fotograma que ha viajado en WebP sin pérdida: la misma imagen. Vacío si no es eso o no es de su tamaño, que se mira antes de abrirlo."""
+    mide = int.from_bytes(datos[21:25], "little")
+    if datos[:4] != b"RIFF" or datos[8:16] != b"WEBPVP8L" or [1 + (mide & 0x3FFF), 1 + (mide >> 14 & 0x3FFF)] != [int(x) for x in tam]:
+        return b""
+    try:
+        return subprocess.run(["ffmpeg", "-v", "error", "-f", "webp_pipe", "-i", "-", "-f", "image2pipe", "-c:v", "png", "-pred", "mixed", "-compression_level", "1",
+                               "-pix_fmt", "rgb24", "-"], input=datos, capture_output=True, timeout=60).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return b""
+
+
+def _coge(destino: list, nombres: list[str], tam: list, en_webp: bool) -> list[tuple[str, bytes]]:
+    """Esos ficheros de la máquina («acto/f0001.png»), con sus datos. `en_webp`: los fotogramas, convertidos allí para el viaje (recetas/envia.py), si la receta
+    ha podido prepararlo."""
+    orden = "if [ -x ../envia ]; then ../envia; else tar -cf - -T -; fi" if en_webp else "tar -cf - -T -"
+    p = subprocess.run(_ssh(destino) + [f"cd /trabajo/pintado && {orden}"], input=("\n".join(nombres) + "\n").encode(), capture_output=True,
+                       timeout=120 if en_webp else 600)
+    if p.returncode != 0:
+        raise Fallo(f"tar salió con {p.returncode}: {p.stderr.decode('utf-8', 'replace')[-200:]}")
+    pedidos, vienen = set(nombres), []
+    with tarfile.open(fileobj=io.BytesIO(p.stdout), mode="r:") as t:
+        for m in t:
+            viaja = m.name.removeprefix("./")
+            nombre = viaja.removesuffix(".webp") + ".png" if viaja.endswith(".webp") else viaja
+            if nombre in pedidos and m.isfile() and m.size <= 64 << 20:
+                vienen.append((nombre, viaja != nombre, t.extractfile(m).read()))      # type: ignore[union-attr]
+    with ThreadPoolExecutor(4) as hilos:
+        vienen = list(hilos.map(lambda x: (x[0], _de_webp(x[2], tam) if x[1] else x[2]), vienen))
+    if not all(datos for _, datos in vienen):
+        raise Fallo("un fotograma en WebP no se ha podido abrir")
+    return vienen
+
+
+_en_webp = True                 # mientras funcione: cada máquina tiene su proceso
+
+
+def _trae_pintados(destino: list, adonde: dict[str, Path], tam: list, huellas: dict[str, str], cola: str | None = None) -> tuple[list[str], list[str]]:
+    """Los fotogramas acabados que aún no están aquí, cada uno a la carpeta de su acto, con su `de.json` (de qué montaje son y con qué
+    calidad: lo escribe rueda.py antes que ninguno, y sin él aquí no cuentan). La máquina es de un desconocido: solo se cogen los que se
+    esperan, por su nombre, y si son lo que dicen ser. Devuelve los que ha traído («acto/f0001.png») y los que tiene a medias.
+
+    `cola`: lo que le toca pintar desde ahora (la que lee la receta). Va en el mismo viaje, y antes de mirar: cuanto antes lo sepa, menos
+    repite de lo que hace otra."""
+    global _en_webp
+    lleva = "cat > /trabajo/.cola && mv -f /trabajo/.cola /trabajo/cola.txt; " if cola is not None else ""
+    r = subprocess.run(_ssh(destino) + [lleva + "cd /trabajo/pintado 2>/dev/null && find . -name de.json && find . -name 'va*' && find . -name 'f*.png' || true"],
+                       input=(cola or "").encode(), capture_output=True, timeout=60)
+    if r.returncode != 0:
+        raise Fallo("la máquina no contesta")
+    faltan, alli, medias = [], set(), []
+    for x in r.stdout.decode("utf-8", "replace").split("\n"):
+        m = re.fullmatch(r"\./([\w-]{1,40})/(f\d{4,6}\.png|de\.json|va\d{4,6})", x.strip())
+        if m and m.group(1) in adonde:
+            a, f = m.groups()
+            if f.startswith("va"):
+                medias.append(f"{a}/f{f[2:]}.png")
+                continue
+            alli.add(f"{a}/{f}")
+            if not (adonde[a] / f).is_file():
+                faltan.append((a, f))
+    n = []
+    for i in range(0, len(faltan), 20):
+        lote = {f"{a}/{f}": adonde[a] / f for a, f in faltan[i:i + 20]}
+        try:
+            vienen = _coge(destino, list(lote), tam, _en_webp)
+        except (Fallo, subprocess.TimeoutExpired, tarfile.TarError) as e:
+            if not _en_webp:
+                raise
+            vienen = _coge(destino, list(lote), tam, False)    # (si tampoco así, no era el WebP: es la conexión)
+            _en_webp = False
+            _di(f"los fotogramas no llegan bien en WebP, y desde ahora vienen como están: {str(e)[:120]}")
+        for nombre, datos in vienen:
+            f = lote[nombre]
+            if not (_es_de(datos, huellas.get(nombre.split("/")[0])) if f.name == "de.json" else _entero(datos, tam)):
+                continue
+            f.parent.mkdir(parents=True, exist_ok=True)
+            medio = f.with_name(f".{f.name}.traido")
+            medio.write_bytes(datos)
+            os.replace(medio, f)
+            if f.suffix == ".png":
+                n.append(nombre)
+    return n, [x for x in medias if x not in alli]
+
+
+def valora_blender(trabajo: dict):
+    """Lo que costaría una parte del vídeo en una máquina: su tiempo (prepararla, y la tarjeta y el procesador de cada fotograma) por su
+    precio, y lo que cobra por los gigas. Con un poco de más por la espera, para que entre dos parecidas gane la rápida."""
+    def valora(o: dict) -> float | None:
+        s = segundos_en(o, trabajo)
+        if s is None:
+            return None
+        horas = (prepara_en(o) + trabajo["fotogramas"] * s) / 3600
+        gigas = trabajo.get("sube_gb", 0) * float(o.get("inet_down_cost") or 0) + trabajo.get("baja_gb", 0) * float(o.get("inet_up_cost") or 0)
+        return horas * (float(o.get("dph_total") or 99) + 0.10) + gigas
+    return valora
+
+
+def cuantos_blender(o: dict) -> int:
+    """Los Blender que se abren a la vez en esa máquina: la misma cuenta que hace allí recetas/blender.sh."""
+    return max(1, min(BLENDERS, int(float(o.get("gpu_ram") or 0) / 4000), int(float(o.get("cpu_ram") or 0) / 1024 / 6), int(float(o.get("cpu_cores_effective") or 0) / 4)))
+
+
+def segundos_en(o: dict, trabajo: dict, aprendido: bool = True) -> float | None:
+    """Los segundos por fotograma en esa máquina: `trabajo["puntos_s"]` es lo que un fotograma pide a la tarjeta (puntos por segundo) y
+    `trabajo["fijo_s"]`, lo que cuesta prepararlo con un procesador que corre `trabajo["cpu"]` (el de aquí). Abriendo varios Blender
+    (recetas/blender.sh) se solapan, pero se estorban: tres hacen lo de uno y tres cuartos. Con lo que las máquinas con esa clase de
+    procesador tardaron de más o de menos las otras veces, o todas si es la primera vez que sale (procesadores.json). None: no se sabe, o
+    es demasiado lenta."""
+    p = puntos(str(o.get("gpu_name")))
+    if p < 3000:
+        return None
+    w = cuantos_blender(o)
+    tarjeta, fijo = BASE_S + trabajo["puntos_s"] / p, trabajo["fijo_s"] * float(trabajo.get("cpu") or 3700) / ritmo_cpu(o.get("cpu_name"), o.get("cpu_ghz"))
+    return max(tarjeta, (tarjeta + fijo) / w ** 0.5) * 1.1 * (_factor(o.get("cpu_name")) if aprendido else 1.0)
+
+
+def prepara_en(o: dict) -> float:
+    """Segundos desde que se alquila hasta que pinta: arrancar, bajar Blender y dejar lista la tarjeta, que es cosa del procesador."""
+    return ENCIENDE_S + PREPARA / ritmo_cpu(o.get("cpu_name"), o.get("cpu_ghz"))
+
+
+def _factor(procesador: object) -> float:
+    d = _lee(CASA / "procesadores.json", {}) or {}
+    bien = lambda x: [float(v) for v in x if isinstance(v, (int, float)) and 0.2 < v < 8] if isinstance(x, list) else []      # noqa: E731
+    veces = bien(d.get(_familia(procesador)[0])) or [v for x in d.values() for v in bien(x)]
+    return sorted(veces)[len(veces) // 2] if veces else 1.0
+
+
+def aprende_maquina(procesador: object, real_s: float, esperado_s: float) -> None:
+    """Lo que de verdad tardó una máquina por cada segundo que se esperaba (sin contar lo aprendido antes): para la próxima estimación. Se
+    apunta a su clase de procesador, que es lo que se calcula a ojo: lo que pinta cada tarjeta está medido (PUNTOS)."""
+    if real_s <= 0 or esperado_s <= 0:
+        return
+    with _Cerrojo():
+        d = _lee(CASA / "procesadores.json", {}) or {}
+        k = _familia(procesador)[0]
+        d[k] = [*(d.get(k) or []), round(real_s / esperado_s, 3)][-9:]
+        _escribe(CASA / "procesadores.json", d)
+
+
+def pinta(tanda: Path) -> int:
+    """La parte de un vídeo de «3D realista» que le toca a una máquina. `tanda`: {video, previa, salida, max_min, a_la_vez, cual, tam,
+    huellas {acto: la de su montaje}, trabajo (valora_blender), ofertas (las que le tocan), viajan {ruta en la máquina: fichero de aquí},
+    tareas [[acto, [lo de rueda.py]]], calienta [clases de escena], adonde {acto: carpeta}}. Lo que tiene que pintar está en `cola.txt`, en
+    su salida: lo escribe cuadrilla.py, que lo cambia sobre la marcha, y aquí se le lleva a la máquina. Deja en su salida `resultado.json`
+    (lo que hizo, dónde y lo que costó) y, mientras pinta, `traidos.txt` y `medias.json` (los que tiene empezados)."""
+    d = json.loads(tanda.read_text(encoding="utf-8"))
+    salida, adonde, traidos = Path(d["salida"]), {a: Path(c) for a, c in d["adonde"].items()}, []
+    salida.mkdir(parents=True, exist_ok=True)
+    r, t_ = {"estado": "falló"}, {"a_la_vez": d["a_la_vez"], "cual": d["cual"], "valora": valora_blender(d["trabajo"]), "ofertas": d.get("ofertas")}
+
+    def trae(destino: list) -> None:
+        l, medias = _trae_pintados(destino, adonde, d["tam"], d["huellas"], (salida / "cola.txt").read_text(encoding="utf-8"))
+        _escribe(salida / "medias.json", medias)
+        traidos.extend(l)
+        if l:
+            with (salida / "traidos.txt").open("a", encoding="utf-8") as g:
+                g.write("".join(f"{x}\n" for x in l))
+    try:
+        with tempfile.TemporaryDirectory(prefix="manos-") as tmp:
+            paquete, previo, tareas = Path(tmp) / "trabajo.tar", Path(tmp) / "previo.tar", Path(tmp) / "tareas.txt"
+            tareas.write_text("".join(f"{a} {' '.join(map(str, args))}\n" for a, args in d["tareas"]), encoding="utf-8", newline="\n")
+            with tarfile.open(paquete, "w") as t, tarfile.open(previo, "w") as t0:
+                _mete_lf(t0, RECETAS / "blender.sh", "receta.sh")
+                _mete_lf(t0, RECETAS / "envia.py", "envia.py")
+                _mete_lf(t, tareas, "tareas.txt")
+                for donde, f in d["viajan"].items():           # lo pequeño va delante: con eso la máquina ya se prepara
+                    en = t0 if donde.startswith("kit/") else t
+                    info = en.gettarinfo(str(f), donde)
+                    info.uid = info.gid = 0                    # ni de quién son
+                    info.uname = info.gname = "root"
+                    with open(f, "rb") as g:
+                        en.addfile(info, g)
+            _di(f"el paquete: {paquete.stat().st_size / 1e6:.0f} MB; para empezar, {d['trabajo']['fotogramas']} fotogramas")
+            t_["previo"] = (previo, "bash receta.sh prepara " + " ".join(d.get("calienta") or []))
+            f = correr(paquete, "bash receta.sh", salida, f"{'previa' if d.get('previa') else 'render'}-{d['video']}", max_min=float(d["max_min"]), mientras=trae, tanda=t_)
+        r = {k: f.get(k) for k in ("estado", "rc", "maquina", "segundos", "coste", "orden_s", "arranque_s", "subir_s", "sube_mb")}
+    except Fallo as e:
+        r["error"] = str(e)
+        raise
+    finally:
+        r["pintados"] = len(traidos)
+        r.setdefault("maquina", t_.get("maquina"))
+        _escribe(salida / "resultado.json", r)
+    return 0 if r["estado"] == "hecho" else 1
+
+
 def _arg(nombre: str, defecto: str | None = None) -> str | None:
     return sys.argv[sys.argv.index(nombre) + 1] if nombre in sys.argv else defecto
 
@@ -1403,7 +1872,10 @@ def main() -> int:
                 print(f"{o['dph_total']:.3f} $/h  {o.get('gpu_name'):16} {str(o.get('cpu_name'))[:34]:34} {int(float(o.get('cpu_cores_effective') or 0)):3} hilos "
                       f"{int(float(o.get('cpu_ram') or 0) // 1024):3} GB  {o.get('geolocation')}")
         elif orden == "render":
-            render(Path(sys.argv[2]).resolve(), previa="--previa" in sys.argv, workers=int(_arg("--workers", "0") or 0))
+            with despierto.mientras("cuidar las máquinas alquiladas"):
+                render(Path(sys.argv[2]).resolve(), previa="--previa" in sys.argv, workers=int(_arg("--workers", "0") or 0))
+        elif orden == "pinta":
+            return pinta(Path(sys.argv[2]).resolve())
         elif orden == "fotos":
             fotos(Path(sys.argv[2]).resolve(), _arg("--at") or "")
         elif orden == "gasto" and "--libro" not in sys.argv:

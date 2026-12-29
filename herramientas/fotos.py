@@ -42,6 +42,9 @@ import sys
 import time
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import formatos  # noqa: E402
+
 NO_VIAJA = {"snapshots", "fotos", "fotos-banco", "renders", "node_modules", "audio", "voz", "tmp"}
 
 
@@ -515,17 +518,6 @@ def _duracion(proyecto: Path) -> float:
     return float(m.group(1))
 
 
-def _palabra(ref: object, palabras: list[dict]) -> float | None:
-    """'p12', 'p12f', 'p12+0.2' o un número, en segundos."""
-    if isinstance(ref, (int, float)):
-        return float(ref)
-    m = re.fullmatch(r"p(\d+)(f?)([+-][\d.]+)?", str(ref).strip())
-    if not m or int(m.group(1)) >= len(palabras):
-        return None
-    p = palabras[int(m.group(1))]
-    return float(p["fin"] if m.group(2) else p["ini"]) + float(m.group(3) or 0)
-
-
 def tiempos(proyecto: Path) -> int:
     """Dónde empieza cada plano, leído de los `de:` de la historia y de sus actos, por orden: deja `planos.json`."""
     palabras = json.loads((proyecto / "palabras.json").read_text(encoding="utf-8"))
@@ -534,7 +526,7 @@ def tiempos(proyecto: Path) -> int:
         texto += "\n" + acto.read_text(encoding="utf-8")
     inicios = []
     for m in re.finditer(r"\bde\s*:\s*('p\d+f?(?:[+-][\d.]+)?'|\"p\d+f?(?:[+-][\d.]+)?\"|[\d.]+)\s*[,}]", texto):
-        t = _palabra(m.group(1).strip("'\""), palabras) if m.group(1)[0] in "'\"" else float(m.group(1))
+        t = formatos.segundo_de(m.group(1).strip("'\""), palabras) if m.group(1)[0] in "'\"" else float(m.group(1))
         if t is not None:
             inicios.append(round(t, 3))
     inicios = sorted(set(inicios))
@@ -550,6 +542,16 @@ def tiempos(proyecto: Path) -> int:
     return 0
 
 
+def _realista(video: Path) -> int:
+    """Un vídeo en «3D realista»: lo mismo que se pide aquí, a Blender (realista.py). La puerta es que todos sus actos se monten."""
+    pide = lambda *n: [y for x in n if x in sys.argv for y in (x, *([_arg(x)] if _arg(x) else []))]      # noqa: E731
+    if "--comprobar" in sys.argv or "--tiempos" in sys.argv:
+        que = ["monta" if "--comprobar" in sys.argv else "plan"]
+    else:
+        que = ["fotos", *pide("--at", "--planos", "--de", "--a", "--fps", "--nombre"), *(["--entero"] if "--entero" in sys.argv else [])]
+    return subprocess.run([sys.executable, str(Path(__file__).with_name("realista.py")), que[0], str(video), *que[1:]]).returncode
+
+
 def main() -> int:
     sys.stdout.reconfigure(encoding="utf-8")
     if len(sys.argv) < 3:
@@ -559,6 +561,8 @@ def main() -> int:
         return banco(Path(sys.argv[1]).resolve(), _arg("--at", "0.5,1.5,2.5") or "", Path(_arg("--salida") or "fotos-banco").resolve(),
                      _arg("--video", "") or "")
     ruta = Path(sys.argv[1]).resolve()
+    if (ruta / "escena" / "historia.json").is_file():
+        return _realista(ruta)
     proyecto, destino = _proyecto(ruta)
     video = ruta.name if proyecto != ruta else proyecto.name       # el nombre del vídeo: de quién es la máquina de guardia
     if "--comprobar" in sys.argv:

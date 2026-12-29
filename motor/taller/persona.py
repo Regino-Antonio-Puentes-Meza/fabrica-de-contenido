@@ -63,7 +63,9 @@ for k, v in FICHA.get("cuerpo", {}).items():
     else: macro[k] = v
 h = HumanService.create_human(macro_detail_dict=macro, detailed_helpers=True, extra_vertex_groups=True)
 bpy.context.view_layer.objects.active = h
-for n, v in FICHA.get("rasgos", {}).items():
+sys.path.insert(0, str(Path(__file__).resolve().parent / "estudio")); import rasgos as RG
+MEDIDOS = RG.son_medidos(FICHA)                        # una cara de partida de las nuevas: sus deslizadores están medidos, y envejece de verdad
+for n, v in (RG.con_anos(FICHA.get("rasgos", {}), FICHA["cuerpo"].get("age", 0.5)) if MEDIDOS else FICHA.get("rasgos", {})).items():
     ruta = TargetService.target_full_path(n.split("/")[-1])
     if not ruta: sys.exit(f"MakeHuman no tiene el rasgo {n}")
     TargetService.load_target(h, ruta, weight=min(v, 1.0))
@@ -140,15 +142,15 @@ def pieza(nombre, tipo):
 puesto = [] if VESTIR else [pieza("high-poly", "Eyes")]
 
 # las cejas, propias: una cinta de trazo limpio sobre la frente, gruesa por dentro y afilada por fuera
-def cejas(alto=0.021, largo=0.03, grueso=0.0042, arco=0.006, sube=0.0):      # sube: la punta de fuera, más alta que la de dentro
+def cejas(alto=0.021, largo=0.03, grueso=0.0042, arco=0.006, sube=0.0):      # sube: la punta de fuera, más alta que la de dentro; `dentro`, qué parte de la ceja queda del ojo hacia la nariz
     from mathutils.bvhtree import BVHTree
     arbol = BVHTree.FromPolygons([tuple(v) for v in P1], [tuple(f.vertices) for f in h.data.polygons if all(any(grupos.get(g.group) == "body" for g in h.data.vertices[i].groups) for i in f.vertices)])
-    k = D.get("cabeza", 1); vs, fs = [], []; ojos = dibuja(np.array(OJOS)); C = FICHA.get("ceja", {})
+    k = D.get("cabeza", 1); vs, fs = [], []; ojos = dibuja(np.array(OJOS)); C = FICHA.get("ceja", {}); dentro = C.get("dentro", 0.44)
     alto, largo, grueso, arco, sube = (C.get(n, v) * k for n, v in (("alto", alto), ("largo", largo), ("grueso", grueso), ("arco", arco), ("sube", sube)))
     for e in ojos:
         s = np.sign(e[0]); b0 = len(vs); N = 16
         for i in range(N + 1):
-            u = i / N; x = e[0] + s * (u - 0.44) * largo; z = e[2] + alto + arco * np.sin(min(1, u * 1.25) * np.pi * 0.62) - 0.35 * arco * u * u + sube * (u - 0.4)
+            u = i / N; x = e[0] + s * (u - dentro) * largo; z = e[2] + alto + arco * np.sin(min(1, u * 1.25) * np.pi * 0.62) - 0.35 * arco * u * u + sube * (u - 0.4)
             g = grueso * (0.62 + 0.5 * np.sin(min(1.0, u * 2.2 + 0.25) * np.pi / 2)) * (1 - u ** 2.6) * np.sqrt(min(1, 0.12 + 7 * u)) + 0.0004
             for dz in (-1, -0.35, 0.35, 1):
                 hit = arbol.ray_cast(Vector((x, e[1] - 0.3, z + dz * g)), Vector((0, 1, 0)))[0]
@@ -286,9 +288,8 @@ for f in [] if VESTIR else sorted([*PIEZAS.rglob("targets/faceunits/*.target"), 
     d = objetivo(f)
     if d.any(): llave(f.stem, alisa(_dibuja(P0 + d)))
 if ESTUDIO:                                            # quién es: rasgos de MakeHuman como Shape Keys, con la misma deformación; alrededor del ojo no mueven nada (el globo es otra pieza)
-    sys.path.insert(0, str(Path(__file__).resolve().parent / "estudio")); import rasgos as RG
-    _o = dibuja(np.array(OJOS)); _l = np.linalg.norm(_o[0] - _o[1]) / 2; _w = suave(0.62, 1.7, np.min([np.linalg.norm(P1 - e, axis=1) for e in _o], axis=0) / _l)[:, None]
-    for n in [*RG.DE_MALLA, *RG.FORMAS]: llave("rasgo_" + n, P1 + (alisa(_dibuja(P0 + sum(v * objetivo(Path(TargetService.target_full_path(q.split("/")[-1]))) for q, v in RG.objetivos(n)))) - P1) * _w)
+    _o = dibuja(np.array(OJOS)); _l = np.linalg.norm(_o[0] - _o[1]) / 2; _e = np.min([np.linalg.norm(P1 - e, axis=1) for e in _o], axis=0) / _l; _w, _n = suave(0.62, 1.7, _e)[:, None], suave(0.5, 0.95, _e)[:, None]      # la nariz de las medidas, hasta más cerca del ojo: si no, el puente no se ensancha
+    for n in RG.de_malla(MEDIDOS): llave("rasgo_" + n, P1 + (alisa(_dibuja(P0 + sum(v * objetivo(Path(TargetService.target_full_path(q.split("/")[-1]))) for q, v in RG.objetivos(n, MEDIDOS)))) - P1) * (_n if MEDIDOS and n.startswith("nariz") else _w))
 
 # ---- 4b. el color de la cara: labios (los de la malla base), mejillas y punta de la nariz, en los vértices
 labios = np.zeros(len(P0)); labios[del_grupo("lips")] = 1
@@ -298,6 +299,8 @@ for e in dibuja(np.array(OJOS)):                       # el colorete: por fuera 
     rubor = np.maximum(rubor, np.exp(-((np.linalg.norm(d[:, [0, 2]] * [0.85, 1.15], axis=1) / (0.015 * k)) ** 2)) * (P1[:, 1] < e[1] + 0.02))
 capa = h.data.color_attributes.new(name="Color", type="FLOAT_COLOR", domain="POINT")      # r: labios · g: rubor
 capa.data.foreach_set("color", np.stack([labios, rubor, np.zeros(len(P0)), np.ones(len(P0))], axis=1).ravel())
+if ESTUDIO:                                            # dónde está la oreja: lo que mueve el rasgo que la sube entera. El pelo la rodea (pelo.py)
+    _q = np.linalg.norm(sum(objetivo(Path(TargetService.target_full_path(f"{l}-ear-trans-up"))) for l in "lr"), axis=1); h.data.attributes.new("oreja", "FLOAT", "POINT").data.foreach_set("value", (_q / _q.max()).astype(np.float32))
 
 # ---- 4c. los dientes y la lengua: los de la malla base, cada uno en su pieza y con sus gestos
 def aparte(nombre, gs, f=lambda p: p):

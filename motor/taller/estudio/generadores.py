@@ -7,7 +7,7 @@ import bpy
 import numpy as np
 
 from comun import lineal, malla, nodos, objeto, suave
-from formas import bulto, caja, material, tubo
+from formas import bulto, caja, cilindro, hueco, material, perfil, torno, tubo  # noqa: F401   (todas: un guion las usa como GE.torno, GE.perfil…)
 
 
 # ---- herramientas
@@ -87,6 +87,12 @@ def arbol(col, sitio, alto=5.0, az=None, color="#5d7f34"):
     t = junta("Tronco", col, tro); c = junta("Copa", col, cop, t); t.location = sitio; hoja = bpy.data.objects.get("Hoja suelta")
     if not hoja: hoja = malla("Hoja suelta", [(0, 0, 0), (0.035, 0.05, 0.012), (0, 0.13, 0), (-0.035, 0.05, 0.012)], [(0, 1, 2, 3)], col); hoja.location = (0, 0, -900)
     H = hoja.copy(); H.data = hoja.data.copy(); H.data.materials.clear(); H.data.materials.append(ho); col.objects.link(H); H.name = "Hoja de " + t.name; reparte(c, H, 260.0 / (alto / 5) ** 2, (0.7, 1.7), cae=1.6, junto=False); return t
+
+
+def de_una_pieza(t, col):
+    """Un árbol con sus hojas ya dentro de la malla: así se copia por el campo sin contar cada hoja en cada fotograma."""
+    c = next(o for o in t.children if o.name.startswith("Copa")); g = c.modifiers["Reparte"].node_group; n = nodos(g); s = next(x for x in g.nodes if x.type == "GROUP_OUTPUT"); de = s.inputs[0].links[0].from_socket
+    g.links.new(n("GeometryNodeRealizeInstances", _ent={0: de}).outputs[0], s.inputs[0]); return junta("Árbol de una pieza", col, [t, c])
 
 
 def reparte(o, que, densidad, escala=(0.7, 1.3), cae=0.12, junto=True, empinado=None, factor=None, semilla=0):

@@ -29,7 +29,7 @@ class Estimacion:
 
 @dataclass
 class Trabajo:
-    """Un render pedido. `estado`: pendiente · trabajando · hecho · fallo. `salida`: el mp4 al acabar."""
+    """Un render pedido. `estado`: pendiente (falta algo de quien lo encargó, como un permiso: lo dice `error`) · trabajando · hecho · fallo. `salida`: el mp4 al acabar."""
     id: str
     estado: str
     salida: Path | None = None
@@ -43,6 +43,7 @@ class ProveedorRender:
     clave: str = ""
     nombre: str = ""
     claves: tuple[str, ...] = ()            # las de herramientas/claves.py que necesita (no se leen aquí: se comprueba que estén)
+    estilos: tuple[str, ...] = ()           # los de formatos.ESTILOS que pinta: el estilo del encargo dice con qué proveedor se hace el vídeo
     capacidades = Capacidades()
 
     def admite(self, ancho: int, alto: int, duracion: float) -> str:

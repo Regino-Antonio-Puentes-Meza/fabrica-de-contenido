@@ -25,6 +25,8 @@ Eliges tú entre lo que sale: `sonido.py musica` y `efectos` dan candidatos, `--
    baja **uno** y reutilízalo: unos 8 a 12 ficheros distintos. Se buscan en inglés
    (`python herramientas/sonido.py efectos "whoosh" --max 1.5`), cortos (menos de 2 s; si no, `recorta`), y se bajan con un
    nombre que diga qué son (`--como silbido`).
+   En «3D realista», si alguien cava, `python herramientas/realista.py suena V` da cada golpe de pala y cada caída de tierra con
+   su segundo exacto: ese número va como `t` en vez de `palabra`. De los que se repiten, no pongas todos: el primero y los que se vean de cerca.
 3. **`V/sonido.json`** (su forma, en la ayuda de `mezcla.py`): la música y cada efecto con la `palabra` en la que cae (su
    índice `i`), y `antes: 0.05` si tiene que llegar un pelo antes que la palabra. La mezcla iguala cada efecto por lo
    fuerte que suena (no por su pico): con `db: 0` todos quedan a la par, unos 9 dB por debajo de la voz, sea un pop corto o

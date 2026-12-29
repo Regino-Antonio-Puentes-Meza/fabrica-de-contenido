@@ -2,8 +2,9 @@
 
 Esta carpeta es el sitio de lo que habla con servicios de fuera que **no son el núcleo** de la fábrica. Hoy contiene los
 **contratos**: lo que tiene que saber hacer un proveedor de render o un publicador para enchufarse sin tocar
-`fabrica.py`, la skill ni el panel. Ninguno habla todavía con un servicio real: el render de siempre (HyperFrames en
-vast.ai) sigue entrando por `herramientas/manos.py`, y publicar sigue siendo copiar y pegar desde la ficha del vídeo.
+`fabrica.py`, la skill ni el panel. Los dos proveedores de render que hay (HyperFrames y Blender) delegan en las
+herramientas de la fábrica, que es a quien siguen llamando la skill y `fabrica.py`; y publicar sigue siendo copiar y pegar
+desde la ficha del vídeo.
 
 La receta paso a paso para añadir uno está en `.claude/skills/dev-integracion/SKILL.md`.
 
@@ -24,14 +25,21 @@ preparado (`herramientas/publicacion.py prepara`).
 
 Un fichero por proveedor con una clase que hereda de `ProveedorRender` (`render/base.py`). Declara lo que sabe hacer
 (`capacidades`: tamaños, duración máxima, si pinta una escena de la fábrica o genera clips por su cuenta), cuánto
-costaría un vídeo (`estima`), si tiene sus claves (`listo`) y cómo se pide un render (`render`) y se sigue (`estado`).
+costaría un vídeo (`estima`), si tiene lo que necesita (`listo`) y cómo se pide un render (`render`) y se sigue (`estado`).
 
-- `hyperframes` es el de hoy, escrito como el primero del registro: delega en `herramientas/manos.py`.
+| Proveedor | Estilos | Dónde pinta | Delega en |
+|---|---|---|---|
+| `hyperframes` | 2D, 3D y 3D detallado | Una máquina de vast.ai, en minutos | `herramientas/manos.py` |
+| `blender` | 3D realista | En este equipo, gratis y en horas; o en varias máquinas de vast.ai a la vez (más cuanto más dura el vídeo), en minutos, con el permiso de quien encargó el vídeo | `herramientas/realista.py` (y él, en `cuadrilla.py` y `manos.py`) |
+
+- **Con cuál se hace un vídeo lo dice su estilo** (`estilos` en cada proveedor; cada estilo tiene uno solo): no hace falta
+  otro campo en el encargo. Lo que el director hace distinto va en la skill del estilo, que la carta de `fabrica.py` manda
+  cargar, y lo propio del proveedor, en su guía (`render/blender.GUIA.md`).
+- `render` puede volver `pendiente`: `blender` lo hace cuando hay que alquilar y falta el permiso, con el precio en
+  `detalle` y sin haber gastado nada.
 - Uno como Higgsfield (generación por solicitudes: se envía, se consulta el estado o llega un webhook, se descarga)
-  encaja en la misma forma. **Lo único que obliga a tocar una vez el núcleo**: las puertas 4 y 5 de la skill hablan de
-  platós y de three.js. Cuando haya un segundo proveedor que no pinte escenas, el encargo dirá cuál (`render` en
-  `encargo.json`) y la carta de `fabrica.py` mandará leer la guía del proveedor (`GUIA.md` junto a su fichero) en vez de
-  esas puertas. Después, añadir un tercero ya no toca nada.
+  encaja en la misma forma, como un estilo más: su línea en `ESTILOS` (`herramientas/formatos.py`), su skill en vez de las
+  puertas 4 y 5 (que hablan de platós y de three.js) y su párrafo en la carta de `fabrica.py`, como tiene `realista`.
 
 ## Publicadores (`integraciones/publicadores/`)
 

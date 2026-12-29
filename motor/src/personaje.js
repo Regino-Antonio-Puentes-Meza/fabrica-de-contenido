@@ -62,6 +62,7 @@
 // ESTADO (lo que cambia en el tiempo). Todo opcional.
 //   expresion: 'neutro'        ver EXPRESIONES
 //   boca: 0                    0..1 apertura al HABLAR (0 = la boca propia de la expresión)
+//   labios: null               [abre, ancho] al hablar con las letras (boca.js): abre 0 = los labios juntos; ancho < 1 = redonda. Manda sobre `boca`
 //   parpadeo: 0                0..1 (1 = ojos cerrados)
 //   mira: [0, 0]               −1..1 en x e y: desplaza los rasgos dentro de la cabeza (tres cuartos) y la mirada
 //   pose: 'abajo', poseDe: null, poseK: 1    pose actual, anterior y mezcla 0..1 (interpola manos y codos)
@@ -430,6 +431,7 @@ function leerEstado(e) {
   return {
     expresion: elegir(e.expresion, EXP, 'neutro'),
     boca: limitar(num(e.boca, 0), 0, 1),
+    labios: Array.isArray(e.labios) ? [limitar(num(e.labios[0], 0), 0, 1), limitar(num(e.labios[1], 1), 0.4, 1.3)] : null,
     parpadeo: limitar(num(e.parpadeo, 0), 0, 1),
     mx: limitar(num(m[0], 0), -1, 1), my: limitar(num(m[1], 0), -1, 1),
     pose: elegir(e.pose, POSE, 'abajo'),
@@ -1508,8 +1510,21 @@ function bocaAbierta(ctx, x, y, B, k, tinta) {
   ctx.strokeStyle = tinta; ctx.lineWidth = 3.5 * U; ctx.stroke();
 }
 
+/** Hablando con las letras: cada expresión conserva el gesto de su boca, que se cierra del todo (`abre` 0) y se redondea o se estira (`ancho`). */
+function bocaLetras(ctx, x, y, B, [abre, ancho], tinta) {
+  const w = B.w * ancho;
+  if (abre < 0.1) {                                  // los labios juntos: una raya con la curva de su gesto
+    const hw = w * U * 0.42, c = limitar((B.inf - 1.6 * B.sup) * 0.35, -3, 3.5) * U;
+    curva(ctx, x - hw, y - c * 0.5, x, y + c * 1.5, x + hw, y - c * 0.5, 3.7 * U, tinta);
+    return;
+  }
+  const f = Math.min(1, 0.6 + abre);                 // apenas abierta se le ve el hueco; con menos, la tinta de los dos labios se junta en una barra
+  bocaAbierta(ctx, x, y, { ...B, w, sup: B.sup * f, inf: B.inf * f }, abre, tinta);
+}
+
 function dibBoca(ctx, A, E, S, x, y) {
   const X = S.X, B = X.boca, tinta = A.tinta, u = U, gl = 3.7 * u, k = E.boca;
+  if (E.labios) { if (B.t === 'abierta') bocaLetras(ctx, x, y, B, E.labios, tinta); else bocaLetras(ctx, x + (B.dx || 0) * u, y, X.habla, E.labios, tinta); return; }
   if (k > 0.04) {                                    // hablando
     if (B.t === 'abierta') bocaAbierta(ctx, x, y, B, 0.55 + 0.5 * k, tinta);
     else bocaAbierta(ctx, x + (B.dx || 0) * u, y, X.habla, k, tinta);

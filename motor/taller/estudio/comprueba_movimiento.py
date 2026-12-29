@@ -2,6 +2,7 @@
 
     blender -b <obra.blend> --python motor/taller/estudio/comprueba_movimiento.py [-- suelo]     # «suelo»: el suelo es plano, a 0
 """
+import json
 import sys
 
 import bpy
@@ -21,17 +22,18 @@ H = ["DEF-foot.L", "DEF-foot.R", "DEF-toe.L", "DEF-toe.R", "DEF-spine", "DEF-han
 for f in range(1, N + 1):
     esc.frame_set(f); dg = bpy.context.evaluated_depsgraph_get()
     for g in gente: e = g.evaluated_get(dg); X[g.name][f - 1] = [e.matrix_world @ e.pose.bones[h].head for h in H]; AV[g.name][f - 1] = e.matrix_world.translation[:2]; RU[g.name][f - 1] = e.matrix_world.to_euler().z
-mira("hay alguien a quien medir", bool(gente))
+mira("hay alguien a quien medir", bool(gente)); QUIEN = {n: k for k, n in json.loads(esc.get("personajes", "{}")).items()}; TRABAJOS = json.loads(esc.get("trabajos", "{}"))
 for g in gente:
+    junto = np.ones(N - 1, bool); junto[[int(c) - 1 for c in TRABAJOS.get(QUIEN.get(g.name), {}).get("saltos", []) if 0 < c < N]] = False      # quien trabaja salta en el tiempo cuando cambia el plano: ahí no se compara
     p = X[g.name]; k = g["alto"] / 1.7; bola = p[:, 2:4]; tob = p[:, 0:2]; print(g.name); v = np.linalg.norm(np.diff(p[:, 4], axis=0), axis=1) * 30
     # apoyado: la bola del pie a su altura de reposo sobre lo más bajo que pisa cerca (una zancada: con menos, un pie en el aire parece apoyado)
     r = g.data.bones["DEF-toe.L"].head_local.z; sue = np.zeros((N, 2)) if plano else np.stack([[bola[max(0, i - 10):i + 11, e, 2].min() - r for e in (0, 1)] for i in range(N)]); ap = bola[:, :, 2] - sue - r < 0.006 * k; res = []
     for e in (0, 1):
-        q = ap[1:, e] & ap[:-1, e]; res += list(np.linalg.norm(np.diff(bola[:, e, :2], axis=0), axis=1)[q] * 1000)
+        q = ap[1:, e] & ap[:-1, e] & junto; res += list(np.linalg.norm(np.diff(bola[:, e, :2], axis=0), axis=1)[q] * 1000)
     res = np.array(res or [0]); mira("los pies apoyados no resbalan", np.percentile(res, 95) < 6 * k, f"{np.percentile(res, 95):.1f} mm por fotograma (el 95 %)")
     if plano: mira("no se hunden en el suelo", bola[:, :, 2].min() - r > -0.008, f"{1000 * (bola[:, :, 2].min() - r):.0f} mm")
     # tirones: cambios de velocidad de un fotograma a otro que un cuerpo no hace
-    for n, i, tope in (("la cadera", 4, 40), ("la cabeza", 7, 60), ("la mano izquierda", 5, 160), ("la mano derecha", 6, 160)): a = np.linalg.norm(np.diff(p[:, i], 2, axis=0), axis=1) * 900; mira(f"{n} no da tirones", np.percentile(a, 99) < tope * k, f"{np.percentile(a, 99):.0f} m/s² (el 99 %), en el {int(np.argmax(a)) + 2}")
+    for n, i, tope in (("la cadera", 4, 40), ("la cabeza", 7, 60), ("la mano izquierda", 5, 160), ("la mano derecha", 6, 160)): a = np.linalg.norm(np.diff(p[:, i], 2, axis=0), axis=1) * 900 * (junto[1:] & junto[:-1]); mira(f"{n} no da tirones", np.percentile(a, 99) < tope * k, f"{np.percentile(a, 99):.0f} m/s² (el 99 %), en el {int(np.argmax(a)) + 2}")
     rod = []
     for a, b, c in ((10, 8, 0), (11, 9, 1)): u, w = p[:, a] - p[:, b], p[:, c] - p[:, b]; rod.append(180 - np.degrees(np.arccos(np.clip((u * w).sum(1) / np.linalg.norm(u, axis=1) / np.linalg.norm(w, axis=1), -1, 1))))
     # erguida: quien anda apoya con la pierna casi recta y quien corre la dobla poco más; agachada, solo si se pide (sigiloso, miedo)
@@ -46,5 +48,5 @@ for g in gente:
         for e, l in enumerate(("izquierda", "derecha")):
             c0, r0, t0 = p[:, 10 + e, :2], p[:, 8 + e, :2], p[:, e, :2]; z = (p[:, 10 + e, 2] - p[:, 8 + e, 2]) / (p[:, 10 + e, 2] - p[:, e, 2]); s_ = r0 - c0 - (t0 - c0) * z[:, None]; do = np.linalg.norm(s_, axis=1) > 0.05 * k; q2 = q & do; gi = float(np.degrees(np.median(np.arctan2((s_ * de).sum(1), (s_ * fr).sum(1))[q2]))) if q2.any() else 0.0; mira(f"{que}, la rodilla {l} mira al frente", abs(gi) < 12, f"{gi:.0f}°")
     cerca = 100 * np.linalg.norm(p[:, 0, :2] - p[:, 1, :2], axis=1).min(); mira("los pies no se atraviesan", cerca > 8 * k, f"{cerca:.0f} cm entre tobillos como poco")
-    d = np.abs(np.diff(np.array(rod), axis=1)); q = int(np.argmax(d.max(axis=0))); mira("las rodillas no saltan", d.max() < 42, f"{d.max():.0f}° en un fotograma como mucho, en el {q + 2} ({np.round(np.array(rod)[int(np.argmax(d.max(axis=1))), max(0, q - 3):q + 5]).astype(int).tolist()}); se doblan hasta {np.max(rod):.0f}°")
+    d = np.abs(np.diff(np.array(rod), axis=1)) * junto; q = int(np.argmax(d.max(axis=0))); mira("las rodillas no saltan", d.max() < 42, f"{d.max():.0f}° en un fotograma como mucho, en el {q + 2} ({np.round(np.array(rod)[int(np.argmax(d.max(axis=1))), max(0, q - 3):q + 5]).astype(int).tolist()}); se doblan hasta {np.max(rod):.0f}°")
 print("COMPRUEBA:", "TODO BIEN" if not mal else f"FALLA: {mal}"); sys.exit(1 if mal else 0)

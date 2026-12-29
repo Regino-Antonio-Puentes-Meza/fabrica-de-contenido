@@ -10,11 +10,11 @@ import bpy
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import reparto as RP      # noqa: E402
+import escena as EE      # noqa: E402
 import variacion as V      # noqa: E402
 from comun import lineal      # noqa: E402
 
-J = json.loads(Path(sys.argv[sys.argv.index("--") + 1]).read_text(encoding="utf-8")); J.setdefault("personajes", []); J.setdefault("objetos", []); J.setdefault("multitud", {}); J = RP.une_2d(J); [p.setdefault("personaje_id", f"personaje_{i + 1}") for i, p in enumerate(J["personajes"])]; AQUI = Path(bpy.data.filepath).parent; INF = json.loads((AQUI / "informe.json").read_text(encoding="utf-8")); esc, O = bpy.context.scene, bpy.data.objects; mal = []
+J = EE.lee(sys.argv[sys.argv.index("--") + 1], []); [p.setdefault("personaje_id", f"personaje_{i + 1}") for i, p in enumerate(J["personajes"])]; AQUI = Path(bpy.data.filepath).parent; INF = json.loads((AQUI / "informe.json").read_text(encoding="utf-8")); esc, O = bpy.context.scene, bpy.data.objects; mal = []
 def mira(que, bien, dato=""):
     print(("  bien  " if bien else "  MAL   ") + que + (f" · {dato}" if dato != "" else ""))
     if not bien: mal.append(que)
@@ -25,8 +25,8 @@ mira("todo enlazado con ruta relativa y sin ficheros perdidos", all(l.filepath.s
 rigs = {k: O[n] for k, n in json.loads(esc.get("personajes", "{}")).items() if n in O}; mira("están todos los personajes", set(rigs) == {p["personaje_id"] for p in J["personajes"]}, list(rigs))
 for p in J["personajes"]:
     r = rigs[p["personaje_id"]]
-    for k, v in ((p["ropa"] if isinstance(p.get("ropa"), dict) else {}).get("estado") or {}).items():
-        esc.frame_set(1); a = r["estado_" + k]; esc.frame_set(esc.frame_end); b = r["estado_" + k]; q = v if isinstance(v, list) else [v, v]; mira(f"{p['personaje_id']}: {k} como pide el JSON", abs(a - q[0]) < 0.02 and abs(b - q[-1]) < 0.02, f"{a:.2f} → {b:.2f}")
+    for k, v in (p.get("estado") or (p["ropa"] if isinstance(p.get("ropa"), dict) else {}).get("estado") or {}).items():
+        esc.frame_set(1); a = r["estado_" + k]; esc.frame_set(esc.frame_end); b = r["estado_" + k]; q = v if isinstance(v, list) else [v, v]; ta = p["personaje_id"] in json.loads(esc.get("trabajos", "{}")); mira(f"{p['personaje_id']}: {k} como pide el JSON" + (", o más: lo que ensucia el trabajo" if ta else ""), a > q[0] - 0.02 and b > q[-1] - 0.02 and (ta or a < q[0] + 0.02 and b < q[-1] + 0.02), f"{a:.2f} → {b:.2f}")
     dg = bpy.context.evaluated_depsgraph_get(); pz = [o for o in O if o.type in ("MESH", "CURVES") and "estado_barro" in o and o.parent and not o.hide_viewport and (o.parent == r or o.parent.parent == r)]; mira(f"{p['personaje_id']}: su estado llega a cada pieza por drivers", pz and all(abs(o.evaluated_get(dg)["estado_" + k] - r["estado_" + k]) < 1e-3 for o in pz for k in ("barro", "mojado", "polvo")), f"{len(pz)} piezas")
     # su capa: lleva lo que dice el informe y nada más, y cada color llega a su pieza
     i = next(x for x in INF["personajes"] if x["id"] == p["personaje_id"]); k = i["capa"]; suyas = [o for o in O if o.get("pieza") and o.override_library and o.parent and (o.parent == r or o.parent.parent == r)]; mira(f"{i['id']}: lleva lo suyo y nada más", {o["pieza"] for o in suyas if not o.hide_render} == set(i["lleva"]) == set(V.piezas(k)), f"{len(i['lleva'])} de las {len(suyas)} de su armario"); piel = next(o for o in pz if o.name.startswith("piel"))
@@ -55,11 +55,16 @@ for f in fr:
     for e, c in hijos(): r = c.target.evaluated_get(dg); rel.setdefault(e.name, []).append(np.array(((r.matrix_world @ r.pose.bones[c.subtarget].matrix).inverted() @ e.evaluated_get(dg).matrix_world))[:3])
 for n, q in rel.items(): q = np.array(q); d = 1000 * np.linalg.norm(q[:, :, 3] - q[0, :, 3], axis=1).max(); mira(f"{n}: no se despega", d < 2, f"{d:.2f} mm en {len(q)} fotogramas")
 mira("cada cosa asignada a un personaje, sujeta", {o["objeto_id"] for o in J["objetos"] if o.get("asignado_a_personaje")} <= set(rel), list(rel))
-sec = J["camara"].get("secuencia") or [0]; mk = sorted(esc.timeline_markers, key=lambda m: m.frame); mira("un plano por cada cámara pedida", len(mk) == len(sec) and all(m.camera for m in mk), [f"{m.frame}: {m.camera.name}" for m in mk]); mira("la duración es la pedida", esc.frame_end == round(J["salida"]["duracion_segundos"] * 30), esc.frame_end); w, h = (int(v) for v in J["salida"]["resolucion"].split("x")); mira("la resolución es la pedida", (esc.render.resolution_x, esc.render.resolution_y) == (w, h))
+sec = J["camara"].get("secuencia") or [0]; mk = sorted(esc.timeline_markers, key=lambda m: m.frame); solos = not J["camara"] and "trabajos" in esc; mira("un plano por cada cámara pedida", (len(mk) == len(sec) or solos) and all(m.camera for m in mk), [f"{m.frame}: {m.camera.name}" for m in mk])      # sin pedir cámara, un trabajo pone sus planos
+if s := J["salida"].get("duracion_segundos"): mira("la duración es la pedida", esc.frame_end == round(s * 30), esc.frame_end)
+if s := J["salida"].get("resolucion"): mira("la resolución es la pedida", (esc.render.resolution_x, esc.render.resolution_y) == tuple(int(v) for v in s.split("x")))
 # la cámara ve al personaje: el rayo de la cámara a su pecho no choca con nada (la lluvia y la bruma no cuentan)
 for n in ("Lluvia", "Bruma", "Gota", "Salpicadura", "Multitud"):
     if n in O: O[n].hide_viewport = True
 for e, _ in hijos(): e.hide_viewport = True
+for t in json.loads(esc.get("trabajos", "{}")).values():
+    for n in (t["herramienta"], t["terrones"]):
+        if n in O: O[n].hide_viewport = True
 for o in O:
     if o.name.startswith(("Terron", "Tierra_removida", "Monton_")): o.hide_viewport = True
 if rigs:
@@ -67,6 +72,6 @@ if rigs:
     for f in fr:
         esc.frame_set(f); dg = bpy.context.evaluated_depsgraph_get(); m = [m for m in mk if m.frame <= f][-1]; a = m.camera.evaluated_get(dg).matrix_world.translation; b = P.evaluated_get(dg); b = b.matrix_world @ b.pose.bones["DEF-spine.003"].head; d = b - a; ve.append(not esc.ray_cast(dg, a, d.normalized(), distance=d.length - 0.35)[0]); cerca.append(d.length)
     mira("la cámara ve al protagonista", np.mean(ve) > 0.97, f"{np.mean(ve):.0%} del plano"); mira("la cámara no se le echa encima", min(cerca) > 1.0, f"de {min(cerca):.2f} a {max(cerca):.2f} m"); v = np.abs(np.diff(cerca)); mira("sin saltos dentro de un plano", np.sort(v)[-len(mk)] < 1.2 if len(v) > len(mk) else True, f"{np.sort(v)[-len(mk)]:.2f} m entre medidas")
-cl = V.limpio(J["escenario"]["clima"]["condicion"]); mira("llueve si, y solo si, lo pide", ("Lluvia" in O) == (cl in ("lluvia", "tormenta", "lluvioso")), cl)
+cl = J["escenario"].get("clima") or ""; cl = V.limpio(str(cl.get("condicion") or "" if isinstance(cl, dict) else cl)); mira("llueve si, y solo si, lo pide", ("Lluvia" in O) == (cl in ("lluvia", "tormenta", "lluvioso")), cl)
 if J["multitud"].get("activa"): u = INF["multitud"]; mira("la multitud, con gente distinta", u["personas"] >= 0.8 * J["multitud"].get("cantidad", 30) and u["cuerpos_distintos"] >= 6, u["personas"]); a, b = J["multitud"]["rango_seeds"]; mira("sus semillas, dentro del rango y sin repetir", all(a <= s < b for s in u["seeds"]) and len(set(u["seeds"])) == len(u["seeds"]))
 print("TODO BIEN" if not mal else f"FALLA: {mal}"); sys.exit(1 if mal else 0)

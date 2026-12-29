@@ -18,22 +18,23 @@ import rasgos as RG      # noqa: E402
 import variacion as V      # noqa: E402
 from comun import conductor, corto, lineal, propiedad, propiedad_color      # noqa: E402
 
-COLORES = {"piel": "El tono de piel", "labios": "Los labios", "pelo": "El pelo, las cejas y el bigote", "ojos": "El iris", "arriba": "La prenda de arriba, o la entera", "abajo": "El pantalón o la falda", "calzado": "El calzado", "segundo": "La camisa de debajo, el lazo o el cinturón", "gafas": "La montura", "tira": "La tira de botones"}
-NUMEROS = {"rubor": (1.0, "Lo sonrosado de las mejillas"), "canas": (0.0, "De 0 a 1, cuántas hebras blancas"), "con_pelo": (1.0, "0: calvo, sin la sombra del pelo en el cuero cabelludo"), "rayas": (0.0, "1: la prenda de arriba, a rayas con el segundo color")}
+COLORES = {"piel": "El tono de piel", "labios": "Los labios", "pelo": "El pelo, las cejas y el bigote", "puntas": "Las puntas del pelo", "cejas": "Las cejas, si no son del color del pelo", "ojos": "El iris", "arriba": "La prenda de arriba, o la entera", "abajo": "El pantalón o la falda", "calzado": "El calzado", "segundo": "La camisa de debajo, el lazo o el cinturón", "gafas": "La montura", "gorra": "La gorra", "tira": "La tira de botones", "barba": "La barba y el bigote con volumen"}
+NUMEROS = {"rubor": (1.0, "Lo sonrosado de las mejillas"), "canas": (0.0, "De 0 a 1, cuántas hebras blancas"), "canas_barba": (0.0, "Lo mismo, en la barba y el bigote"), "con_pelo": (1.0, "0: calvo, sin la sombra del pelo en el cuero cabelludo"), "rayas": (0.0, "1: la prenda de arriba, a rayas con el segundo color"), "barba": (0.0, "La sombra de una barba de unos días, de 0 a 1"), "raya": (0.55, "La línea de las pestañas: 0, sin ella; 1, ojos pintados"), "pelo_mojado": (0.0, "El pelo, mojado aunque lo demás esté seco"), "pelo_seco": (0.0, "Y al revés: seco aunque llueva"), "patillas": (0.0, "1: el pelo corto, con su sombra por delante de la oreja"), "labial": (0.52, "Cuánto tapa el color de los labios al de la piel; de 0,6 en adelante, labios bien rosados o pintados")}
 
 
 def en_rig(rig):
-    """Los parámetros, en el rig. Se pueden mover en cualquier escena que lo tenga enlazado (library override)."""
-    for n, que in COLORES.items(): propiedad_color(rig, "color_" + n, que + ". Con alfa 0, el de serie")
-    for n, (v, que) in NUMEROS.items(): propiedad(rig, n, v, 0, 1, que)
+    """Los parámetros, en el rig: los que le falten. Se pueden mover en cualquier escena que lo tenga enlazado (library override)."""
+    for n, que in COLORES.items(): "color_" + n in rig or propiedad_color(rig, "color_" + n, que + ". Con alfa 0, el de serie")
+    for n, (v, que) in NUMEROS.items(): n in rig or propiedad(rig, n, v, 0, 1, que)
 
 
 def _suyos(o):
     """Qué lee cada pieza: {propiedad suya: la del rig}."""
     p = (o.get("pieza") or "").split("|")[0]; tela = lambda c: {"color_tela": "color_" + c, "color_segundo": "color_segundo", **({"rayas": "rayas"} if c == "arriba" else {})}; pelo = {"color_pelo": "color_pelo", "canas": "canas"}
-    if p: return {"arriba": tela("arriba"), "entero": tela("arriba"), "cosido": tela("arriba"), "abajo": tela("abajo"), "calzado": tela("calzado"), "pelo": pelo, "bigote": pelo, "gafas": {"color_gafas": "color_gafas"}, "tira": {"color_tira": "color_tira"}}.get(p, {})
-    if o.name.startswith("piel"): return {**{q: q for q in ("color_piel", "color_labios", "rubor", "con_pelo")}, **pelo}
-    return pelo if o.name.startswith("Cejas") else {"color_ojos": "color_ojos"} if o.name.startswith("Iris") else {}
+    if p in ("barba", "bigote") and "|" in o["pieza"]: return {"color_pelo": "color_barba", "canas": "canas_barba"}
+    if p: return {"arriba": tela("arriba"), "entero": tela("arriba"), "cosido": tela("arriba"), "abajo": tela("abajo"), "calzado": tela("calzado"), "pelo": {**pelo, "color_puntas": "color_puntas", "pelo_mojado": "pelo_mojado", "pelo_seco": "pelo_seco"}, "gorra": {"color_gorra": "color_gorra"}, "bigote": pelo, "gafas": {"color_gafas": "color_gafas"}, "tira": {"color_tira": "color_tira", "color_tela": "color_arriba", "color_segundo": "color_segundo"}}.get(p, {})
+    if o.name.startswith("piel"): return {**{q: q for q in ("color_piel", "color_labios", "rubor", "con_pelo", "barba", "raya", "labial", "patillas")}, **pelo}
+    return {**pelo, "color_cejas": "color_cejas"} if o.name.startswith("Cejas") else {"color_ojos": "color_ojos"} if o.name.startswith("Iris") else {}
 
 
 def ata(o, rig):
@@ -46,10 +47,12 @@ def ata(o, rig):
 
 def aplica(rig, objetos, capa, mandos):
     """La capa, puesta. Vale en el .blend del personaje y en uno que lo tenga enlazado."""
-    lleva, pares = set(V.piezas(capa)), {c.split("§")[2] for c in V.parejas(capa)}; K = capa["colores"]; col = {"piel": capa["piel"], "labios": capa["labios"], "pelo": capa["pelo"]["color"], "ojos": capa["ojos"], "gafas": capa["gafas"], "tira": capa["ropa"]["tira"], **K}
+    lleva, pares = set(V.piezas(capa)), {c.split("§")[2] for c in V.parejas(capa)}; K = capa["colores"]; col = {"piel": capa["piel"], "labios": capa["labios"], "pelo": capa["pelo"]["color"], "puntas": capa["pelo"].get("puntas"), "cejas": capa["pelo"].get("cejas"), "ojos": capa["ojos"], "gafas": capa["gafas"], "gorra": capa.get("gorra"), "tira": None if capa["ropa"]["tira"] == "igual" else capa["ropa"]["tira"], **K}; col["barba"], canas_barba = V.vello(capa)
     for n in COLORES:
+        if "color_" + n not in rig: continue                   # un cuerpo hecho antes de que eso existiera: no lo lleva puesto
         for i, x in enumerate([*lineal(col[n])[:3], 1.0] if col.get(n) else [0.0] * 4): rig["color_" + n][i] = x
-    for n, v in (("rubor", capa["rubor"]), ("canas", capa["pelo"]["canas"]), ("con_pelo", float(bool(capa["pelo"]["peinado"]))), ("rayas", float(capa["rayas"]))): rig[n] = float(v)
+    for n, v in (("rubor", capa["rubor"]), ("canas", capa["pelo"]["canas"]), ("con_pelo", float(bool(capa["pelo"]["peinado"]))), ("rayas", float(capa["rayas"])), ("barba", capa.get("barba", 0.0)), ("pelo_mojado", max(0.0, capa["pelo"].get("mojado") or 0.0)), ("pelo_seco", max(0.0, -(capa["pelo"].get("mojado") or 0.0))), ("patillas", float(capa["pelo"]["peinado"] in V.CORTOS)), ("raya", capa.get("raya", 0.55)), ("labial", capa.get("labial", 0.52)), ("canas_barba", canas_barba)):
+        if n in rig: rig[n] = float(v)
     hay = {o["pieza"] for o in objetos if o.get("pieza")}
     if lleva - hay: raise SystemExit(f"a este cuerpo le falta en el armario: {sorted(lleva - hay)}")
     for o in objetos:
@@ -57,20 +60,23 @@ def aplica(rig, objetos, capa, mandos):
         if q: o.hide_viewport = o.hide_render = q not in lleva
         for m in o.modifiers:
             if m.name.startswith("Tapa ") or m.name.startswith("Par "): m.show_viewport = m.show_render = m.name[m.name.index(" ") + 1:] in {corto(c) for c in (lleva if m.name[0] == "T" else pares)}
-    for n in [*RG.DE_CAMPO, *RG.DE_MALLA, *RG.FORMAS]:
+    for n in RG.TODOS:
         if "rasgo_" + n in mandos: mandos["rasgo_" + n] = float(capa["rasgos"].get("rasgo_" + n, 0.0))
     rig.scale = (capa["altura"] or 1.0,) * 3; rig.update_tag(); mandos.update_tag()
 
 
-def _foto(rig, sal, nombre, cual, tam):
-    """Una foto de estudio: luz grande delante y a un lado, contraluz y fondo gris."""
+def _foto(rig, sal, nombre, cual, tam, lejos=1.15, jpg=False):
+    """Una foto de estudio: luz grande delante y a un lado, contraluz y fondo gris. La de la cara mira a la cabeza de verdad: el reposo la deja ladeada."""
     from mathutils import Vector
     esc = bpy.context.scene; k = rig.scale[0]; alto = rig["alto"] * k
     if not bpy.data.objects.get("Foto"):
         c = bpy.data.objects.new("Foto", bpy.data.cameras.new("Foto")); esc.collection.objects.link(c); esc.camera = c; w = esc.world or bpy.data.worlds.new("Foto"); esc.world = w; w.use_nodes = True; w.node_tree.nodes["Background"].inputs[0].default_value = (0.32, 0.34, 0.37, 1); w.node_tree.nodes["Background"].inputs[1].default_value = 0.55
         for n, p, e, t in (("Principal", (-1.6, -2.4, 2.4), 130, 1.4), ("Relleno", (2.2, -1.8, 1.5), 35, 2.0), ("Contra", (1.0, 2.2, 2.5), 110, 0.9)): l = bpy.data.lights.new(n, "AREA"); l.energy, l.size = e, t; o = bpy.data.objects.new(n, l); esc.collection.objects.link(o); o.location = p; o.rotation_euler = (Vector((0, 0, 1.2)) - Vector(p)).to_track_quat("-Z", "Y").to_euler()
         me = bpy.data.meshes.new("Suelo de foto"); me.from_pydata([(-9, -9, 0), (9, -9, 0), (9, 9, 0), (-9, 9, 0)], [], [(0, 1, 2, 3)]); esc.collection.objects.link(bpy.data.objects.new("Suelo de foto", me))
-    c = bpy.data.objects["Foto"]; cara = cual.startswith("cara"); mira = Vector((0, 0, alto * (0.915 if cara else 0.50))); d = {"perfil": (1, -0.05), "espalda": (0.25, 1)}.get(cual, (0.22, -1)); q = Vector((*d, 0)).normalized() * (1.15 if cara else 4.6 * k); c.location = mira + q + Vector((0, 0, 0.02 if cara else 0.25)); c.data.lens = 85 if cara else 70; c.rotation_euler = (mira - c.location).to_track_quat("-Z", "Y").to_euler(); r = esc.render; r.resolution_x, r.resolution_y, r.resolution_percentage = (tam, int(tam * (1.2 if cara else 1.9)), 100); r.filepath = str(sal / f"{nombre}-{cual}.png"); r.image_settings.file_format = "PNG"; bpy.ops.render.render(write_still=True); print("FOTO", r.filepath)
+    c = bpy.data.objects["Foto"]; cara = cual.startswith("cara"); h = rig.pose.bones["DEF-spine.006"]; mira = rig.matrix_world @ h.head.lerp(h.tail, 0.3) if cara else Vector((0, 0, alto * 0.50)); d = {"perfil": (1, -0.05), "espalda": (0.25, 1)}.get(cual, (0.22, -1)); q = Vector((*d, 0)).normalized() * (lejos if cara else 4.6 * k); c.location = mira + q + Vector((0, 0, 0.02 if cara else 0.25)); c.data.lens = 85 if cara else 70; c.rotation_euler = (mira - c.location).to_track_quat("-Z", "Y").to_euler(); r = esc.render; r.resolution_x, r.resolution_y, r.resolution_percentage = (tam, int(tam * (1.2 if cara else 1.9)), 100); r.filepath = str(sal / f"{nombre}-{cual}.{'jpg' if jpg else 'png'}"); r.image_settings.color_mode = "RGB"; r.image_settings.file_format = "JPEG" if jpg else "PNG"; r.image_settings.quality = 88 if jpg else 15
+    for p in r.bl_rna.properties.keys():                       # sin la ruta del .blend ni la fecha dentro del fichero
+        if p.startswith("use_stamp_"): setattr(r, p, False)
+    bpy.ops.render.render(write_still=True); print("FOTO", r.filepath)
 
 
 if __name__ == "__main__":

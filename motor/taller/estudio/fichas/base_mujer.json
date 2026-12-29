@@ -1,0 +1,37 @@
+{
+ "cuerpo": {
+  "gender": 0.0,
+  "age": 0.5,
+  "muscle": 0.45,
+  "weight": 0.48,
+  "proportions": 0.75,
+  "height": 0.5,
+  "cupsize": 0.25,
+  "firmness": 0.6,
+  "race": {"african": 0.33, "caucasian": 0.34, "asian": 0.33}
+ },
+ "dibujo": {"cabeza": 1.06, "ojos": [1.11, 1.07, 1.13], "nariz": 1.0, "boca": [1, 1, 1], "alisa": 0, "luzSuave": 0.12},
+ "rasgos": {
+  "head/head-age-decr": 0.25,
+  "mouth/mouth-upperlip-height-decr": 0.6,
+  "mouth/mouth-lowerlip-height-decr": 0.25,
+  "eyes/l-eye-bag-decr": 0.5,
+  "eyes/r-eye-bag-decr": 0.5,
+  "eyes/l-eye-eyefold-concave": 0.4,
+  "eyes/r-eye-eyefold-concave": 0.4,
+  "neck/neck-scale-horiz-decr": 0.15
+ },
+ "ropa": ["female_casualsuit01"],
+ "calzado": "shoes05",
+ "pelo": "long01",
+ "ceja": {"alto": 0.0125, "largo": 0.0325, "grueso": 0.0022, "arco": 0.0055, "sube": 0.001, "dentro": 0.4, "espesa": 0.6},
+ "colores": {"arriba": "#8b9bab", "abajo": "#2f4264"},
+ "pinta": {"piel": "#c99a78", "pelo": "#33190f", "ojos": "#4a2c19", "altura": 1.65},
+ "estudio": {
+  "rasgos": "medidos",
+  "peinado": "largo",
+  "iris": 0.48,
+  "gestos": {},
+  "sonrisa": {"mouthSmileLeft": 0.64, "mouthSmileRight": 0.61, "mouthUpperUpLeft": 0.54, "mouthUpperUpRight": 0.54, "mouthStretchLeft": 0.32, "mouthStretchRight": 0.32, "mouthDimpleLeft": 0.2, "mouthDimpleRight": 0.2, "cheekSquintLeft": 0.34, "cheekSquintRight": 0.34, "eyeSquintLeft": 0.13, "eyeSquintRight": 0.13, "jawOpen": 0.07}
+ }
+}

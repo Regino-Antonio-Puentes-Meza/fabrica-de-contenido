@@ -51,8 +51,10 @@ cualquier acento de su idioma.
 Arriba del menú se elige **quién habla** (y en cada perfil, el de partida):
 
 - **Narrador**: una voz cuenta la historia.
-- **Diálogo**: los personajes hablan entre ellos; una voz por personaje, al menos dos, con su nombre si quieres.
+- **Diálogo**: los personajes hablan entre ellos, cada uno con su voz.
 - **Diálogo con narrador**: la primera voz es la del narrador y las demás, de los personajes.
+
+En un diálogo no hace falta elegir voces: al que no tenga se le busca una de su sexo, su edad y su papel.
 
 Las elegidas salen numeradas abajo, y ahí se reordenan (↑) o se quitan (×). En un diálogo **habla cada voz elegida**: si el
 guion se deja una, el vídeo se para antes de gastar en voz y en imagen, y el agente arregla el guion.
@@ -90,7 +92,8 @@ python3 herramientas/voz.py videos/x --idioma es-MX --voz laura,ramon,alonso    
 ```
 
 Cada intervención es una llamada a Cartesia con la voz de su personaje (se guardan en `voz/turnos/` y solo se vuelve a pedir
-la que cambie). Se escribe `voz/turnos.json` con el `habla` de cada personaje, listo para el `actores` de los planos.
+la que cambie). `voz/palabras.json` dice de quién es cada palabra, y en la escena cada boca sigue solo las suyas
+(`python3 herramientas/labios.py videos/x` lo comprueba con el sonido).
 Detalle: `formato/CONTENIDOS.md` § Varios personajes.
 
 Lo que conviene saber:
@@ -98,10 +101,11 @@ Lo que conviene saber:
 - **Expresiones**: `[REINA · sorpresa] ¡¿Qué?!`, o `[risa]` dentro de la frase. Ponen la cara y el efecto del personaje. La
   emoción de la voz, Cartesia solo la atiende en inglés; en los demás idiomas entona según el texto. Para oírlo con tus
   voces: `python3 herramientas/voz.py emocion es-CO --voz catalina`.
-- Las voces de la casa por defecto son todas masculinas: para una pareja con contraste, elige una femenina.
+- Las voces de la casa son masculinas: son las del narrador. Un personaje habla con voz de mujer o de hombre, según lo que diga de él
+  `personajes.json`.
 - Cartesia no tiene un modo de diálogo en una sola petición; por eso es una llamada por intervención.
 
-### Estilo 2D, 3D o 3D detallado
+### Estilo 2D, 3D, 3D detallado o 3D realista
 
 Junto al modelo, en el Estudio y en cada perfil: **2D** son los personajes de dibujo de siempre; **3D**, los mismos personajes
 con cuerpo, que se giran, andan de perfil y se miran al hablar. El render cuesta lo mismo.
@@ -110,6 +114,11 @@ con cuerpo, que se giran, andan de perfil y se miran al hablar. El render cuesta
 gestos de cara y movimiento de verdad: andan, corren, se sientan, saltan y cogen cosas. Cada vídeo les cambia los colores de la
 piel, el pelo y la ropa, pero no inventa personajes nuevos: para un rey o un vikingo, mejor 2D o 3D. Es nuevo: aún no hay vídeos
 enteros medidos con él.
+
+**3D realista** son personas casi de verdad, con telas, luz y clima, y cualquiera que se describa con una frase. Lo pinta Blender, así que pide una
+máquina con tarjeta gráfica y paciencia: un minuto de vídeo son unas seis horas en una RTX 3050 de portátil (de 6 a 13 s por fotograma, según el plano), y la previa, una. O en máquinas
+alquiladas, varias a la vez (más cuanto más dura el vídeo) y con tu permiso: alrededor de media hora y de medio dólar, previa incluida. Se
+instala aparte (`motor/taller/estudio/LEEME.md`); donde no está, el panel lo dice. Aquí Key, Regi y los demás principales salen con su cara exacta.
 
 ### Lo que aprende la fábrica
 

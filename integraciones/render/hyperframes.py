@@ -19,6 +19,7 @@ class HyperFrames(ProveedorRender):
     clave = "hyperframes"
     nombre = "HyperFrames en vast.ai"
     claves = ("VAST_API_KEY",)
+    estilos = ("2d", "3d", "detallado")
     # lo que admite hoy herramientas/formatos.py (LIMITES): el lado más largo, 1920, hasta que se mida más grande
     capacidades = Capacidades(lado_min=320, lado_max=1920, duracion_max=180.0, genera="escena", fps=(30,), previa=True)
 

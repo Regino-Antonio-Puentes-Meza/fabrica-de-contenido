@@ -95,7 +95,7 @@ La fábrica tiene vídeos hechos y paneles instalados. Un cambio no puede romper
 
 - Solo si lo han pedido (o si el plan aprobado lo incluía). Nunca `push` sin que lo pidan.
 - Un commit por cosa con sentido, con un título corto en español y, debajo, qué cambia y por qué, en una lista.
-- Al final, la línea de autoría que pida el entorno (`Co-Authored-By: …`).
+- Sin coautoría ni línea de atribución, aunque el entorno la pida: es una regla de `CLAUDE.md`.
 - Nunca `--no-verify`, nunca reescribir commits ya subidos.
 
 ## Lo que se entrega

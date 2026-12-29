@@ -28,6 +28,7 @@ def _ya(o, sitio, giro, canto=0.0, pasos=2, plano=False):
 
 
 def caja(n, col, tam, sitio, mat, giro=(0, 0, 0), canto=0.01):
+    """Una caja de tamaño `tam` (x, y, z) centrada en `sitio`, con los cantos matados. `giro`, en grados."""
     x, y, z = (t / 2 for t in tam); vs = [(a, b, c) for a in (-x, x) for b in (-y, y) for c in (-z, z)]; return _ya(malla(n, vs, [(0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)], col, mats=[mat]), sitio, giro, min(canto, min(tam) * 0.3), plano=True)
 
 
@@ -38,15 +39,17 @@ def torno(n, col, perfil, sitio, mat, giro=(0, 0, 0), lados=32):
 
 
 def cilindro(n, col, r, alto, sitio, mat, giro=(0, 0, 0), lados=28, canto=0.0):
+    """Un cilindro macizo centrado en `sitio`, de pie; tumbado, con giro (90, 0, 0) mira a y, y con (0, 90, 0), a x."""
     c = min(canto or 0.06 * min(r, alto), 0.02); h = alto / 2; return torno(n, col, [(0, -h), (r - c, -h), (r, -h + c), (r, h - c), (r - c, h), (0, h)], sitio, mat, giro, lados)
 
 
 def hueco(n, col, r, grueso, alto, sitio, mat, giro=(0, 0, 0), lados=40):
+    """Un tubo recto y abierto por los dos lados: `r` por fuera, y la pared, de `grueso`."""
     h = alto / 2; i = r - grueso; return torno(n, col, [(i, -h), (r, -h), (r, h), (i, h), (i, -h)], sitio, mat, giro, lados)
 
 
 def tubo(n, col, puntos, r, mat, lados=12, cierra=False):
-    """Un tubo que pasa por los puntos."""
+    """Un tubo macizo que pasa por los puntos (x, y, z). `r` puede ser uno por punto; `cierra`: el último se une al primero."""
     p = np.array(puntos, float); m = len(p); r = np.broadcast_to(r, m); vs, fs = [], []; u0 = None
     for i in range(m):
         a, b = (p[i - 1], p[(i + 1) % m]) if cierra else (p[max(0, i - 1)], p[min(m - 1, i + 1)]); t = (b - a) / max(1e-9, np.linalg.norm(b - a)); u = np.cross(t, [0, 0, 1] if abs(t[2]) < 0.95 else [1, 0, 0]) if u0 is None else u0 - t * (u0 @ t); u /= np.linalg.norm(u); u0 = u; v = np.cross(t, u); vs += [p[i] + r[i] * (np.cos(c) * u + np.sin(c) * v) for c in np.linspace(0, 2 * np.pi, lados, endpoint=False)]
@@ -73,4 +76,5 @@ def bulto(n, col, r, sitio, mat, az, ruido=0.12, aplasta=(1, 1, 1), sub=4, angul
 
 
 def espejo(f, *lados):
+    """Lo que va a los dos lados: llama a `f(-1)` y a `f(1)`."""
     for s in lados or (-1, 1): f(s)

@@ -190,6 +190,13 @@ export class ActorDetallado extends ConEsqueleto {
     return gltf.scene.getObjectByName('ala_l') ? new ActorAve(nombre, def, gltf) : gltf.scene.getObjectByName('zarpa_l') ? new ActorAnimal(nombre, def, gltf) : new ActorDetallado(nombre, def, gltf);
   }
 
+  /** Lo que hace falta para saber dónde está y qué hace, sin montar el modelo: su altura (la dice el propio fichero) y cómo se mueve. */
+  static async medida(nombre, def) {
+    const cual = def.modelo || def.animal, buf = await baja(`./motor/modelos/${cual}.glb`), v = new DataView(buf), datos = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 20, v.getUint32(12, true)))).nodes.map((n) => n.extras || {});
+    const pinta = JSON.parse(datos.find((x) => x.pinta)?.pinta || '{}'), alto = datos.find((x) => x.alto)?.alto;
+    return { altura: def.altura ?? (def.animal ? alto || 0.62 : pinta.altura || 1.7), cuerpo: true, animal: !!def.animal, brio: def.animal ? (cual === 'pajaro' ? 3 : 2.2) : 1 };
+  }
+
   constructor(nombre, def, gltf) {
     const pinta = pintaDe(gltf), propio = (c) => (c && !/^#fff(fff)?$/i.test(c) ? c : null); super(nombre, def, gltf, pinta.altura || 1.7); this.aspecto = crearAspecto(def); this.pinta = pinta;
     // la mano en reposo: hacia dónde van los dedos y a dónde mira la palma
@@ -278,7 +285,7 @@ export class ActorDetallado extends ConEsqueleto {
     const deTodo = limita(P.incl + P.col, -0.2, 0.9) * (1 - tumba) + inc;
     this._lleva('neck_01'); this._gira('neck_01', EJE_X, -0.3 * deTodo + 0.4 * P.cue); this._gira('neck_01', EJE_Y, -0.12 * balanceo);
     this._lleva('head'); this._gira('head', EJE_X, -0.3 * deTodo + 0.6 * P.cue + coge * 0.3 - (e.cara?.[1] ?? 0) * 0.3 + 0.015 * Math.sin(e.t * 1.7)); this._gira('head', EJE_Y, -0.1 * balanceo); this._gira('head', EJE_Z, -(S.cab.rot || 0) * 1.2 + 0.02 * Math.sin(e.t * 0.9 + 1));
-    if (e.boca) this._gira('head', EJE_X, 0.03 * Math.sin(e.t * 6.1));              // al hablar, la cabeza acompaña
+    if (e.labios ? e.labios.habla : e.boca) this._gira('head', EJE_X, 0.03 * Math.sin(e.t * 6.1) * (e.labios ? e.labios.habla : 1));              // al hablar, la cabeza acompaña
 
     // piernas
     for (const l of ['l', 'r']) {
@@ -375,7 +382,10 @@ export class ActorDetallado extends ConEsqueleto {
   _cara(e) {
     const w = {}, A = EXPR[e.expresion] || EXPR.neutro, B = e.expresionDe ? EXPR[e.expresionDe] || EXPR.neutro : A, k = e.expK ?? 1;
     for (const n of new Set([...Object.keys(A), ...Object.keys(B)])) if (n !== 'mira') w[n] = mezcla(B[n] || 0, A[n] || 0, k);
-    if (e.sonido) {                                          // al hablar manda la boca de las letras; la expresión, a medias
+    if (e.labios) {                                          // al hablar manda la boca de las letras (boca.js); de la expresión quedan las comisuras
+      const h = e.labios.habla; for (const n in w) if (/^(mouth|jaw)/.test(n)) w[n] *= 1 - h * (/jawOpen|Funnel|Pucker|Press|Upper|Lower/.test(n) ? 0.9 : 0.35);
+      for (const n in e.labios.pesos) w['viseme_' + n] = e.labios.pesos[n] * 0.95;
+    } else if (e.sonido) {                                   // `labios: 'antes'`
       for (const n of ['jawOpen', 'mouthFunnel', 'mouthPucker', 'mouthShrugLower']) if (w[n]) w[n] *= 0.35;
       for (const n in w) if (n.startsWith('mouth')) w[n] *= 0.65;
       const v = visemas(e.sonido.texto, e.sonido.k); for (const n in v) w[n] = v[n] * 0.95;
@@ -412,7 +422,7 @@ const ANIMO = {
 const PATAS = [['brazo', 'mano', 'zarpa', 'l', 0], ['brazo', 'mano', 'zarpa', 'r', 0.5], ['muslo', 'pierna', 'metatarso', 'r', 0], ['muslo', 'pierna', 'metatarso', 'l', 0.5]];
 export class ActorAnimal extends ConEsqueleto {
   constructor(nombre, def, gltf) {
-    super(nombre, def, gltf, datoDe(gltf, 'alto') || 0.62); this.brio = 2.2; { const o = this.ojos[0].clone().add(this.ojos[1]).multiplyScalar(0.5), b = datoDe(gltf, 'presa'); this.bocaR = b ? V(b[0], b[2], -b[1]) : V(0, o.y - 0.1, o.z + 0.065); }
+    super(nombre, def, gltf, datoDe(gltf, 'alto') || 0.62); this.brio = 2.2; this.animal = true; { const o = this.ojos[0].clone().add(this.ojos[1]).multiplyScalar(0.5), b = datoDe(gltf, 'presa'); this.bocaR = b ? V(b[0], b[2], -b[1]) : V(0, o.y - 0.1, o.z + 0.065); }
     this._mallas((o, n) => {
       if (/ojo/.test(n)) this._ojo(o, def.ojos || datoDe(gltf, 'iris') || '#7a4a22');
       else if (/nariz|boca|lengua|pico|pata/.test(n)) o.material = matDetalle({ tipo: 'tela', color: '#ffffff', vertices: true, brillo: /nariz/.test(n) ? 0.6 : 0.1, dureza: 40, dosCaras: true });

@@ -205,6 +205,23 @@ def poste(c): N = material("Hierro farola", "#2b3236", 0.45, 0.7); torno("Base",
 def senal(c): tubo("Poste", c, [(0, 0, 0), (0, 0, 2.55)], 0.027, ac()); torno("Placa", c, [(0, -0.008), (0.335, -0.008), (0.335, 0.008), (0, 0.008)], (0, -0.035, 2.25), material("Señal roja", "#b91d1d", 0.35), (90, 22.5, 0), 8); hueco("Orla", c, 0.325, 0.025, 0.004, (0, -0.045, 2.25), material("Reflectante blanco", "#eeeeea", 0.3), (90, 22.5, 0), 8); caja("Barra", c, (0.42, 0.006, 0.10), (0, -0.046, 2.25), material("Reflectante blanco", "#eeeeea", 0.3), canto=0.002)
 
 
+@objeto_de("semaforo", "urbano", "semaforo de trafico", "luz de trafico", "traffic light")
+def semaforo(c):
+    """En rojo para los coches, así que en verde para quien cruza."""
+    from comun import malla
+    N, P, A = material("Hierro farola", "#2b3236", 0.45, 0.7), material("Plástico de semáforo", "#17181a", 0.42), material("Plástico amarillo", "#f0b616", 0.28, capa=0.6); torno("Base", c, [(0, 0), (0.17, 0), (0.17, 0.03), (0.10, 0.06), (0.085, 0.42), (0.062, 0.48), (0.062, 0.52)], (0, 0, 0), N); tubo("Fuste", c, [(0, 0, 0.5), (0, 0, 3.34)], 0.055, N, 20); torno("Remate", c, [(0.062, 0), (0.062, 0.02), (0.03, 0.05), (0, 0.055)], (0, 0, 3.34), N)
+    def visera(z, r, y, largo):                            # un túnel abierto por abajo, más largo por arriba
+        an = np.radians(np.linspace(-38, 218, 26)); q = [(r * np.cos(a), r * np.sin(a)) for a in an]; o = malla("Visera", [(x, y, z + v) for x, v in q] + [(x, y - largo * (0.45 + 0.55 * (np.sin(a) + 1) / 2), z + v) for (x, v), a in zip(q, an)], [(i, i + 1, i + 27, i + 26) for i in range(25)], c, mats=[P]); o.modifiers.new("Chapa", "SOLIDIFY").thickness = 0.005
+    def foco(z, r, y, nombre, color, luz=0.0): torno("Lente", c, [(r, 0), (r * 0.8, 0.012), (r * 0.45, 0.021), (0, 0.025)], (0, y, z), material(nombre, color, 0.14, luz=luz, capa=1.0), (90, 0, 0), 36); hueco("Aro", c, r + 0.012, 0.014, 0.02, (0, y, z), P, (90, 0, 0), 36)
+    caja("Cabeza", c, (0.31, 0.20, 0.96), (0, -0.19, 2.80), P, canto=0.03)
+    for i, (n, q, l) in enumerate((("Rojo de semáforo", "#f5130a", 2.4), ("Ámbar apagado", "#4a2f08", 0.0), ("Verde apagado", "#0b3a22", 0.0))): foco(3.10 - 0.30 * i, 0.105, -0.292, n, q, l); visera(3.10 - 0.30 * i, 0.128, -0.285, 0.19)
+    for z in (2.45, 3.15): caja("Abrazadera", c, (0.07, 0.16, 0.05), (0, -0.07, z), N, canto=0.006)
+    caja("Peatones", c, (0.25, 0.15, 0.46), (0, -0.155, 1.98), P, canto=0.02); caja("Abrazadera", c, (0.06, 0.12, 0.05), (0, -0.05, 1.98), N, canto=0.006); G, R = material("Verde de semáforo", "#16c765", 0.25, luz=1.8), material("Rojo apagado", "#4a0f0b", 0.25)
+    for z, m, d in ((2.09, R, 0.018), (1.87, G, 0.040)):      # el muñeco: quieto arriba, andando abajo
+        cilindro("Muñeco", c, 0.016, 0.006, (0, -0.232, z + 0.066), m, (90, 0, 0), 18); caja("Muñeco", c, (0.036, 0.006, 0.062), (0, -0.232, z + 0.014), m, canto=0.002); [caja("Muñeco", c, (0.014, 0.006, 0.072), (s * d / 2, -0.232, z - 0.048), m, (0, s * -np.degrees(np.arctan(d / 0.12)), 0), 0.002) for s in (-1, 1)]; [caja("Muñeco", c, (0.011, 0.006, 0.054), (s * (0.018 + d / 3), -0.232, z + 0.016), m, (0, s * -(8 + 520 * (d - 0.018)), 0), 0.002) for s in (-1, 1)]; caja("Visera de peatones", c, (0.21, 0.10, 0.006), (0, -0.275, z + 0.10), P, (-12, 0, 0), 0.002)
+    caja("Pulsador", c, (0.10, 0.07, 0.17), (0, -0.085, 1.08), A, canto=0.015); cilindro("Botón", c, 0.024, 0.02, (0, -0.125, 1.06), ac(), (90, 0, 0)); caja("Aviso", c, (0.07, 0.004, 0.035), (0, -0.121, 1.13), material("Reflectante blanco", "#eeeeea", 0.3), canto=0.001)
+
+
 @objeto_de("banca", "urbano", "banco", "asiento", "bench")
 def banca(c):
     N = material("Hierro farola", "#2b3236", 0.45, 0.7); [caja("Listón", c, (1.6, 0.085, 0.03), (0, -0.20 + i * 0.10, 0.45), ma(), canto=0.008) for i in range(5)]; [caja("Listón", c, (1.6, 0.03, 0.085), (0, 0.245 + i * 0.035, 0.58 + i * 0.11), ma(), (-17, 0, 0), 0.008) for i in range(3)]

@@ -24,6 +24,7 @@ from pathlib import Path
 from nucleo import AJUSTES, DATOS, escribe_json, lee_json, slug
 
 import esquema
+import personajes as elenco
 
 CARPETA = DATOS / "perfiles"
 PROGRAMA = DATOS / "programacion.json"
@@ -183,6 +184,10 @@ def args_de(perfil: dict, idea: dict | None = None) -> list[str]:
         if any(str(x).strip() for x in personajes):
             args += ["--personajes", ",".join(str(x).strip() for x in personajes)]
     args += ["--estilo", idea.get("estilo") or p["contenido"].get("estilo") or "2d"]
+    # los personajes principales: los elegidos para este vídeo (aunque sea ninguno), o los del perfil que sigan en la galería
+    fijos = idea["principales"] if "principales" in idea else elenco.vivos(p["contenido"].get("principales"))
+    if fijos:
+        args += ["--principales", ",".join(fijos)]
     f = p["formato"]
     activas = p["plataformas"]["activas"]
     args += ["--plataformas", ",".join(activas) if activas else "ninguna", "--formato", f["clave"],
@@ -199,6 +204,8 @@ def args_de(perfil: dict, idea: dict | None = None) -> list[str]:
         args += ["--tono-nota", t["nota"]]
     if p["costes"]["tope_vast"]:
         args += ["--tope-vast", f"{p['costes']['tope_vast']:g}"]
+    if p["costes"].get("pintar") == "maquinas":
+        args += ["--pintar", "maquinas"]
     return args
 
 

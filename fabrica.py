@@ -5,15 +5,21 @@
                                      [--esfuerzo low|medium|high]   (alto, si no se dice)
                                      [--modo-voces narrador|dialogo|dialogo_narrador --personajes "Mateo,Lucía"]   quién habla:
                                          un narrador (la 1.ª voz de --voz), un diálogo (una voz por personaje, en orden) o un
-                                         narrador (la 1.ª) y los personajes (las demás); los nombres, opcionales, en el orden de sus voces
-                                     [--estilo 2d|3d]   el estilo de la imagen (2d, el de siempre; 3d, dibujos animados 3D)
+                                         narrador (la 1.ª) y los personajes (las demás); los nombres, opcionales, en el orden de sus
+                                         voces. Sin voz, a cada personaje se le elige la suya al grabar (herramientas/voces.py)
+                                     [--estilo 2d|3d|detallado|realista]   el estilo de la imagen (2d, el de siempre; los demás, en
+                                         `python herramientas/formatos.py`)
                                      [--plataformas youtube,tiktok,instagram,facebook|ninguna]   dónde se publicará (las cuatro)
                                      [--formato vertical|horizontal|cuadrado|retrato|libre --ancho 1920 --alto 1080]
                                      [--duracion-max 59.5]   el tope (con plataformas, 59,5 como mucho: vertical y < 60 s)
                                      [--contenido historia|explicacion|anuncio|presentacion|propio --descripcion "<cómo>"]
                                      [--tono jugueton|serio|epico|didactico|cercano|misterio --tono-nota "<matiz>"]
+                                     [--principales key,regi]   los personajes principales que salen (los de la galería, o uno nuevo sin guardar,
+                                         por su id: `python herramientas/principales.py`). Su copia queda en el encargo
                                      [--perfil <fichero.json>]   lo fijo del canal: {id, nombre, publicar: {youtube: {hashtags, firma}}}
                                      [--tope-vast 1.5]   lo más que puede gastar en máquinas alquiladas (en dólares)
+                                     [--pintar aqui|maquinas]   en «3D realista», dónde se pinta: en este equipo (gratis, horas) o en
+                                                         máquinas alquiladas, que antes de alquilar piden permiso en el panel
         (los formatos, contenidos y tonos, y las cifras que salen de ellos: python herramientas/formatos.py)
         crea videos/<nombre>/ con su encargo y su escena (una copia del motor y la plantilla). El modelo queda en el encargo:
         el vídeo entero (subagentes incluidos) se hace con él, y quien lo retome sigue con el mismo
@@ -47,6 +53,9 @@ El agente trabaja con la skill `.claude/skills/short-animado` (el procedimiento)
 `motor/API.md` (el motor), y con las herramientas de `herramientas/` (voz, sonido, fotos, manos, mezcla, hoja). No pregunta
 nada: decide con lo que dice la skill y lo deja todo apuntado en `videos/<nombre>/INFORME.md`.
 
+Un vídeo en «3D realista» lo pinta Blender y son horas. El agente deja pedido el render (`herramientas/realista.py render`) y acaba su
+turno; `producir` lo pinta sin nadie delante, que no gasta cupo, y vuelve a llamar al agente con el vídeo hecho.
+
 La cuenta de Claude: la de `--cuenta` (una carpeta de configuración del CLI); si no, las de FABRICA_CUENTAS (varias, separadas
 por `;`), y si no, la del CLI tal cual esté (en la VPS, la del usuario) o, en el PC del dueño, la de la rotación
 (C:\\Servidor\\cuentas-claude\\activa). Si una se queda sin cupo de ese modelo, se sigue con la siguiente.
@@ -60,6 +69,7 @@ servidor), el panel lo vuelve a lanzar a esa hora. Borrar `espera.json` es «int
 """
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
@@ -88,9 +98,12 @@ ESFUERZOS = ("low", "medium", "high")        # el `--effort` de cada sesión; el
 # solo en el PC del dueño (Windows): fuera, sería una ruta relativa a la carpeta en curso, y mirarla puede dar un error
 ROTACION = Path(r"C:\Servidor\cuentas-claude") if os.name == "nt" else Path("/nonexistent/cuentas-claude")
 import aprendizaje  # noqa: E402
+import despierto  # noqa: E402
 import formatos  # noqa: E402
 import idiomas  # noqa: E402
+import principales  # noqa: E402
 import publicacion  # noqa: E402
+import voces  # noqa: E402
 IDIOMAS = {k: i["guion"] for k, i in idiomas.IDIOMAS.items()}     # todos los acentos (herramientas/idiomas.py)
 # lo que desviaría al CLI fuera de la cuenta elegida (lo que hereda de la app de escritorio o de otra sesión)
 FUERA = re.compile(r"^(ANTHROPIC_|CLAUDE_|CLAUDECODE$)")
@@ -105,6 +118,11 @@ ESPERA = "espera.json"                 # el vídeo, en espera de que vuelva el u
 MARGEN_ESPERA = float(os.environ.get("FABRICA_ESPERA_MARGEN", "90"))     # segundos de más tras la hora de reinicio
 PASO_ESPERA = float(os.environ.get("FABRICA_ESPERA_PASO", "30"))         # cada cuánto se mira si hay que seguir
 MAX_ESPERAS = 60                       # por vídeo: de sobra para una semana entera de ventanas de 5 horas
+PEDIDO = "renders/realista/pedido.json"     # «3D realista»: el render que ha pedido el director (herramientas/realista.py) y pinta `_pinta`
+MAX_PINTADAS = 12                      # por lanzamiento: con más, algo da vueltas
+SILENCIO_PINTANDO = 2700               # segundos sin decir nada con los que se da por colgado (unir un minuto de vídeo son dos o tres)
+SIN_PERMISO = 4                        # con lo que sale realista.py si falta que dejen alquilar (su PERMISO)
+PRESUPUESTO = "renders/realista/presupuesto.json"     # y dónde deja lo que costaría, que es lo que pregunta el panel
 MAX_SIN_HORA = 6                       # esperas seguidas sin saber cuándo vuelve (10, 20, 30 min…) antes de rendirse
 
 
@@ -157,8 +175,8 @@ def nuevo() -> int:
     estilo = _arg("--estilo") or "2d"
     if estilo not in formatos.ESTILOS:
         sys.exit(f"--estilo: {', '.join(formatos.ESTILOS)}")
-    if not formatos.ESTILOS[estilo]["disponible"]:
-        sys.exit(f"--estilo {estilo}: todavía no se puede (docs/PLAN-DE-TRABAJO.md)")
+    if not (este := formatos.estilos()[estilo])["disponible"]:
+        sys.exit(f"--estilo {estilo}: {este['falta'] or 'todavía no se puede (docs/PLAN-DE-TRABAJO.md)'}")
     perfil = {}
     if _arg("--perfil"):                            # lo que el panel copia del perfil del canal (una instantánea)
         try:
@@ -168,6 +186,15 @@ def nuevo() -> int:
         if not isinstance(perfil, dict):
             sys.exit("--perfil: tiene que ser un objeto JSON")
     tope_vast = _num(_arg("--tope-vast"))
+    pintar = _arg("--pintar", "aqui") or "aqui"
+    if pintar not in ("aqui", "maquinas"):
+        sys.exit("--pintar: aqui o maquinas")
+    try:
+        # los elegidos y los que se nombran (en la idea o entre los que hablan); en un diálogo, cada uno con su voz en este idioma
+        elenco = principales.para_video((_arg("--principales") or "").split(","), f"{_arg('--idea') or ''} · {', '.join(personajes)}",
+                                        idioma if modo_voces != "narrador" else "")
+    except ValueError as e:
+        sys.exit(f"--principales: {e}")
     video = VIDEOS / nombre
     if (video / "encargo.json").exists():
         sys.exit(f"{video} ya existe")
@@ -192,12 +219,15 @@ def nuevo() -> int:
                "contenido": {"tipo": contenido, "descripcion": descripcion},
                "tono": {"clave": tono, "nota": (_arg("--tono-nota") or "").strip()[:300]},
                "voz": _arg("--voz") or "", "voces": formatos.reparto(modo_voces, voces, personajes), "estilo": estilo,
+               "principales": elenco,              # quiénes son y cómo se ponen en la escena, copiados (herramientas/principales.py)
                "modelo": _arg("--modelo", MODELO) or MODELO, "esfuerzo": _arg("--esfuerzo", "high") or "high",
                "plataformas": plataformas,
                "publicar": {k: v for k, v in (perfil.get("publicar") or {}).items() if k in plataformas and isinstance(v, dict)},
                "perfil": {k: perfil[k] for k in ("id", "nombre") if isinstance(perfil.get(k), str)},
                # lo más que puede gastar este vídeo en máquinas alquiladas (manos.py no alquila por encima); 0: sin tope propio
                "tope_vast": round(tope_vast, 2) if tope_vast and tope_vast > 0 else 0,
+               # «3D realista»: dónde se pinta. En máquinas, no se alquila ninguna hasta que quien encarga deja gastar (`permiso_vast`)
+               **({"pintar": pintar} if estilo == "realista" else {}),
                "creado": datetime.now().strftime("%Y-%m-%d %H:%M")}
     if encargo["modelo"] not in MODELOS:
         sys.exit(f"--modelo: {', '.join(MODELOS)}")
@@ -215,6 +245,12 @@ def _monta_escena(video: Path) -> bool:
     """La escena del vídeo: la plantilla del motor y una copia del motor dentro (lo que viaja a la máquina alquilada). El
     motor se copia, no se enlaza: el vídeo se puede volver a renderizar aunque el motor cambie después."""
     escena = video / "escena"
+    if formatos.reglas(video)["estilo"] == "realista":       # la pinta Blender (herramientas/realista.py): del motor solo usa los subtítulos
+        for c in ("actos", "platos"):
+            (escena / c).mkdir(parents=True, exist_ok=True)
+        for c in ("src", "vendor", "fuentes"):
+            shutil.copytree(MOTOR / c, escena / "motor" / c, dirs_exist_ok=True)
+        return True
     plantilla = MOTOR / "plantilla"
     if not (plantilla / "index.html").is_file():
         return False
@@ -233,9 +269,13 @@ def _monta_escena(video: Path) -> bool:
     return True
 
 
+def _escena_montada(video: Path) -> bool:
+    return any((video / "escena" / f).is_file() for f in ("index.html", "motor/src/subtitulos.js"))
+
+
 def _pon_tamano(video: Path) -> None:
-    """El tamaño (y el estilo) del encargo en la página de la escena (la plantilla viene en 1080x1920): lo que leen el motor, el render
-    y el banco de fotos. Un encargo de antes, sin formato, se queda en vertical."""
+    """El tamaño, el estilo y el idioma del encargo en la página de la escena (la plantilla viene en 1080x1920): lo que leen el motor, el
+    render y el banco de fotos. Un encargo de antes, sin formato, se queda en vertical."""
     pagina = video / "escena" / "index.html"
     if not pagina.is_file():
         return
@@ -247,6 +287,10 @@ def _pon_tamano(video: Path) -> None:
     t = re.sub(r' data-estilo="\w+"', "", t)
     if r["estilo"] != "2d":
         t = t.replace(' data-width="', f' data-estilo="{r["estilo"]}" data-width="', 1)
+    # y su idioma: con él lee las letras quien habla (motor/src/boca.js)
+    t = re.sub(r' data-idioma="[\w-]*"', "", t)
+    if (idioma := r["idioma"]):
+        t = t.replace(' data-width="', f' data-idioma="{idioma}" data-width="', 1)
     pagina.write_text(t, encoding="utf-8")
 
 
@@ -256,9 +300,9 @@ def _hito(video: Path, puerta: int) -> bool:
     """Si lo que deja esa puerta de la skill está en la carpeta del vídeo."""
     n = video.name
     que = {1: ["investigacion.md"], 2: ["guion.txt", "guion.md"], 3: ["voz/voz.wav", "voz/palabras.json"], 4: ["planos.md"],
-           5: ["escena/historia.js", "escena/reparto.js"], 6: ["sonido.json", "audio/mezcla.wav"], 7: ["renders/previa.mp4"],
+           5: [], 6: ["sonido.json", "audio/mezcla.wav"], 7: ["renders/previa.mp4"],
            8: [f"renders/{n}.mp4", "INFORME.md"]}[puerta]
-    if puerta == 5 and not list((video / "escena" / "actos").glob("*.js")):
+    if puerta == 5 and not formatos.escena_hecha(video):
         return False
     if puerta == 7 and not list(video.glob("critica*.json")):
         return False
@@ -310,6 +354,7 @@ def _entorno(cuenta: Path | None, modelo: str = MODELO) -> dict:
     env["ANTHROPIC_SMALL_FAST_MODEL"] = modelo
     env["BASH_DEFAULT_TIMEOUT_MS"] = "600000"
     env["BASH_MAX_TIMEOUT_MS"] = "3000000"
+    env["FABRICA_PINTA_LUEGO"] = "1"            # un render de horas de «3D realista» se deja pedido: lo pinta `_pinta` al acabar la sesión
     return env
 
 
@@ -319,31 +364,54 @@ def _carta_voces(e: dict, rel: str) -> list[str]:
     v = formatos.voces_de(e)
     if v["modo"] == "narrador":
         return []
-    rep = v["reparto"]
-    nombrados = [x for x in rep if x["personaje"]]
-    quien = []
-    for i, x in enumerate(rep, 1):
-        quien.append(f"`[{formatos.clave_personaje(x['personaje'])}]` ({x['personaje']}) con la voz «{x['voz']}»" if x["personaje"]
-                     else f"el {i}.º personaje que hable con la voz «{x['voz']}» (su nombre lo eliges tú)")
+    quien, sin_nombre = [], 0
+    for x in v["reparto"]:
+        if x["personaje"]:
+            quien.append(f"`[{formatos.clave_personaje(x['personaje'])}]` ({x['personaje']}) " + (f"con la voz «{x['voz']}»" if x["voz"] else "con la voz que le toque"))
+        else:
+            # la voz ya dice si es un hombre o una mujer: el personaje que se invente tiene que serlo
+            sin_nombre += 1
+            genero = voces.busca(e["idioma"], x["voz"])["genero"]
+            quien.append(f"{'un' if sin_nombre == 1 else 'otro'} personaje con la voz «{x['voz']}»" + (f", que es de {genero}" if genero in voces.SEXOS else "")
+                         + " (su nombre lo eliges tú)")
+    fijos = [p["nombre"] for p in e.get("principales") or [] if p.get("fijo") and p.get("por") == "elegido"
+             and formatos.clave_personaje(p["nombre"]) not in {formatos.clave_personaje(x["personaje"]) for x in v["reparto"]}]
+    if fijos:
+        quien.append(f"{' y '.join(fijos)}, {'cada uno ' if len(fijos) > 1 else ''}con su voz de siempre")
     lineas = [
         "**Este vídeo es un diálogo** (lo eligió quien lo encarga, y manda sobre lo que diga la skill de un solo narrador): "
         + ("un narrador cuenta y los personajes hablan entre sus frases. " if v["modo"] == "dialogo_narrador"
            else "lo cuentan los personajes hablando entre ellos, sin narrador. ")
-        + "Los que hablan: " + "; ".join(quien) + "."
-        + (f" El narrador es `[NARRADOR]`, con la voz «{v['narrador']}», y no dice más de 6 de cada 10 palabras."
+        + (f"Los que hablan: {'; '.join(quien)}. " if quien else "")
+        + ("Si la historia pide a alguien más, lo pones tú." if quien else f"Los personajes que hablan los pones tú: {'dos o más' if v['modo'] == 'dialogo' else 'uno o más'}.")
+        + (" El narrador es `[NARRADOR]`" + (f", con la voz «{v['narrador']}»" if v["narrador"] else "") + ", y no dice más de 6 de cada 10 palabras."
            if v["modo"] == "dialogo_narrador" else ""),
         "En `guion.txt`, cada línea empieza por la etiqueta de quien habla (`formato/CONTENIDOS.md` § Varios personajes). "
         "**Habla cada personaje del reparto, al menos dos veces**, y con su voz: en el plan de planos y en la escena, el actor "
         "que habla lleva el nombre de su etiqueta en minúsculas. Marca las expresiones que importen (`[LUCIA · sorpresa]`, "
         "`[risa]`; `formato/CONTENIDOS.md` § Expresiones): pocas, y escritas también en la frase.",
+        f"**Una mujer habla con voz de mujer y un hombre, con voz de hombre.** Con el guion, deja `{rel}/personajes.json`: de cada uno que "
+        "habla, su sexo, su edad, su papel y su carácter (de los personajes principales, solo el papel: lo demás está en su ficha). De ahí "
+        "sale la voz de quien no la trae elegida (`herramientas/voces.py`).",
         f"En la puerta 3, `python herramientas/voz.py {rel} --idioma {e['idioma']}` toma el reparto del encargo sola (no le "
-        "pases `--voz`)"
-        + (". Si nombras tú a los personajes, dile qué voz lleva cada uno: `--voces " + ",".join(
-            f"<nombre>={x['voz']}" for x in rep if not x["personaje"]) + "`" if len(nombrados) < len(rep) else "")
-        + ". `voz.py` no graba (ni gasta) si una voz del reparto no habla: entonces se arregla el guion, no la voz.",
+        "pases `--voz`) y elige las voces que falten; con `--solo-reparto` dice cuáles y por qué, sin grabar. `voz.py` no graba (ni "
+        "gasta) si alguien del reparto no habla (sale con 4: se arregla el guion, no la voz) o si una voz no va con quien la lleva (sale con 5).",
         "",
     ]
     return lineas
+
+
+def _pon_voces(video: Path) -> None:
+    """Antes de una sesión: las voces que le falten al encargo de un vídeo sin grabar, de la ficha de sus personajes principales. Lo hace la fábrica y no el
+    director, que no escribe fuera de su vídeo. Si falla, el vídeo sigue: al grabar se elige igual."""
+    if (video / "voz" / "voz.json").is_file():
+        return
+    try:
+        e = json.loads((video / "encargo.json").read_text(encoding="utf-8"))
+        if formatos.voces_de(e)["modo"] != "narrador" and principales.pon_voces(e):
+            (video / "encargo.json").write_text(json.dumps(e, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    except Exception as x:                 # noqa: BLE001
+        print(f"    (sin las voces de la galería: {x})", flush=True)
 
 
 def _carta(video: Path, continuar: bool, hasta: int = 8) -> str:
@@ -378,6 +446,7 @@ def _carta(video: Path, continuar: bool, hasta: int = 8) -> str:
     if r["tono"] != "jugueton" or r["tono_nota"]:
         lineas += [f"El tono: {r['tono_carta']}." + (f" Además: {r['tono_nota']}." if r["tono_nota"] else ""), ""]
     lineas += _carta_voces(e, rel)
+    lineas += principales.para_carta(e.get("principales"), r["estilo"])
     if r["estilo"] == "3d":
         lineas += ["**El estilo es 3D** (lo eligió quien lo encarga): los personajes son dibujos animados 3D, que se giran y se ven de "
                    "perfil y de espaldas. Carga también la skill `estilo-3d` (`.claude/skills/estilo-3d/SKILL.md`): dice lo que cambia "
@@ -387,6 +456,13 @@ def _carta(video: Path, continuar: bool, hasta: int = 8) -> str:
                    "movimiento de verdad. Carga también la skill `estilo-detallado` (`.claude/skills/estilo-detallado/SKILL.md`): dice "
                    "qué personajes hay, qué saben hacer y lo que cambia en el plan de planos y en la escena. `escena/index.html` ya "
                    "lleva el estilo puesto; no lo quites.", ""]
+    elif r["estilo"] == "realista":
+        lineas += ["**El estilo es 3D realista** (lo eligió quien lo encarga): personas semirrealistas en escenarios de verdad, montadas y "
+                   "pintadas en Blender. Carga también la skill `estilo-realista` (`.claude/skills/estilo-realista/SKILL.md`), **antes de la "
+                   "puerta 2**: cambian el guion (pocos sitios), el plan de planos, la escena entera (no usa `motor/API.md`) y el render. "
+                   "Pintar son horas, y no se esperan: cuando `herramientas/realista.py render` te diga que el render **queda pedido**, "
+                   "apunta en `ESTADO.md` lo que toca después y acaba tu turno. La fábrica lo pinta y te vuelve a llamar con el vídeo "
+                   "hecho.", ""]
     try:                                   # lo aprendido de los vídeos anteriores (F3); si falla, la carta sigue sin ello
         aprendido, ids = aprendizaje.para_carta(e)
         lineas += aprendido
@@ -454,6 +530,10 @@ def _carta_cambio(video: Path, cambio: str) -> str:
         "cuyas palabras se hayan movido; después, render y mezcla.",
         "- Si pide algo que obliga a rehacer una parte grande, hazlo, pero reutiliza todo lo que siga valiendo (platós, reparto, "
         "sonido, planos que no cambian).",
+        *(["- **Es un vídeo en «3D realista»**: carga también la skill `estilo-realista`. Las fotos, la puerta y el render son los de "
+           "`herramientas/realista.py`: solo se vuelve a montar y a pintar el acto que toques, y los subtítulos se cambian sin pintar nada "
+           "(`une`). Si te dice que el render queda pedido, apúntalo en `ESTADO.md` y acaba tu turno: se pinta y se te vuelve a llamar."]
+          if formatos.reglas(e)["estilo"] == "realista" else []),
         "",
         "No rehagas nada que no haga falta: ni la investigación, ni los platós que no cambian, ni previas, ni las tres críticas. "
         f"Lo que el vídeo afirma tiene que seguir siendo verdad (`{rel}/investigacion.md`)"
@@ -641,6 +721,65 @@ def _espera(video: Path, corte: dict, cuenta: Path | None, modelo: str, tope: fl
     _apunta_progreso(video, "▶ vuelve de la espera")
 
 
+def _para(p: subprocess.Popen) -> None:
+    """Que pare y suelte lo suyo (el Blender abierto, las máquinas alquiladas). Si no puede, a las malas."""
+    if os.name != "nt":
+        p.terminate()
+        try:
+            p.wait(timeout=100)
+            return
+        except subprocess.TimeoutExpired:
+            pass
+    _mata(p)
+
+
+def _pinta(video: Path) -> str | None:
+    """Pinta el render que ha dejado pedido el director de un vídeo en «3D realista» (PEDIDO) y devuelve lo que hay que contarle al volver.
+    Son horas: aquí, entre dos sesiones, no gastan cupo ni cuentan en su límite de tiempo. Si se corta, el pedido se queda y lo ya pintado
+    vale: al reanudar el vídeo, sigue. None: es en máquinas alquiladas y falta el permiso; el vídeo espera a que lo den en el panel."""
+    f = video / PEDIDO
+    try:
+        previa = bool(json.loads(f.read_text(encoding="utf-8")).get("previa"))
+    except (OSError, ValueError, AttributeError):
+        previa = True
+    que, sale = ("la previa", "previa.mp4") if previa else ("el vídeo final", "render.mp4")
+    rel = video.relative_to(RAIZ).as_posix()
+    _apunta_progreso(video, f"🎞 pinta {que}")
+    t0, ultimas, visto = time.time(), [], [time.time()]
+    p = subprocess.Popen([sys.executable, str(RAIZ / "herramientas" / "realista.py"), "render", str(video), "--ya", *(["--previa"] if previa else [])],
+                         cwd=RAIZ, env={**os.environ, "PYTHONUTF8": "1", "PYTHONUNBUFFERED": "1"}, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                         stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace")
+
+    def vigila() -> None:                                    # dice algo cada poco: si calla tanto, se ha quedado colgado
+        while p.poll() is None:
+            time.sleep(5)
+            if time.time() - visto[0] > SILENCIO_PINTANDO:
+                _para(p)
+                return
+
+    threading.Thread(target=vigila, daemon=True).start()
+    assert p.stdout
+    try:
+        for linea in p.stdout:
+            visto[0] = time.time()
+            if linea.strip():
+                ultimas = [*ultimas, linea.strip()][-12:]
+                _apunta_progreso(video, f"🎞 {linea.strip()}")
+        rc = p.wait()
+    except BaseException:
+        _para(p)
+        raise
+    if rc == SIN_PERMISO:
+        _apunta_progreso(video, f"⏸ {que} espera tu permiso para alquilar máquinas")
+        return None
+    f.unlink(missing_ok=True)
+    _apunta_progreso(video, f"🎞 {que}: {'listo' if rc == 0 else 'no ha salido'} ({(time.time() - t0) / 60:.0f} min)")
+    if rc == 0:
+        return f"La fábrica ya ha pintado {que} que pediste: `{rel}/renders/{sale}`, sin sonido. Sigue por lo que toca después."
+    return (f"{que[0].upper()}{que[1:]} que pediste no ha salido. Lo último que dijo:\n\n" + "\n".join(ultimas)
+            + f"\n\nArréglalo (`python herramientas/realista.py monta {rel}` dice qué falla en la escena) y vuelve a pedirlo. Lo que ya estaba pintado sigue valiendo.")
+
+
 def producir() -> int:
     nombre = _slug(sys.argv[2])
     video = VIDEOS / nombre
@@ -654,7 +793,7 @@ def producir() -> int:
     esfuerzo = _arg("--esfuerzo", e_esfuerzo if e_esfuerzo in ESFUERZOS else "high")
     max_s = int(float(_arg("--max-min", "300") or 300) * 60)
     hasta = int(_arg("--hasta", "8") or 8)
-    if hasta >= 5 and not (video / "escena" / "index.html").is_file() and not _monta_escena(video):
+    if hasta >= 5 and not _escena_montada(video) and not _monta_escena(video):
         sys.exit(f"falta la plantilla del motor ({MOTOR / 'plantilla'}): sin ella solo se puede producir --hasta 4")
     master = video / "renders" / f"{nombre}.mp4"
     libro = video / "sesiones.jsonl"
@@ -674,8 +813,17 @@ def producir() -> int:
     # Las cuentas que han llegado a un límite: qué límite, cuándo vuelve y la conversación que dejó a medias. Cuando no queda
     # ninguna con la que seguir, el vídeo no se da por fallado: espera a la que vuelve antes y sigue con ella.
     paradas: dict[int, dict] = {}
-    esperas = sin_hora = 0
+    _pon_voces(video)
+    esperas = sin_hora = pintadas = 0
     tras_espera = False
+    nota = ""                                            # lo que se le cuenta al director al volver a llamarlo
+    if cambio and not retomar:                           # un cambio nuevo: lo que quedara por pintar de otro ya no toca
+        for f in (PEDIDO, PRESUPUESTO):
+            (video / f).unlink(missing_ok=True)
+    if (video / PEDIDO).is_file():                       # «3D realista»: se cortó mientras se pintaba, o esperaba permiso
+        nota, pintadas, cortada_fuera = _pinta(video), 1, False      # (el director ya había acabado su turno: no se cortó nada suyo)
+        if nota is None:
+            return 0
     (video / ESPERA).unlink(missing_ok=True)             # una espera vieja (quien esperaba murió): ya estamos aquí
     while intento < max_sesiones:
         if i_cuenta >= len(cuentas):
@@ -729,7 +877,10 @@ def producir() -> int:
             p = subprocess.Popen(cmd, cwd=RAIZ, env=_entorno(cuenta, modelo), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                  stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace")
             assert p.stdin and p.stdout
-            if retomar and tras_espera:
+            if retomar and nota and not tras_espera and not cortada_fuera:
+                p.stdin.write(f"{nota}\n\nNo termines hasta pasar la puerta {hasta}, todo en primer plano (`run_in_background: false`).")
+                nota = ""
+            elif retomar and tras_espera:
                 p.stdin.write("Tu sesión se paró porque la cuenta llegó a un límite de uso de Claude, y ya ha vuelto. Lo que "
                               "estuviera en marcha en ese momento (una orden, un subagente, un render) se perdió sin terminar, y la "
                               "máquina alquilada del vídeo se apagó mientras tanto (la próxima foto pide otra sola). Mira en la "
@@ -750,8 +901,10 @@ def producir() -> int:
                 p.stdin.write(_carta_cambio(video, cambio))
             else:
                 p.stdin.write(_carta(video, continuar, hasta))
+            if nota:
+                p.stdin.write(f"\n\n{nota}")
             p.stdin.close()
-            tras_espera = False
+            tras_espera, nota = False, ""
             sesion_id = None
             ultima_linea = [time.time()]
             callado = [False]
@@ -840,7 +993,12 @@ def producir() -> int:
             f.write(json.dumps(fila, ensure_ascii=False) + "\n")
         print(f"[{datetime.now():%H:%M:%S}] {nombre}: sesión {n} acabó ({fila['fin']}) en {fila['minutos']} min, {fila['turnos']} turnos"
               f" · máster {'sí' if master.exists() else 'NO'}", flush=True)
-        if _hito(video, hasta):
+        if (video / PEDIDO).is_file() and pintadas < MAX_PINTADAS:
+            nota, pintadas = _pinta(video), pintadas + 1
+            if nota is None:                             # nada que hacer hasta que contesten: al dar el permiso, el panel lo reanuda
+                rc = 0
+                break
+        elif _hito(video, hasta):
             rc = 0
             break
         corte = _corte(str(final.get("result") or ""), bool(final), bool(final.get("is_error")), limites, cuenta, modelo, tope)
@@ -851,6 +1009,10 @@ def producir() -> int:
             paradas[i_cuenta] = {"corte": corte, "conversacion": sesion_id}
             i_cuenta, retomar = i_cuenta + 1, None
             intento -= 1                                 # parar por un límite no gasta un intento: no ha fallado el vídeo
+            continue
+        if nota:                                         # tampoco parar para que se pinte
+            retomar = sesion_id if not fila["error"] else None
+            intento -= 1
             continue
         # acabó su turno sin pasar la puerta (casi siempre, «a la espera» de algo): se le dice y sigue en la misma conversación
         print(f"    acabó sin pasar la puerta {hasta}: «{fila['resultado'][:140]}». Se retoma", flush=True)
@@ -946,7 +1108,7 @@ def estado() -> int:
                  ("escena", "escena/reparto.js"), ("sonido", "audio/mezcla.wav"), ("previa", "renders/previa.mp4"),
                  ("render", "renders/render.mp4"),
                  ("máster", f"renders/{video.name}.mp4"), ("informe", "INFORME.md")]
-        hechos = [n for n, f in hitos if (video / f).exists()]
+        hechos = [n for n, f in hitos if (formatos.escena_hecha(video) if n == "escena" else (video / f).exists())]
         minutos = 0.0
         if (video / "sesiones.jsonl").exists():
             for linea in (video / "sesiones.jsonl").read_text(encoding="utf-8").splitlines():
@@ -1001,7 +1163,9 @@ def main() -> int:
     if len(sys.argv) < 2 or sys.argv[1] not in ordenes or (sys.argv[1] in ("nuevo", "producir", "seguir", "lanzar", "analizar") and len(sys.argv) < 3):
         print(__doc__)
         return 2
-    return ordenes[sys.argv[1]]()
+    # un vídeo son horas, y puede tener máquinas alquiladas a medias: que el ordenador no se suspenda por no tocarlo
+    with despierto.mientras(f"hacer {sys.argv[2]}") if sys.argv[1] == "producir" else contextlib.nullcontext():
+        return ordenes[sys.argv[1]]()
 
 
 if __name__ == "__main__":

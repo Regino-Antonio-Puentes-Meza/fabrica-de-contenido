@@ -10,6 +10,8 @@ const NIVELES = [0.5, 1, 2];                         // px de textura por unidad
 const CON_TIEMPO = new Set(['saludar', 'teclear', 'celebrar', 'frotar', 'rascar', 'llorando', 'mareado', 'dormido', 'nervioso', 'antorcha', 'bandera']);
 const _v = new THREE.Vector3();
 const red = (x, n = 100) => Math.round(x * n) / n;
+/** La boca de quien habla con sus letras, para el dibujante: [cuánto se abre, lo ancha que es]. Callado, la de su expresión. */
+export const labiosDe = (e) => (e.labios && e.labios.habla > 0.15 ? { labios: [red(e.labios.abre, 10), red(e.labios.ancho, 10)] } : null);
 
 export class Actor {
   constructor(nombre, def = {}) {
@@ -66,7 +68,7 @@ export class Actor {
   _dibujo(e) {
     const conT = CON_TIEMPO.has(e.pose) || CON_TIEMPO.has(e.expresion) || CON_TIEMPO.has(e.objeto) || (e.poseK < 1 && CON_TIEMPO.has(e.poseDe));
     return {
-      expresion: e.expresion, boca: red(e.boca, 20), parpadeo: e.parpadeo, mira: [red(e.cara[0], 20), red(e.cara[1], 20)],
+      expresion: e.expresion, boca: red(e.boca, 20), ...labiosDe(e), parpadeo: e.parpadeo, mira: [red(e.cara[0], 20), red(e.cara[1], 20)],
       pose: e.pose, poseDe: e.poseK < 1 ? e.poseDe : null, poseK: red(e.poseK, 20),
       t: conT ? Math.floor(e.t * 15 + 1e-4) / 15 : 0, anda: red(e.anda, 10), paso: red(e.paso, 24), agachado: red(e.agachado, 20),
       inclinacion: red(e.inclinacion, 2), espaldas: !!e.espaldas, objeto: e.objeto || null, mano: e.mano || 'der', colorObjeto: e.colorObjeto || null,
@@ -140,7 +142,7 @@ export function prepararFicha(ficha, T, P, t0) {
 
 /**
  * Evalúa el estado de un actor en el instante t.
- * `ctx`: { t0 (inicio del plano), palabras ([{ini, fin}]), actor (el Actor) }.
+ * `ctx`: { t0, t1 (el plano), actor (el Actor), boca (t → su boca al hablar, de boca.js; null, callado; sin ella, a golpes como antes), palabraEn }.
  */
 export function evaluarActor(f, t, ctx) {
   const actor = ctx.actor, alt = actor.altura;
@@ -262,8 +264,9 @@ export function evaluarActor(f, t, ctx) {
   if (s.rotZ) e.salto += Math.abs(Math.sin(s.rotZ)) * 0.17 * alt;   // tumbado: descansa sobre el suelo, no medio enterrado
   if (s.tiembla) { e.pos = [s.pos[0] + (ruido1(Math.floor(t * 30 + 1e-4), 7) - 0.5) * 0.035 * s.tiembla, s.pos[1], s.pos[2]]; }
   // hablar
-  e.boca = 0;
-  let habla = f.habla;
+  const b = ctx.boca ? ctx.boca(t) : undefined;
+  e.boca = b ? b.abre : 0; e.labios = b || null;
+  let habla = b === undefined ? f.habla : null;                // a golpes, mientras suena una palabra: un animal sin voz, o `labios: 'antes'`
   if (habla === true) habla = [[ctx.t0, ctx.t1 ?? 1e9]];
   if (habla && habla.length) for (const [a, b] of habla) if (t >= a && t <= b) {
     const w = ctx.palabraEn ? ctx.palabraEn(t) : true;

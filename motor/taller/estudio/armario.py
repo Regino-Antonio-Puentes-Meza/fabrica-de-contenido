@@ -5,7 +5,9 @@ oculto; quién lleva qué lo dice la capa (`capa.py`). Las claves de cada pieza 
 
 - `arriba|x`, `abajo|x`, `entero|x`, `calzado|x`: prendas CC0, ya ajustadas a este cuerpo por `persona.py --vestir` (en `--sueltas`).
 - `cosido|vestido|largo=0.5|…`: cosidas aquí (prendas.py) sobre la percha, que es el cuerpo con sus huesos de antes de Rigify.
-- `pelo|peinado|corte|sobre …`, `reloj|L`, `tira|x`, `gafas`, `bigote` (estas dos ya vienen en el cuerpo).
+- `pelo|peinado|corte|lados=0.2|gorra|sobre …` (con `gorra`, solo lo que asoma por debajo de ella), `gorra`, `reloj|L`, `tira|x` y `tira|x|polo` (con su cuello), `gafas`, `bigote` (estas dos ya
+  vienen en el cuerpo).
+- `barba|forma|largo|sobre …` y `bigote|forma|largo`: con volumen (barba.py).
 - `par§abajo§encima`: qué trozo del pantalón no se ve con esa prenda puesta.
 
 Cada prenda dice qué piel tapa: un modificador Mask en la piel por prenda, que se enciende cuando se lleva."""
@@ -20,6 +22,7 @@ from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import barba as BA      # noqa: E402
 import capa as CP      # noqa: E402
 import cara as C      # noqa: E402
 import esqueleto as S      # noqa: E402
@@ -102,21 +105,27 @@ def haz(claves, percha, sueltas=None):
         l = piezas[c[:-6]]; z = B["calf_l"][0].z + 0.05 * rig["escala"]; o = l.copy(); o.data = l.data.copy(); o.animation_data_clear(); [o.modifiers.remove(m) for m in list(o.modifiers) if m.name.startswith("Par ")]; corta(o, z, rig["escala"]); g = piel.vertex_groups["Tapa " + corto(c[:-6])].index; q = coords(piel.data.vertices)
         entra(o, c, [v.index for v in piel.data.vertices if q[v.index, 2] > z + 0.02 and any(x.group == g for x in v.groups)]); o.name = c.replace("|", " ")
     # 2. lo que se cose aquí, sobre la percha
-    cos = [c for c in claves if c not in piezas and c.split("|")[0] in ("cosido", "reloj")]
+    cos = [c for c in claves if c not in piezas and c.split("|")[0] in ("cosido", "reloj", "gorra")]
     if cos:
         per = trae(percha, lambda n: True); rp = next(o for o in per if o.type == "ARMATURE"); pp = next(o for o in per if o.name.startswith("piel")); [mete(o, geo) for o in (rp, pp)]; bpy.context.view_layer.update()
         for c in cos:
             if c.startswith("reloj"): o = entra(prendas.reloj(rp, pp, geo, c[-1].lower(), [MT.liso("Correa", "#b9bec4", 0.35, 0.8), MT.liso("Caja", "#d5d8dc", 0.18, 1.0), MT.liso("Esfera", "#27506b", 0.12)]), c); a_rigify(o); continue
+            if c == "gorra": m = MT.liso("Gorra", "#22304c", 0.88); n = MT.nodos(m.node_tree); m.node_tree.links.new(MT.parametro(n, "color_gorra", "#22304c"), m.node_tree.nodes["Principled BSDF"].inputs["Base Color"]); o = entra(prendas.gorra(rp, pp, geo, cara, m), c); a_rigify(o); continue
             _, que, *v = c.split("|"); v = dict(x.split("=") for x in v); tela = v.pop("tela", "raso"); q = {k: x if k == "cierre" else float(x) for k, x in v.items()}; m1, m2 = MT.raso(que.capitalize(), "#b3121d", mate=tela == "lana"), MT.raso(que.capitalize() + " cierre", "#6b4a34", "color_segundo", mate=tela == "lana"); o, ix = prendas.vestido(rp, pp, geo, [m1, m2], **q); entra(o, c, ix); a_rigify(o); o.name = que
             if q.get("cierre") == "lazo": MT.frunces(m1, o["nudo"])
         for o in per: bpy.data.objects.remove(o)
     for c in claves:
         if c in piezas or not c.startswith("tira|"): continue
-        o = entra(prendas.botonadura(B["neck_01"][0], piezas["arriba|" + c[5:]], geo, MT.liso("Tira", "#8a8a8a", 0.85), MT.liso("Boton", "#cfccd2", 0.25, 0.6)), c); n = MT.nodos(o.data.materials[0].node_tree); t = o.data.materials[0].node_tree; t.links.new(MT.parametro(n, "color_tira", "#8a8a8a"), t.nodes["Principled BSDF"].inputs["Base Color"])
+        def tela(nombre, cual):                            # del color que se pida o, si no, del de la prenda
+            m = MT.liso(nombre, "#8a8a8a", 0.88); t = m.node_tree; n = MT.nodos(t); t.links.new(MT.parametro(n, cual, MT.parametro(n, "color_tela", "#8a8a8a")), t.nodes["Principled BSDF"].inputs["Base Color"]); return m
+        polo = c.endswith("|polo"); entra(prendas.botonadura(B["neck_01"][0], piezas["arriba|" + c.split("|")[1]], geo, tela("Tira", "color_tira"), MT.liso("Boton", "#e4e1da", 0.3) if polo else MT.liso("Boton", "#cfccd2", 0.25, 0.6), polo=(piel, rig["escala"], tela("Ribete", "color_segundo")) if polo else None), c)
     # 3. el pelo, que cae por fuera de la ropa que haya debajo
     for c in claves:
         if c in piezas or not c.startswith("pelo|"): continue
-        q, _, sobre = c.partition("|sobre "); _, est, *corte = q.split("|"); o = PE.cabello(piel, cara, est, geo, bpy.data.materials["Pelo"], corte=float(corte[0]) if corte else None, ropa=[piezas[sobre]] if sobre else []); entra(o, c); o.name = "Pelo " + est
+        q, _, sobre = c.partition("|sobre "); _, est, *v = q.split("|"); o = PE.cabello(piel, cara, est, geo, bpy.data.materials["Pelo"], ropa=[piezas[sobre]] if sobre else [], gorra="gorra" in v, **{"lados" if x.startswith("lados=") else "corte": float(x.split("=")[-1]) for x in v if x != "gorra"}); entra(o, c); o.name = "Pelo " + est
+    for c in claves:
+        if c in piezas or not c.startswith(("barba|", "bigote|")): continue
+        CP.en_rig(rig); q, _, sobre = c.partition("|sobre "); que, forma, t = q.split("|"); o = getattr(BA, que)(piel, cara, forma, float(t), geo, bpy.data.materials["Pelo"], ropa=[piezas[sobre]] if sobre else []); entra(o, c); o.name = f"{que.capitalize()} {forma}"
     # 4. lo que un pantalón deja de enseñar con cada prenda encima
     for c in claves:
         if not c.startswith("par§"): continue

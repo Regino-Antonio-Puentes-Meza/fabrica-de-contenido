@@ -402,8 +402,10 @@ class Costes:
             if mm and vivo(x.get("pid")):
                 dph = self._dph().get(int(x.get("iid") or 0))
                 desde = float(x.get("desde") or time.time())
-                salida[mm.group(2)] = {"desde": desde, "tipo": mm.group(1), "dph": dph,
-                                       "usd": round((time.time() - desde) / 3600 * dph, 4) if dph else None}
+                esta = {"desde": desde, "tipo": mm.group(1), "dph": dph, "usd": round((time.time() - desde) / 3600 * dph, 4) if dph else None}
+                if otra := salida.get(mm.group(2)):       # un vídeo en «3D realista» tiene varias a la vez: se suman
+                    esta = {**esta, "desde": min(desde, otra["desde"]), **{k: (esta[k] or 0) + (otra[k] or 0) or None for k in ("dph", "usd")}}
+                salida[mm.group(2)] = esta
         return salida
 
     def _dph(self) -> dict:

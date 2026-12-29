@@ -8,7 +8,7 @@
 // `ctx` es lo que app.js le presta: api() (con la cabecera y la sesión ya puestas), aviso(texto, tono) (una tostada con un
 // texto cualquiera; tostada() recibe HTML), refresca() (vuelve a pedir /api/inicio), esc(), estado() (el S de
 // app.js, solo para leer) y alCambiar(fn) (llama a fn("videos") o fn("costes") cuando el servidor manda novedades de eso;
-// devuelve la función que deja de oír).
+// devuelve la función que deja de oír). Para las voces hay aquí un botón de oírlas, `Oir`.
 // Las librerías van en ../vendor/ (python panel/librerias.py las cambia de versión): ninguna vista importa de otro sitio.
 import { h, render, Fragment } from "../vendor/preact.mjs";
 import { useState, useEffect, useMemo, useRef, useCallback, useReducer } from "../vendor/hooks.mjs";
@@ -24,6 +24,14 @@ export function vista(Componente) {
     desmonta: (el) => render(null, el),
   };
 }
+
+// las voces, como las enseña el Estudio
+export const GENERO = { F: "femenina", M: "masculina", N: "neutra" };
+export const nombreVoz = (v) => String(v || "").replace(/(^|[-\s])(\p{L})/gu, (m, a, b) => a.replace("-", " ") + b.toUpperCase());
+
+/** El botón de oír una voz: la muestra de Cartesia, que no gasta. Lo toca app.js, que oye los `data-oir` de cualquier pantalla. */
+export const Oir = ({ idioma, voz, nombre = nombreVoz(voz) }) => (voz ? html`<button type="button" class="mv-ic oir" data-oir=${voz} data-oir-idi=${idioma} aria-label=${"Oír a " + nombre}
+  title="Oír una muestra (no gasta)">${["play", "stop"].map((i) => html`<svg class="i" aria-hidden="true"><use href=${"#i-" + i} /></svg>`)}</button>` : "");
 
 /** Los datos de una ruta GET del servidor dentro de un componente. Con `oir` (p. ej. ["videos"]) se vuelven a pedir cada
  *  vez que llegan novedades de eso; sin él, solo al montar. Devuelve { cargando, datos, error, recarga }. */

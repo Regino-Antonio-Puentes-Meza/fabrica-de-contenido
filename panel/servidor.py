@@ -48,6 +48,12 @@ import esquema  # noqa: E402
 import formatos  # noqa: E402
 import aprendizaje  # noqa: E402   (de herramientas/: lo que aprende la fábrica)
 import ayuda  # noqa: E402
+import memoria  # noqa: E402   (de herramientas/: lo generado en «3D realista»)
+import desde_foto  # noqa: E402
+import modelos  # noqa: E402
+import personajes  # noqa: E402
+import principales  # noqa: E402   (de herramientas/: la galería de personajes)
+import voz  # noqa: E402   (de herramientas/: cómo se lee un guion con personajes)
 from perfiles import ErrorPerfil, Perfiles, Programador, proximos  # noqa: E402
 
 CUENTAS = Cuentas()
@@ -139,6 +145,14 @@ def codigo() -> str:
     return "-".join(str(int(mtime(WEB / f))) for f in ("index.html", "app.js", "app.css", "tema.js")) + f"-{int(modulos)}"
 
 
+def pintar_un_video() -> dict:
+    """Los minutos de pintar en Blender un vídeo en «3D realista», [fijos, por segundo de vídeo]: aquí y en máquinas alquiladas."""
+    def recta(donde: str) -> list[float]:
+        cero, uno = (sum(memoria.minutos_pintando(s, donde).values()) for s in (0, 1))
+        return [round(cero, 2), round(uno - cero, 3)]
+    return {"pinta": recta("aqui"), "pinta_fuera": recta("maquinas")}
+
+
 def inicio() -> dict:
     v = lista()
     return {"marca": MARCA, "lema": LEMA, "version": VERSION, "codigo": codigo(), "pc_dueno": PC_DUENO, "modelos": MODELOS, "esfuerzos": ESFUERZOS, "carpeta_videos": str(VIDEOS.resolve()), "idiomas": IDIOMAS,
@@ -146,9 +160,10 @@ def inicio() -> dict:
             "claves": estado_claves(), "claude": CUENTAS.estado_claude(), "videos": v, "costes": COSTES.resumen(v),
             "onboarding": onboarding(), "avisos": TRABAJOS.avisos[-10:], "ahora": time.time(), "nichos": generador.lista(), "sonidos": sonidos(),
             "a_la_vez": {m: TRABAJOS.a_la_vez(m) for m in MODELOS}, "maquina": maquina(), "tiempos": ESTADOS.tiempos(), "empuje": empuje.clave_publica(),
-            "perfiles": [resumen_perfil(p) for p in PERFILES.lista()],
-            "modos_voces": {k: {"nombre": m["nombre"], "lema": m["lema"], "minimo": m["minimo"]} for k, m in formatos.MODOS_VOCES.items()},
-            "estilos": {k: {**x, "medido": aprendizaje.por_estilo().get(k)} for k, x in formatos.ESTILOS.items()}}
+            "perfiles": [resumen_perfil(p) for p in PERFILES.lista()], "personajes": personajes.elenco(),
+            "modos_voces": formatos.MODOS_VOCES, "no_verbales": list(voz.NO_VERBALES),
+            "estilos": {k: {**x, "medido": aprendizaje.por_estilo().get(k), **(pintar_un_video() if k == "realista" else {"pinta": [0, 0], "pinta_fuera": [0, 0]})}
+                        for k, x in formatos.estilos().items()}}
 
 
 def ajustes_malos(cambios: dict) -> str:
@@ -201,8 +216,8 @@ def resumen_perfil(p: dict) -> dict:
     """Lo que el Estudio necesita de un perfil para encargar con él (el perfil entero, en /api/perfiles)."""
     return {"id": p["id"], "nombre": p["nombre"], "idioma": p["canal"]["idioma"], "voz": p["canal"]["voz"], "nicho": p["canal"]["nicho"], "esfuerzo": p["costes"].get("esfuerzo") or "high",
             "modo_voces": p["canal"].get("modo_voces") or "narrador", "personajes": list(p["canal"].get("personajes") or []),
-            "estilo": p["contenido"].get("estilo") or "2d",
-            "modelo": p["costes"]["modelo"], "formato": p["formato"], "plataformas": p["plataformas"]["activas"],
+            "estilo": p["contenido"].get("estilo") or "2d", "principales": personajes.vivos(p["contenido"].get("principales")),
+            "modelo": p["costes"]["modelo"], "pintar": p["costes"].get("pintar") or "aqui", "formato": p["formato"], "plataformas": p["plataformas"]["activas"],
             "contenido": p["contenido"]["tipo"], "programacion": p["programacion"]["activa"], "fijo": _fijo_de(p),
             "categorias": list(p["canal"].get("categorias") or [])}
 
@@ -310,8 +325,12 @@ class Panel(BaseHTTPRequestHandler):
 
     def _cuerpo(self) -> dict:
         n = int(self.headers.get("Content-Length") or 0)
-        if n > 2_000_000:
-            raise ValueError("demasiado grande")
+        if n > (desde_foto.TOPE_PETICION if self.path == "/api/principales/desde-foto" else 2_000_000):
+            sobra = min(n, 40_000_000)         # se lee y se tira: si se corta a medias, el navegador dice que no hay conexión y no por qué
+            while sobra > 0 and (x := self.rfile.read(min(sobra, 65536))):
+                sobra -= len(x)
+            self.close_connection = True
+            raise ErrorTrabajo("Eso pesa demasiado")
         try:
             return json.loads(self.rfile.read(n).decode("utf-8") or "{}") if n else {}
         except ValueError:
@@ -434,6 +453,7 @@ class Panel(BaseHTTPRequestHandler):
         u = urlparse(self.path)
         p = unquote(u.path)
         q = parse_qs(u.query)
+        uno = lambda k: (q.get(k) or [""])[0][:80]          # noqa: E731 — un parámetro de la dirección
         if p in ("/", "/index.html"):
             return self.estatico(WEB / "index.html", "no-cache")
         if re.fullmatch(r"/[a-z0-9_-]+\.(css|js|svg|png|webmanifest|ico)", p):
@@ -480,6 +500,27 @@ class Panel(BaseHTTPRequestHandler):
         m = re.fullmatch(r"/api/aprendizaje/foto/([a-z0-9-]{3,60})", p)
         if m:
             return self.fichero(aprendizaje.carpeta() / "biblioteca" / m.group(1) / "foto.jpg", "image/jpeg")
+        if p == "/api/principales":
+            return self.json(personajes.datos())
+        m = re.fullmatch(r"/api/principales/foto/([a-z0-9_]{1,80})", p)
+        if m:
+            return self.fichero(principales.foto(m.group(1)), "image/jpeg")
+        if p == "/api/voces/propone":              # voces para un personaje de la galería (o uno nuevo) en un idioma
+            try:
+                return self.json(personajes.propone_voces(uno("id"), uno("idioma")))
+            except ValueError as e:
+                return self.error(str(e), 400)
+        if p == "/api/voces/muestra":              # oír una voz: la muestra de Cartesia, que no gasta caracteres
+            f, tipo, por_que = personajes.muestra(uno("idioma"), uno("voz"))
+            return self.fichero(f, tipo) if f else self.error(por_que, 404)
+        if p == "/api/generaciones":
+            return self.json(personajes.generaciones())
+        m = re.fullmatch(r"/api/generaciones/foto/([a-z]-[0-9]{12}-[0-9a-f]{6})", p)
+        if m:
+            return self.fichero(memoria.foto(m.group(1)), "image/jpeg")
+        m = re.fullmatch(r"/api/objetos/([a-z0-9_]{1,60})/([a-z]{4,8})", p)      # las fotos de uno que ha modelado la fábrica
+        if m:
+            return self.fichero(modelos.foto(*m.groups()), "image/jpeg")
         if p == "/api/ayuda":
             busca = (q.get("q") or [""])[0][:80]
             return self.json({"paginas": ayuda.paginas(), "resultados": ayuda.busca(busca) if busca else []})
@@ -600,6 +641,11 @@ class Panel(BaseHTTPRequestHandler):
             r = TRABAJOS.sube_tope(m.group(1), d.get("tope"))
             _CACHE_LISTA["t"] = 0
             return self.json(r)
+        m = re.fullmatch(r"/api/videos/([a-z0-9-]+)/pintar", p)
+        if m:
+            r = TRABAJOS.pinta_en(m.group(1), d.get("donde"), d.get("hasta"))
+            _CACHE_LISTA["t"] = 0
+            return self.json(r)
         m = re.fullmatch(r"/api/videos/([a-z0-9-]+)/feedback", p)
         if m:
             TRABAJOS.feedback(m.group(1), str(d.get("texto") or ""))
@@ -607,7 +653,9 @@ class Panel(BaseHTTPRequestHandler):
             return self.json({"ok": True})
         m = re.fullmatch(r"/api/videos/([a-z0-9-]+)/guion", p)
         if m:
-            TRABAJOS.guarda_guion(m.group(1), str(d.get("texto") or ""), d.get("voz") or None)
+            quienes = d.get("voces") if isinstance(d.get("voces"), dict) else {}          # en un diálogo, la voz nueva de cada uno
+            TRABAJOS.guarda_guion(m.group(1), str(d.get("texto") or ""), str(d.get("voz") or "") or None,
+                                  {str(k)[:40]: str(v)[:80] for k, v in list(quienes.items())[:12] if v})
             _CACHE_LISTA["t"] = 0
             return self.json({"ok": True})
         if p == "/api/aprendizaje":
@@ -628,6 +676,24 @@ class Panel(BaseHTTPRequestHandler):
             except (KeyError, ValueError) as e:
                 return self.error(str(e).strip("'"))
             return self.json(aprendido())
+        if p in ("/api/principales", "/api/generaciones"):
+            try:
+                return self.json(personajes.haz(d) if p == "/api/principales" else personajes.opina(d))
+            except (KeyError, ValueError) as e:
+                return self.error(str(e).strip("'"))
+        if p == "/api/objetos":                        # modelar uno que piden las escenas, corregirlo, y el visto bueno (modelos.py)
+            cuenta = CUENTAS.carpeta_claude()
+            try:
+                modelos.haz(d, _claude_bin(), cuenta, _entorno_cli(cuenta) if cuenta else {}, str(d.get("modelo") or ""))
+                return self.json({"ok": True, **personajes.generaciones()})
+            except (KeyError, ValueError, OSError) as e:
+                return self.error(str(e).strip("'"))
+        if p == "/api/principales/desde-foto":         # las fotos van en la petición y no se guardan (desde_foto.py)
+            cuenta = CUENTAS.carpeta_claude()
+            try:
+                return self.json(personajes.desde_foto(d, claude=_claude_bin(), cuenta=cuenta, entorno=_entorno_cli(cuenta) if cuenta else {}, modelo=str(d.get("modelo") or "")))
+            except (KeyError, ValueError, RuntimeError) as e:
+                return self.error(str(e).strip("'"))
         if p == "/api/costes/actualizar":
             threading.Thread(target=COSTES.refresca, kwargs={"forzar": True}, daemon=True).start()
             return self.json({"ok": True})

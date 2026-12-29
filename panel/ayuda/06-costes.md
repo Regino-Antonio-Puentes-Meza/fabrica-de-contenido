@@ -47,5 +47,9 @@ céntimos. Hay dos topes:
   se para y su ficha te deja subirlo y seguir. Cuenta todo lo de ese vídeo, también la máquina de guardia que tiene sus
   fotos a punto, con el margen de lo que la factura suele salir más cara que lo apuntado.
 
+Un vídeo en **3D realista** pintado en máquinas alquiladas cuesta más que uno normal, porque son varias a la vez (unas diez para un minuto):
+alrededor de medio dólar uno de un minuto. Por eso siempre [pide permiso antes](#/ayuda/un-video), con el precio delante. Lo que permites cuenta también
+para el tope del vídeo y para el del día.
+
 Ninguna máquina se queda viva: cada sesión las apaga al acabar, y el panel repasa cada 5 minutos las que se hayan quedado
 sin dueño.

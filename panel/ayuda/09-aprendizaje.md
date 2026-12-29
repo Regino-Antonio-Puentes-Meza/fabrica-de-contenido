@@ -23,6 +23,35 @@ pantalla [Aprendizaje](#/aprendizaje).
   usa. Puedes retirar cualquiera, o volver a proponerla.
 - Una lección nunca pasa por encima de las reglas de la casa ni de la verdad de los hechos: el director lo sabe.
 
+## Las escenas de 3D realista
+
+Las escenas que se montan en Blender tienen su propia memoria, y se ve al final de la pantalla cuando hay alguna:
+
+- **De cada escena** queda apuntado lo que pidió, cuánto tardó, qué estaba ya hecho y si salió bien: pies que no resbalan,
+  nadie que atraviese a otro y piel que no asome por la ropa. Eso se mide solo; **Aprobar** y **Rechazar** mandan sobre ello.
+- **Lo que apruebas se reutiliza**: quien pida a alguien muy parecido encuentra a esa misma persona, y el clima de la escena
+  (la lluvia, el barro, la luz) completa las que pidan uno parecido sin decir los detalles.
+- **Lo que rechazas no se repite**: la escena se coloca de otra manera, y si rechazas a un personaje, no vuelve a salir.
+- **Lo que alguien hace con las manos** también se guarda al aprobar la escena: cómo de grande salió el hoyo y a qué ritmo cavaba. La
+  próxima vez que se pida ese trabajo sin decir medidas, sale así. Está en **Climas y trabajos validados**.
+- **Lo que aún no sabe hacer** (un trabajo, una herramienta, un material) sale como lo más parecido y se cuenta, para saber qué hace falta.
+- **Los objetos que no existen** salen como un bulto y se cuentan. Con 3 escenas que lo pidan, sale el botón **Modelar**.
+- **Una escena igual** a otra que ya está montada no se vuelve a montar.
+
+### Modelar un objeto que falta
+
+Nada se modela solo, porque gasta cupo de Claude. Cuando pulsas **Modelar** (y dices cómo lo quieres, si importa):
+
+1. Claude escribe el objeto con las piezas del taller. Blender lo monta, lo mide y le hace cuatro fotos, y Claude las mira y
+   corrige lo que vea mal. Son de 2 a 6 consultas y unos minutos.
+2. Aparecen las fotos: por delante, de lado, por detrás y junto a algo de tamaño conocido. Si se ha medido algo raro (una pieza que
+   flota, un tamaño que no puede ser), lo dice.
+3. **Aprobar** lo mete en la librería: desde entonces las escenas nuevas lo encuentran. **Corregir** lo cambia con una frase («el asa, de
+   alambre»), y es otra consulta. **Descartar** lo borra.
+
+Mientras no lo apruebes, las escenas siguen poniendo el bulto. Uno aprobado se puede quitar después con la × de su nombre. En los vídeos ya
+montados no cambia nada, salvo que se vuelvan a montar.
+
 ## Los vídeos de antes
 
 Los vídeos terminados antes de que existiera esto salen en **Vídeos terminados sin analizar**: pulsa **Analizar** en los

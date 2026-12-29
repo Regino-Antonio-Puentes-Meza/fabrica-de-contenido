@@ -3,12 +3,33 @@
 Convierte a una persona (una ficha de `motor/taller/fichas/`, o una frase) en un `.blend` con todo nativo de Blender: ojos con córnea,
 pestañas y pelo de verdad, piel con SSS, esqueleto de Rigify, posturas, agarre, cámaras, multitudes y escenarios.
 
-**No es lo que usan los vídeos.** La fábrica pinta con three.js los `.glb` de `motor/modelos/`, y un `.glb` no guarda ni Hair Curves, ni
-Rigify, ni restricciones, ni Geometry Nodes, ni SSS. Esto sirve para renderizar con Blender (Cycles) y como referencia de acabado.
+**Lo usan los vídeos en «3D realista»**: `herramientas/realista.py` monta con esto cada acto y lo pinta con Cycles (la guía del director, en la skill
+`estilo-realista`). Los demás estilos pintan con three.js los `.glb` de `motor/modelos/`, y un `.glb` no guarda ni Hair Curves, ni Rigify, ni
+restricciones, ni Geometry Nodes, ni SSS.
 
-Pide Blender 4.5 con la extensión MPFB y las piezas de MakeHuman, lo mismo que `persona.py`. Rigify y los nodos de pelo vienen con Blender.
+**Key, Regi y los demás principales** son fijos: su maestro lo hace `maestro.py` y quién hay lo dice `python herramientas/principales.py` (`ESCENAS.md`).
 
 **Para montar una escena entera a partir de un JSON** (escenario, clima, objetos, personajes y cámaras), `ESCENAS.md`.
+
+## Instalarlo
+
+Blender 4.5, la extensión MPFB y cinco paquetes de MakeHuman (CC0): 1 GB que bajar y 3 GB de disco. Rigify y los nodos de pelo vienen con Blender.
+Para pintar hace falta una tarjeta; sin ella funciona, pero tarda diez veces más. `python3 herramientas/taller.py` dice qué hay y qué falta.
+
+```bash
+mkdir -p ~/taller-3d/bajadas && cd ~/taller-3d
+curl -LO https://download.blender.org/release/Blender4.5/blender-4.5.18-linux-x64.tar.xz && tar xf blender-4.5.18-linux-x64.tar.xz
+for p in sistema hair01 shoes01 faceunits01 visemes02; do mkdir -p bajadas/$p/x; done
+# de https://static.makehumancommunity.org/assets/assetpacks.html, el .zip CC0 de cada paquete, en su carpeta como a.zip («sistema» es «makehuman_system_assets»)
+for p in sistema hair01 shoes01 faceunits01 visemes02; do unzip -q bajadas/$p/a.zip -d bajadas/$p/x; done
+# de https://extensions.blender.org/add-ons/mpfb/, el .zip de la extensión
+blender-4.5.18-linux-x64/blender --command extension install-file --repo user_default --enable <mpfb.zip>
+```
+
+**El panel tiene que poder verlo.** Lo busca en la carpeta personal del usuario con el que corre. Instalado como servicio, corre con el usuario `fabrica`,
+que no ve la carpeta de nadie más: o se instala con ese usuario, o se ponen en el servicio `FABRICA_BLENDER` (el ejecutable), `FABRICA_PIEZAS` (la
+carpeta `bajadas`) y `FABRICA_LIBRERIA` (la de lo ya hecho), en un sitio que pueda leer, y escribir en la librería. Si algo falta, el estilo
+sale en el panel como «Aquí no», con el motivo.
 
 ## Las órdenes
 
@@ -21,7 +42,7 @@ $B -b $S/lola.blend --python $T/estudio/multitud.py -- $S/multitud.blend --varia
 $B -b $S/lola.blend --python $T/estudio/comprueba.py                                            # vale para cualquiera de los .blend
 ```
 
-El peinado sale del pelo de la ficha; para otro, `"estudio": {"peinado": "melena" | "largo" | "corto" | "rapado" | "afro" | "coleta" | "trenza" | "trenzas" | "rizado_largo"}`.
+El peinado sale del pelo de la ficha; para otro, `"estudio": {"peinado": "melena" | "largo" | "corto" | "rapado" | "afro" | "coleta" | "mono_alto" | "mono_bajo" | "trenza" | "trenzas" | "rizado_largo" | "ondulado_corto"}`.
 Los escenarios enlazan `lola.blend` con ruta relativa: tienen que quedarse en la misma carpeta.
 
 ## Dónde está cada cosa al abrirlo
@@ -48,7 +69,11 @@ Los escenarios enlazan `lola.blend` con ruta relativa: tienen que quedarse en la
 
 ## Los ficheros
 
-`reparto.py` lee lo que se pide de cada uno · `variacion.py` lo parte en cuerpo y capa · `hazlo.py` hace el cuerpo · `armario.py` le añade ropa y pelo ·
-`capa.py` le pone la capa · `rasgos.py` los rasgos de la cara · `prendas.py` lo que se cose · `cara.py` ojos, pestañas y labios · `pelo.py` pelo, cejas y bigote · `materiales.py` ·
+`reparto.py` lee lo que se pide de cada uno · `facciones.py` lo que se dice de su cara · `variacion.py` lo parte en cuerpo y capa · `hazlo.py` hace el cuerpo · `armario.py` le añade ropa y pelo ·
+`capa.py` le pone la capa · `rasgos.py` los rasgos de la cara · `prendas.py` lo que se cose · `cara.py` ojos, pestañas y labios · `pelo.py` pelo, moños y cejas · `barba.py` barba y bigote · `materiales.py` · `arrugas.py` las de los años ·
 `esqueleto.py` Rigify y posturas · `agarre.py` · `camaras.py` · `escenarios.py` · `multitud.py` · `comprueba.py` lo que se mide ·
-`movimiento.py` y `actuacion.py`, cómo se mueve y qué cara pone (`OBRAS.md`) · `comprueba_movimiento.py`.
+`maestro.py` los principales, congelados · `movimiento.py` y `actuacion.py`, cómo se mueve y qué cara pone (`OBRAS.md`) · `comprueba_movimiento.py` ·
+`trabajos.py`, `tierra.py` y `faena.py`, cavar a partir de una frase (`ESCENAS.md`) ·
+`formas.py` las piezas con que se hacen los objetos · `objetos.py` los de la casa · `libreria.py` los deja en su `.blend` · `modela.py` mide y fotografía uno nuevo ·
+`encuadre.py` los planos de un vídeo, la luz de las caras y qué se ve de cada boca · `rueda.py` lo que pinta: solo pide Blender ·
+`viaje.py` deja un acto en un solo `.blend`, con todo dentro y sin rutas de nadie, para pintarlo en otra máquina; y junta varios en un paquete donde la gente va una sola vez.

@@ -28,6 +28,9 @@
   (`modelos/*.glb`, unos 34 MB: solo se copian a los vídeos de este estilo, y a la máquina solo van los que nombra la historia), con
   pisadas clavadas, posturas, saltos, caídas y manos que cogen cosas (`movimiento.js`, `objetos3d.js`). Su oclusión ambiental no
   cuenta los pliegues de menos de un par de centímetros (`ao.minimo`) y tira a cálido. El 2D y el 3D no cambian.
+- **28-12-2026, los labios**: la boca sigue las letras de cada palabra, en cualquier alfabeto y en los tres estilos (`boca.js`, con la única tabla de
+  letra a boca; la lee también `herramientas/labios.py`). En un diálogo cada uno sigue solo sus palabras, sin `habla`. `labios: 'antes'` da la boca de antes,
+  píxel a píxel. Solo cambian los fotogramas en los que alguien habla. Mismo coste.
 - **27-12-2026, el suelo ya no tiembla** (los tres estilos): un suelo de más de 60 m era un plano de dos triángulos y su textura
   perdía precisión: los adoquines saltaban hasta 11 px por fotograma, sobre todo en el render sin tarjeta gráfica. Ahora va en
   trozos que crecen desde el centro (`planoGrande`, `ayudas.js`): 0,5 px como mucho. Los vídeos hechos llevan su motor: no cambian.

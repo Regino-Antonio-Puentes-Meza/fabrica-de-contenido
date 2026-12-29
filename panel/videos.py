@@ -34,6 +34,7 @@ from urllib.parse import urlparse
 from nucleo import DATOS, ESFUERZOS, IDIOMAS, MODELOS, VIDEOS, cola, escribe_json, lee_json, lineas_json, mtime
 import publicacion  # de herramientas/ (nucleo la pone en el camino)
 import formatos as _formatos  # también de herramientas/
+import memoria
 
 # los pasos que ve la pantalla: clave, nombre, qué hace
 PASOS = [
@@ -76,6 +77,7 @@ TONOS = {  # estado -> (texto, tono) ; tono: run, done, review, warn, err, idle,
     "atascado": ("Sin avances", "warn"),
     "voz": ("Grabando la voz", "run"),
     "revision": ("Para revisar", "review"),
+    "permiso": ("Espera tu permiso", "review"),
     "sin_cupo": ("Esperando cupo", "warn"),
     "detenido": ("Detenido", "idle"),
     "interrumpido": ("Se cortó", "err"),
@@ -90,6 +92,7 @@ ACCIONES = {
     "atascado": ["detener", "reanudar"],
     "voz": [],
     "revision": ["generar_video", "borrar"],
+    "permiso": ["borrar"],                          # lo suyo son los botones del presupuesto (trabajos.py, `pinta_en`)
     "sin_cupo": ["reanudar", "detener", "borrar"],
     "detenido": ["reanudar", "borrar"],
     "interrumpido": ["reanudar", "borrar"],
@@ -102,9 +105,9 @@ ACCIONES = {
 def _hito(v: Path, puerta: int) -> bool:
     n = v.name
     que = {1: ["investigacion.md"], 2: ["guion.txt", "guion.md"], 3: ["voz/voz.wav", "voz/palabras.json"], 4: ["planos.md"],
-           5: ["escena/historia.js", "escena/reparto.js"], 6: ["sonido.json", "audio/mezcla.wav"], 7: ["renders/previa.mp4"],
+           5: [], 6: ["sonido.json", "audio/mezcla.wav"], 7: ["renders/previa.mp4"],
            8: [f"renders/{n}.mp4", "INFORME.md"]}[puerta]
-    if puerta == 5 and not any((v / "escena" / "actos").glob("*.js")):
+    if puerta == 5 and not _formatos.escena_hecha(v):
         return False
     if puerta == 7 and not any(v.glob("critica*.json")):
         return False
@@ -113,9 +116,11 @@ def _hito(v: Path, puerta: int) -> bool:
 
 def _hito_t(v: Path, puerta: int) -> float:
     """Cuándo se pasó una puerta: el fichero más nuevo de los que la marcan."""
-    n = v.name
+    if puerta == 5:
+        reparto = _formatos.escena_hecha(v)
+        return mtime(reparto) if reparto else 0.0
     que = {1: ["investigacion.md"], 2: ["guion.md", "guion.txt"], 3: ["voz/palabras.json"], 4: ["planos.md"],
-           5: ["escena/reparto.js"], 6: ["audio/mezcla.wav"], 7: ["renders/previa.mp4"], 8: ["INFORME.md"]}[puerta]
+           6: ["audio/mezcla.wav"], 7: ["renders/previa.mp4"], 8: ["INFORME.md"]}[puerta]
     return max((mtime(v / f) for f in que), default=0.0)
 
 
@@ -265,7 +270,12 @@ def traduce(herramienta: str, arg: str) -> str | None:
             return "Renderiza la prueba en una GPU alquilada" if "--previa" in a else "Renderiza el vídeo final en una GPU alquilada"
         if "fotos.py" in a and "--comprobar" in a:
             return "Comprueba que la escena está lista para renderizar"
-        reglas = [("manos.py fotos", "Saca fotos de la escena en la GPU alquilada"), ("fotos.py", "Saca fotos de la escena para mirarla"),
+        if "realista.py render" in a:
+            return "Pide el render de la prueba" if "--previa" in a else "Pide el render del vídeo final"
+        reglas = [("realista.py fotos", "Saca fotos de la escena para mirarla"), ("realista.py monta", "Monta la escena en Blender"),
+                  ("realista.py plan", "Reparte la voz entre los actos"), ("realista.py une", "Une los fotogramas con los subtítulos"),
+                  ("realista.py", "Calcula cuánto tardará el render"),
+                  ("manos.py fotos", "Saca fotos de la escena en la GPU alquilada"), ("fotos.py", "Saca fotos de la escena para mirarla"),
                   ("voz.py", "Graba la voz"), ("sonido.py musica", "Busca música"), ("sonido.py efectos", "Busca efectos de sonido"),
                   ("sonido.py", "Prepara la música y los efectos"), ("mezcla.py", "Mezcla el sonido"),
                   ("hoja.py qa", "Pasa el control de calidad"), ("hoja.py", "Saca fotos del vídeo para mirarlo"),
@@ -308,7 +318,8 @@ def traduce(herramienta: str, arg: str) -> str | None:
                   "INFORME.md": "Escribe el informe", "ESTADO.md": "Apunta por dónde va",
                   "descripcion.txt": "Escribe el título y la descripción",
                   "publicacion.json": "Escribe los textos para cada plataforma",
-                  "reparto.js": "Prepara a los personajes", "historia.js": "Une los actos en la historia"}
+                  "reparto.js": "Prepara a los personajes", "historia.js": "Une los actos en la historia",
+                  "reparto.json": "Prepara a los personajes", "historia.json": "Une los actos en la historia"}
         if nombre.startswith("critica"):
             return "Escribe una crítica"
         return textos.get(nombre, "Ajusta la escena" if "/escena/" in a else "Escribe sus notas")
@@ -406,9 +417,23 @@ def _lee_progreso(ruta: Path) -> dict:
                              if espera else "Claude ha vuelto: sigue donde lo dejó", "ayudante": False, "tipo": "fin"})
             salida["ahora"] = salida["herramienta"] = None
             continue
+        # «3D realista»: entre dos sesiones, la fábrica pinta (fabrica.py, `_pinta`). De todo lo que va diciendo, aquí queda cuándo
+        # empieza y cómo acaba; por dónde va lo cuenta marcha.json (`_marcha`)
+        if resto.startswith("🎞"):
+            if m := re.match(r"🎞 pinta (la previa|el vídeo final)$", resto):
+                k = "render_previa" if "previa" in m.group(1) else "render_final"
+                salida[k] = salida[k] or ts
+                salida["ahora"], salida["herramienta"] = f"Pinta {m.group(1)} en Blender", "render"
+                registro.append({"ts": ts, "texto": salida["ahora"], "ayudante": False, "tipo": "accion"})
+            elif m := re.match(r"🎞 (la previa|el vídeo final): (listo|no ha salido) \((\d+) min\)$", resto):
+                previa = "previa" in m.group(1)
+                registro.append({"ts": ts, "texto": ("La previa ya está pintada" if previa else "El vídeo final ya está pintado") if m.group(2) == "listo"
+                                 else f"El render {'de la previa' if previa else 'final'} no ha salido", "ayudante": False, "tipo": "fin"})
+                salida["ahora"] = salida["herramienta"] = None
+            continue
         mh = _HERR.match(resto)
         if mh:
-            if "manos.py render" in mh.group(2):
+            if re.search(r"(manos|realista)\.py render", mh.group(2)):
                 k = "render_previa" if "--previa" in mh.group(2) else "render_final"
                 salida[k] = salida[k] or ts
             frase = traduce(mh.group(1), mh.group(2))
@@ -426,6 +451,23 @@ def _lee_progreso(ruta: Path) -> dict:
             salida["dice"] = _sin_marcas(resto, 300)
     salida["registro"] = registro[-400:]
     return salida
+
+
+def _marcha(v: Path) -> dict | None:
+    """Por dónde va el render de Blender de este vídeo, si se está pintando ahora: {cual, hechos, total, falta_s} (lo escribe realista.py en cada fotograma)."""
+    d = lee_json(v / "renders" / "realista" / "marcha.json", None)
+    return d if isinstance(d, dict) and time.time() - float(d.get("cuando") or 0) < 900 and d.get("total") else None
+
+
+def _presupuesto(v: Path) -> dict | None:
+    """Lo que costaría y tardaría pintar lo que falta de un vídeo en «3D realista», aquí y en máquinas alquiladas (lo escribe realista.py al ir a pintar).
+    Con `pide`, el vídeo está parado hasta que quien lo encargó diga si se alquila."""
+    d = lee_json(v / "renders" / "realista" / "presupuesto.json", None)
+    if not isinstance(d, dict) or not d.get("fotogramas"):
+        return None
+    e = lee_json(v / "encargo.json", {}) or {}
+    return {**{k: d.get(k) for k in ("cual", "fotogramas", "aqui_s", "maquinas", "tarjeta", "minutos", "dolares", "hasta", "gastado", "puede", "por_que", "luego")},
+            "pide": bool(d.get("pide")), "donde": "maquinas" if e.get("pintar") == "maquinas" else "aqui", "permiso": e.get("permiso_vast") or 0}
 
 
 def trabajado(tramos: list, a: float, b: float) -> float:
@@ -673,7 +715,7 @@ class Estados:
             for f in PROGRESO.glob("*.json"):
                 d = lee_json(f, {}) or {}
                 dur = d.get("duraciones") or {}
-                if not dur or not d.get("modelo"):
+                if not dur or not d.get("modelo") or d.get("estilo") == "realista":      # las horas de Blender no dicen nada de los demás
                     continue
                 fam = _familia(d["modelo"])
                 sumas: dict = {}
@@ -744,9 +786,10 @@ class Estados:
         corriendo = estado in ("trabajando", "atascado")
 
         # pasos y porcentaje
-        pr = self._progreso(v, ses, prog, corriendo, modelo, trabajo, estado)
+        marcha = _marcha(v) if corriendo else None
+        pr = self._progreso(v, ses, prog, corriendo, modelo, trabajo, estado, marcha)
         texto, tono = TONOS.get(estado, (estado, "idle"))
-        pedido = trabajo.get("feedback") if estado in ("trabajando", "atascado", "en_cola") else None
+        pedido = trabajo.get("feedback") if estado in ("trabajando", "atascado", "en_cola", "permiso") else None
         if estado == "trabajando" and pedido:
             texto = "Aplicando tu cambio"
         elif estado == "trabajando" and pr["paso_txt"]:
@@ -754,7 +797,7 @@ class Estados:
         guion = (v / "guion.txt")
         gancho = ""
         if guion.is_file():
-            t = guion.read_text(encoding="utf-8", errors="replace").strip()
+            t = re.sub(r"^\s*\[[^\[\]]{1,40}\]\s*", "", guion.read_text(encoding="utf-8", errors="replace")).strip()      # en un diálogo, sin su etiqueta
             m = re.match(r"(.+?[.!?])(\s|$)", t, re.S)
             gancho = (m.group(1) if m else t[:140]).strip()
         titulo = gancho or e.get("idea") or e.get("nicho") or n
@@ -765,7 +808,7 @@ class Estados:
             "bandera": (IDIOMAS.get(e.get("idioma")) or {}).get("bandera", ""),
             "modelo": modelo, "modelo_txt": (MODELOS.get(modelo) or {}).get("nombre", modelo),
             "esfuerzo": e.get("esfuerzo") or "high", "esfuerzo_txt": (ESFUERZOS.get(e.get("esfuerzo") or "high") or {}).get("nombre", "Alto"),
-            "creado": _creado(e, v), "estado": estado, "estado_txt": texto, "tono": tono, "acciones": ACCIONES.get(estado, []),
+            "creado": _creado(e, v), "estado": estado, "estado_txt": texto, "tono": tono, "acciones": ["detener"] * (estado == "permiso" and bool(pedido)) + ACCIONES.get(estado, []),
             "pct": pr["pct"], "eta_min": pr["eta"], "paso": pr["paso"], "paso_txt": pr["paso_txt"], "fase_desc": pr["parte_txt"],
             "pasos": pr["pasos"], "revisa": trabajo.get("modo") == "guion" or estado == "revision", "ocupado": bool(ocupado),
             "ahora": prog["ahora"] if corriendo or estado == "voz" else None, "dice": prog["dice"],
@@ -777,18 +820,24 @@ class Estados:
             "hasta": trabajo.get("hasta"),
             "origen": trabajo.get("origen") or ("panel" if trabajo else "fuera"),
             "actividad": t_log or mtime(v / "encargo.json"),
-            "orden": {"trabajando": 0, "atascado": 0, "voz": 0, "revision": 1, "en_cola": 2, "sin_cupo": 2, "error": 3,
+            "orden": {"trabajando": 0, "atascado": 0, "voz": 0, "revision": 1, "permiso": 1, "en_cola": 2, "sin_cupo": 2, "error": 3,
                       "interrumpido": 3}.get(estado, 5),
             "miniatura": _miniatura(v, hitos),
             "hitos": [p for p, ok in hitos.items() if ok],
             "feedback": {"activo": bool(pedido), "texto": (pedido or {}).get("texto"), "historial": trabajo.get("feedbacks") or []},
         }
+        if e.get("estilo") == "realista":
+            info["presupuesto"] = _presupuesto(v) if corriendo or estado == "permiso" else None
+        if marcha:
+            n_maq = int(marcha.get("maquinas") or 0)
+            con = "en Blender" if not n_maq else "en una máquina alquilada" if n_maq == 1 else f"en {n_maq} máquinas alquiladas"
+            info["ahora"] = f"Pinta {'la previa' if marcha['cual'] == 'previa' else 'el vídeo final'} {con}: {marcha['hechos']} de {marcha['total']} fotogramas"
         if self.costes:
             info["coste"] = self.costes.de_video(n, e, ses, v)
             # con una máquina alquilada trabajando para este vídeo, eso es lo que está haciendo (la orden que la lanzó puede
             # venir detrás de otras en la misma línea del registro, y entonces no se sabe por el registro)
             viva = self.costes.vivas().get(n) if corriendo else None
-            if viva:
+            if viva and not marcha:
                 # (la de guardia, la que pinta las fotos, está alquilada todo el rato: esa no dice qué hace ahora)
                 info["ahora"] = {"previa": "Renderiza la prueba en una GPU alquilada",
                                  "render": "Renderiza el vídeo final en una GPU alquilada"}.get(viva.get("tipo"), info["ahora"])
@@ -826,12 +875,15 @@ class Estados:
             if espera:
                 return "sin_cupo"                  # sigue vivo, pero esperando a que vuelva el uso de Claude: no está atascado
             return "atascado" if edad_log >= umbral else "trabajando"
-        if not conocido and abierta and edad_log < 45 * 60:
+        if not conocido and (abierta or _marcha(v)) and edad_log < 45 * 60:      # (pintando en Blender no hay sesión abierta)
             return "atascado" if edad_log >= umbral else "trabajando"
-        if hitos[8]:
+        pide = (_presupuesto(v) or {}).get("pide")
+        if hitos[8] and not (pide and trabajo.get("feedback")):        # (un cambio pedido sobre uno terminado también puede necesitar permiso)
             return "terminado"
         if te == "detenido":
             return "detenido"
+        if pide:
+            return "permiso"
         if espera and not hitos[3 if trabajo.get("hasta") == 3 else 8]:
             return "sin_cupo"                      # quien esperaba ya no está (se reinició el servidor): lo relanza el panel
         filas = ses["filas"]
@@ -892,8 +944,9 @@ class Estados:
             return min(1.0, len(list(v.glob("critica*.json"))) / 3)
         return None
 
-    def _progreso(self, v: Path, ses: dict, prog: dict, corriendo: bool, modelo: str, trabajo: dict, estado: str = "") -> dict:
+    def _progreso(self, v: Path, ses: dict, prog: dict, corriendo: bool, modelo: str, trabajo: dict, estado: str = "", marcha: dict | None = None) -> dict:
         ahora = time.time()
+        e = lee_json(v / "encargo.json", {}) or {}
         n, fam = v.name, _familia(modelo)
         marcas = self._marcas(n)
         guardadas = dict(marcas.get("hecha") or {})
@@ -932,7 +985,7 @@ class Estados:
             tramos[-1][1] = ahora
         elif corriendo:
             tramos = [[trabajo.get("lanzado") or ahora, ahora]]
-        t0 = tramos[0][0] if tramos else _creado(lee_json(v / "encargo.json", {}) or {}, v)
+        t0 = tramos[0][0] if tramos else _creado(e, v)
 
         base = lambda parte: float(parte[4] if fam == "fable" else parte[3])
         dur, previo, actual = {}, t0, None                       # minutos reales de cada parte hecha
@@ -950,6 +1003,9 @@ class Estados:
             propio = sum(d for d, _ in con_fotos) / sum(b for _, b in con_fotos)
             ritmo["fotos"] = min(6.0, max(0.5, 0.7 * propio + 0.3 * ritmo["fotos"]))
         esperado = {x[0]: base(x) * ritmo[x[5]] for x in PARTES}
+        if e.get("estilo") == "realista":                        # sus renders no los hace una máquina en unos minutos: son horas de Blender
+            voz = lee_json(v / "voz" / "voz.json", {}) or {}
+            esperado.update(memoria.minutos_pintando(float(voz.get("duracion") or e.get("duracion_objetivo") or 58), e.get("pintar") or "aqui"))
         peso = {c: (d if tramos else esperado[c]) for c, d in dur.items()}
 
         hasta = 3 if estado == "revision" else int(trabajo.get("hasta") or 8)
@@ -964,6 +1020,8 @@ class Estados:
             f = self._fraccion(v, c, ses)
             if f is not None and f >= 0.2 and llevo > 1:
                 queda = 0.5 * queda + 0.5 * llevo * (1 - f) / f
+            if marcha and marcha.get("falta_s") is not None:     # pintando en Blender se sabe de verdad
+                queda = float(marcha["falta_s"]) / 60 + 1
         futuras = [x for x in PARTES if x[0] not in dur and x is not actual]
         hecho = sum(peso.values()) + llevo
         total = hecho + queda + sum(esperado[x[0]] for x in futuras)
@@ -1005,7 +1063,7 @@ class Estados:
             # cuando se miró por primera vez no se sabe cuándo acabó cada parte, y medir con eso estropea las estimaciones)
             medido = bool(tramos) and len(PARTES) - int(marcas.get("sembradas", len(PARTES))) >= 8
             marcas.update(duraciones={c: round(d, 1) for c, d in dur.items()} if medido else {}, modelo=modelo, fin=tiempos["final"],
-                          sin_tarjeta=_SIN_TARJETA)
+                          sin_tarjeta=_SIN_TARJETA, estilo=e.get("estilo") or "2d")
             cambio = True
             self._ritmo_cache = (0.0, {})
         if cambio:
@@ -1066,7 +1124,7 @@ class Estados:
             ("descripcion", (v / "renders" / "descripcion.txt").is_file())) if ok}
         hojas = sorted((v / "renders" / "hojas").glob("*.jpg")) if (v / "renders" / "hojas").is_dir() else []
         r.update({
-            "encargo": {**{k: e.get(k) for k in ("idea", "nicho", "fuente_url", "idioma", "modelo", "voz", "duracion_max", "creado",
+            "encargo": {**{k: e.get(k) for k in ("idea", "nicho", "fuente_url", "idioma", "modelo", "voz", "voces", "duracion_max", "creado",
                                                  "plataformas", "contenido", "tono", "perfil", "tope_vast")},
                         # el tamaño, también el de un encargo de antes (formatos.py: sin formato, 1080x1920)
                         "formato": {k: _formatos.reglas(e)[k] for k in ("formato", "ancho", "alto", "nombre")}},

@@ -13,6 +13,11 @@ quieres que lo intente ya, «Reintentar ahora».
 
 El vídeo iba a pasar del tope de gasto de su perfil. No se ha gastado más. En su ficha, sube el tope y sigue solo.
 
+## «Espera tu permiso»
+
+Es un vídeo en 3D realista listo para pintarse en máquinas alquiladas. No ha gastado nada. En su ficha está el precio: di lo más que
+puede gastar y **Alquilar y pintar**, o píntalo gratis en este equipo. Si no contestas, se queda ahí.
+
 ## Un vídeo se ha parado con un error
 
 En su ficha, la pestaña **Progreso** dice qué pasó. **Reanudar** lo retoma por donde iba, sin repetir lo que ya está bien.

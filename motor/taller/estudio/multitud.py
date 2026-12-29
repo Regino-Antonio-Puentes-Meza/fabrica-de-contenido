@@ -18,17 +18,16 @@ import esqueleto as S      # noqa: E402
 from cara import RASGOS      # noqa: E402
 from comun import PERSONAJE, coleccion, coloca, malla, nodos, objeto      # noqa: E402
 from escenarios import ajustes, cielo, suelto      # noqa: E402
-from extras import aligera, hornea      # noqa: E402
+from extras import es_pelo, hornea      # noqa: E402
 
 args = sys.argv[sys.argv.index("--") + 1:]; arg = lambda n, d: type(d)(args[args.index(n) + 1]) if n in args else d
 SALIDA, CUANTAS, SEMILLA = Path(args[0]).resolve(), arg("--variantes", 8), arg("--semilla", 1); esc = bpy.context.scene; rig = next(o for o in bpy.data.objects if o.type == "ARMATURE" and "alto" in o); ALTO = rig["alto"]; ctrl = bpy.data.objects["Cara_mandos"]; geo = bpy.data.collections["Malla"]
-aligera(geo)
 az = np.random.default_rng(SEMILLA); var = coleccion("Variantes"); posturas = list(S.POSTURAS)
 for v in range(CUANTAS):
-    for n in RASGOS: ctrl["rasgo_" + n] = float(np.clip(az.normal(0, 0.5), -0.9, 0.9)) if v else 0.0      # la primera, el personaje tal cual
+    for n in RASGOS: ctrl["rasgo_" + n] = float(np.clip(az.normal(0, 0.3 if "rasgo_papada" in ctrl else 0.5), -0.9, 0.9)) if v else 0.0      # la primera, el personaje tal cual
     s = az.uniform(0.2, 0.7); ctrl["mouthSmileLeft"], ctrl["mouthSmileRight"] = s, s * az.uniform(0.8, 1); ctrl["mira_x"] = float(az.uniform(-0.4, 0.4)); ctrl.update_tag(); S.cambia_postura(rig, posturas[v % len(posturas)]); esc.frame_set(1 + int(az.integers(0, 96))); dg = bpy.context.evaluated_depsgraph_get(); c = coleccion(f"Variante_{v + 1}", var)
     for o in list(geo.objects):
-        if o.type in ("MESH", "CURVE", "CURVES") and not o.hide_render: hornea(o, dg, f"{o.name}·{v + 1}", c)
+        if o.type in ("MESH", "CURVE", "CURVES") and not o.hide_render: hornea(o, dg, f"{o.name}·{v + 1}", c, 3000 if es_pelo(o) else 500)
     print("VARIANTE", v + 1, posturas[v % len(posturas)], len(c.objects), "piezas")
 # fuera el personaje: el fichero se queda con las variantes
 per = bpy.data.collections[PERSONAJE]; ap = bpy.data.collections.get("Metarig (para regenerar)")

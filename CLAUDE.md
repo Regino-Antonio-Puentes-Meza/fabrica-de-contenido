@@ -1,6 +1,6 @@
 # La Fábrica de Contenido
 
-Un sistema que hace vídeos cortos verticales para YouTube Shorts, TikTok, Instagram Reels y Facebook Reels: animados y narrados (personajes de dibujo, 2D, 3D o 3D detallado, en un mundo 3D de dibujos, unos 60 s) a partir de una idea, un
+Un sistema que hace vídeos cortos verticales para YouTube Shorts, TikTok, Instagram Reels y Facebook Reels: animados y narrados (personajes de dibujo, 2D, 3D o 3D detallado, en un mundo 3D de dibujos, o personas en 3D realista, unos 60 s) a partir de una idea, un
 enlace o solo un nicho; y, si el encargo no va a ninguna plataforma, en otros tamaños (horizontal, cuadrado…), duraciones y
 tipos de contenido (explicación, anuncio, presentación o a medida). El cerebro corre aquí (y cabrá en una VPS sin tarjeta); el render pesado va a máquinas alquiladas.
 
@@ -17,17 +17,27 @@ tipos de contenido (explicación, anuncio, presentación o a medida). El cerebro
 | El motor de render (three.js sobre HyperFrames) y todo lo que una historia puede usar | `motor/API.md` |
 | El estilo 3D (personajes con cuerpo): lo que cambia al hacer un vídeo así | `.claude/skills/estilo-3d/SKILL.md`, `motor/API.md` § 5b |
 | El estilo «3D detallado» (personas y animales modelados): qué hay y qué saben hacer; y el taller donde se hacen (Blender) | `.claude/skills/estilo-detallado/SKILL.md`, `motor/API.md` § 5c, `motor/taller/` |
-| Los personajes del taller con todo nativo de Blender (Hair Curves, Rigify, agarre, cámaras, multitudes, escenarios enlazados): para renderizar con Blender, no lo usan los vídeos; «3D realista», una escena entera a partir de un JSON; y las «obras», escenas que se escriben a partir del texto y se transforman delante de la cámara | `motor/taller/estudio/LEEME.md`, `ESCENAS.md` y `OBRAS.md` |
+| El estilo «3D realista» (personas casi de verdad, pintadas en Blender): cómo se hace un vídeo así, y la herramienta que lo monta y lo pinta, aquí o en varias máquinas alquiladas con permiso | `.claude/skills/estilo-realista/SKILL.md`, `python herramientas/realista.py`, `herramientas/cuadrilla.py` |
+| El estudio de Blender con que se hace (Hair Curves, Rigify, agarre, multitudes): cómo se instala; una escena entera a partir de un JSON; y las «obras», escenas que se escriben a partir del texto y se transforman delante de la cámara | `motor/taller/estudio/LEEME.md`, `ESCENAS.md` y `OBRAS.md`; `python herramientas/taller.py` |
+| Los personajes principales (Key, Regi y los que se guarden): opcionales; si no se eligen en el perfil o en el Estudio, ni los nombra la idea, a la gente la inventa el director. La galería, y cómo los pide un encargo | `python herramientas/principales.py`, `panel/personajes.py`, `motor/taller/estudio/maestro.py` |
+| Un personaje desde una foto: qué se le pide a Claude, qué se acepta de vuelta, y que la foto no quede en ningún sitio | `panel/desde_foto.py`, `panel/ayuda/10-personajes.md` |
+| Que alguien trabaje a partir de una frase («cava un hoyo hondo en barro»): los registros de trabajos, materiales y formas; el hoyo y el montón; y cómo se mueve | `motor/taller/estudio/trabajos.py`, `tierra.py`, `faena.py`; `ESCENAS.md` § Un trabajo, desde una frase |
+| Que se vea en qué va la gente (tren, coche, barco, avión…): el vehículo en marcha y la toma aérea de dron que se acerca hasta ellos; qué vehículos hay | `herramientas/vehiculos.py`, `motor/taller/estudio/marcha.py`; `OBRAS.md` § Lo que va en marcha |
+| Lo que recuerda el «3D realista»: qué se generó, qué se aprobó, qué objetos faltan por modelar y qué climas ya valen | `python herramientas/memoria.py` |
+| Modelar un objeto que piden las escenas y no existe: lo escribe Claude, lo mide y fotografía Blender y lo aprueba una persona (gasta cupo: solo si se pide) | `python herramientas/modelar.py`, `panel/modelos.py` |
+| Que el ordenador no se suspenda mientras se hace un vídeo (lo pide sola; no toca ningún ajuste) | `herramientas/despierto.py` |
 | Las herramientas: voz (Cartesia), sonido (la biblioteca de la fábrica, `sonidos/`), fotos, manos (vast.ai), mezcla, textos para publicar, hoja | `herramientas/*.py`, cada una con su ayuda arriba |
 | Los cinco subagentes de la casa: el verificador de hechos, el constructor de platós, el montador de actos, el sonidista y el crítico; y el analista, que lanza la fábrica al acabar cada vídeo | `.claude/agents/` |
 | Lo que la fábrica aprende de sus vídeos: medidas, lecciones y la biblioteca de piezas que pasaron la crítica | `herramientas/aprendizaje.py`, skill `aprendizaje` |
 | Los idiomas y acentos (57, con su narrador nativo de Cartesia y su `locale`) | `herramientas/idiomas.py` |
+| Con qué voz habla cada personaje (de su sexo, su edad y su papel; la guardada de los principales) y dónde se declara quién es | `herramientas/voces.py`, `videos/<nombre>/personajes.json` |
+| Los labios: qué hace la boca con cada letra de cada alfabeto (una tabla para todos los estilos), y si va con la voz | `motor/src/boca.js`, `python herramientas/labios.py <vídeo>` |
 | Los vídeos, uno por carpeta | `videos/<nombre>/` |
 | Lanzar y seguir un vídeo | `python fabrica.py` |
 | Las pantallas nuevas del panel (Preact + htm, sin compilar) y cómo se cambian de versión sus librerías | `panel/web/vistas/base.mjs`, `python panel/librerias.py` |
 | Los perfiles de canal y lo que se configura en cada uno (el formulario, la validación y la ayuda salen del esquema) | `panel/perfiles.py`, `panel/esquema.py` |
 | La ayuda del panel (cita las secciones de los markdown, no las copia) | `panel/ayuda/*.md`, `panel/ayuda.py` |
-| Los contratos de las integraciones: proveedores de render y publicadores (diseño; sin publicadores aún) | `integraciones/LEEME.md` |
+| Los contratos de las integraciones: proveedores de render (HyperFrames y Blender) y publicadores (diseño; sin publicadores aún) | `integraciones/LEEME.md` |
 | Las pruebas, todas a la vez y aisladas (en Windows, desde WSL) | `python panel/pruebas/todas.py` |
 | Para quien cambia el código (no para hacer vídeos): pruebas, revisión antes del commit, añadir una integración, cambiar el motor | `.claude/skills/dev-*` |
 | El plan de trabajo en marcha (fases, decisiones del dueño) y los borradores de skills y agentes que aún no están en su sitio | `docs/` |

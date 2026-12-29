@@ -283,7 +283,7 @@ async function entra() {
   const p = S.ini.ajustes.produccion;
   // el perfil (el último con el que se encargó) pone el idioma, su voz y el modelo; lo demás, lo último que se eligió
   const pf = perfilDe(S.borrador.perfil || p.perfil);
-  if (pf && !S.borrador.perfil) { Object.assign(S.borrador, { perfil: pf.id, idioma: pf.idioma, modelo: pf.modelo, esfuerzo: pf.esfuerzo, ...repartoDelPerfil(pf), estilo: pf.estilo || "2d" }); nichosDelPerfil(pf); }
+  if (pf && !S.borrador.perfil) { Object.assign(S.borrador, { perfil: pf.id, idioma: pf.idioma, modelo: pf.modelo, esfuerzo: pf.esfuerzo, ...repartoDelPerfil(pf), estilo: pf.estilo || "2d", principales: [...(pf.principales || [])] }); nichosDelPerfil(pf); }
   S.borrador.idioma = S.borrador.idioma || p.idioma;
   S.borrador.modelo = S.borrador.modelo || p.modelo;
   S.borrador.esfuerzo = S.borrador.esfuerzo || p.esfuerzo || "high";
@@ -320,12 +320,27 @@ function nuevaVersion() {
   document.addEventListener("visibilitychange", () => { if (document.hidden) location.reload(); });
 }
 
+/* ------------------------------------------------------------------ los personajes, en pequeño */
+// Mientras uno no tiene retrato (lo hace Blender), un busto con su piel, su pelo y su ropa. `c`: colores() de principales.py
+function busto(c = {}) {
+  const hex = (x, d) => (/^#[0-9a-f]{6}$/i.test(x || "") ? x : d);
+  const piel = hex(c.piel, "#c9a083"), pelo = hex(c.pelo, "#3a2a22"), ropa = hex(c.ropa, "#5b6b82"), p = c.peinado;
+  const detras = p === "largo" ? `<path d="M15 47c-3-20 2-36 17-36s20 16 17 36c-6 4-28 4-34 0z" fill="${pelo}"/>`
+    : p === "rizado" ? `<g fill="${pelo}"><circle cx="20" cy="22" r="9"/><circle cx="32" cy="16" r="10"/><circle cx="44" cy="22" r="9"/><circle cx="17" cy="33" r="8"/><circle cx="47" cy="33" r="8"/><circle cx="19" cy="43" r="7"/><circle cx="45" cy="43" r="7"/></g>`
+    : p === "coleta" ? `<path d="M43 20c9 3 10 17 5 26-4-2-7-12-7-20z" fill="${pelo}"/>` : "";
+  const encima = p === "calvo" ? "" : `<path d="M20.5 30c-1-13 4-18 11.5-18s12.5 5 11.5 18c-2-6-5-9-8-10-4 2-11 2-15 10z" fill="${pelo}"/>`;
+  return `<svg viewBox="0 0 64 64" aria-hidden="true">${detras}<path d="M8 64c1-11 10-15 24-15s23 4 24 15z" fill="${ropa}"/><path d="M27 40h10v9c-2 4-8 4-10 0z" fill="${piel}"/>
+    <ellipse cx="32" cy="31" rx="11" ry="13.5" fill="${piel}"/>${encima}${c.gafas ? `<g fill="none" stroke="#1c1e27" stroke-width="1.6"><rect x="22.5" y="29" width="8" height="6" rx="2"/><rect x="33.5" y="29" width="8" height="6" rx="2"/><path d="M30.5 31h3"/></g>` : ""}</svg>`;
+}
+const retrato = (x) => (x?.foto ? `<img src="/api/principales/foto/${encodeURIComponent(x.id)}?v=${+x.foto}" alt="" loading="lazy">` : busto(x?.colores));
+
 /* ------------------------------------------------------------------ vistas en módulos (Preact) */
 // Las vistas nuevas no se escriben aquí: cada una es un fichero de vistas/ hecho con Preact (vistas/base.mjs dice cómo) y
 // una línea en MODULOS: «ruta: { titulo, icono (del sprite de index.html), modulo (vistas/<modulo>.mjs) }». Sale en la
 // navegación antes de Ajustes, se carga la primera vez que se entra y se desmonta al irse a otra pestaña.
 const MODULOS = {
   configuracion: { titulo: "Configuración", icono: "capas", modulo: "configuracion" },
+  personajes: { titulo: "Personajes", icono: "usuario", modulo: "personajes", movil: false },
   aprendizaje: { titulo: "Aprendizaje", icono: "chispa", modulo: "aprendizaje", movil: false },
   ayuda: { titulo: "Ayuda", icono: "libro", modulo: "ayuda", movil: false },    // en el móvil no cabe: se llega desde Ajustes
 };
@@ -336,6 +351,7 @@ const CONTEXTO = {
   aviso: (texto, tono = "info") => tostada(esc(texto), tono),     // un texto cualquiera (tostada() recibe HTML)
   refresca,                                                    // vuelve a pedir /api/inicio (los perfiles del Estudio, por ejemplo)
   estado: () => S,
+  retrato,                                                     // el retrato de un personaje, o su dibujo si aún no lo tiene (HTML)
   alCambiar: (fn) => { OYENTES.add(fn); return () => OYENTES.delete(fn); },
 };
 let montado = null;                                   // { m, el }: la vista en módulo que está en pantalla
@@ -426,7 +442,7 @@ function ruta() {
 function pintaTop() {
   const p = $("#pulso"); if (!p) return;
   const corr = S.videos.filter((v) => CORRIENDO.includes(v.estado)).length;
-  const rev = S.videos.filter((v) => v.estado === "revision").length;
+  const rev = S.videos.filter((v) => ["revision", "permiso"].includes(v.estado)).length;
   const cola = S.videos.filter((v) => v.estado === "en_cola").length;
   // el texto, aparte: en una pantalla mediana se queda el punto y el texto va en su `title`
   const [punto, txt] = !S.conectado ? ["rojo", "Sin conexión con el panel"]
@@ -504,9 +520,10 @@ function vistaVideos() {
   $(".nuevo-video").onclick = () => { S.enfocaIdea = true; };          // al Estudio, con el cursor ya en la caja de la idea
 }
 
-function faltan() {
-  const o = S.ini.onboarding;
-  return [!o.claude && "Claude", !o.cartesia && "Cartesia", !o.vast && "Vast.ai"].filter(Boolean);
+// lo que falta por conectar; con `b`, el encargo del Estudio, solo lo que le hace falta a ese: un «3D realista» que se pinta en este ordenador no alquila nada
+function faltan(b) {
+  const o = S.ini.onboarding, solo = b?.estilo === "realista" && perfilActivo()?.pintar !== "maquinas";
+  return [!o.claude && "Claude", !o.cartesia && "Cartesia", !o.vast && !solo && "Vast.ai"].filter(Boolean);
 }
 
 // un perfil de canal por su id (o el primero, el principal): lo que el Estudio sabe de él (servidor.resumen_perfil)
@@ -522,7 +539,7 @@ const nichosDelPerfil = (pf) => { const b = S.borrador; b.nichos = b.ideas.map((
 function eligePerfil(id) {
   const pf = perfilDe(id); if (!pf) return;
   Object.assign(S.borrador, { perfil: pf.id, idioma: pf.idioma, modelo: fueraDelPlan(pf.modelo) ? S.borrador.modelo : pf.modelo, esfuerzo: pf.esfuerzo || S.borrador.esfuerzo,
-    ...repartoDelPerfil(pf), estilo: pf.estilo || "2d" });
+    ...repartoDelPerfil(pf), estilo: pf.estilo || "2d", principales: [...(pf.principales || [])], guardar: {} });
   nichosDelPerfil(pf);
   recuerda({ perfil: pf.id });
   pintaCompositor(); pintaLateral(); pintaTop();
@@ -541,6 +558,7 @@ function pintaCompositor() {
       <div class="sel-pop" id="selVoz"><button type="button" class="idioma-btn sel-btn" id="vozBtn" aria-haspopup="dialog" aria-expanded="false" title="Voz del narrador, o una por personaje">${htmlBtnVoz()}</button></div>
       <div class="sel-pop" id="selModelo"><button type="button" class="idioma-btn sel-btn" id="modeloBtn" aria-haspopup="menu" aria-expanded="false" title="Modelo de Claude y nivel de razonamiento">${htmlBtnModelo()}</button></div>
       <div class="segm acento estilo-segm" id="selEstilo" role="radiogroup" aria-label="Estilo de imagen">${htmlEstilo()}</div>
+      <div class="sel-pop" id="selPersonajes"><button type="button" class="idioma-btn sel-btn" id="personajesBtn" aria-haspopup="dialog" aria-expanded="false" title="Personajes principales que salen en el vídeo">${htmlBtnPersonajes()}</button></div>
       <label class="rev-chip" title="Para leer y cambiar el guion antes de hacer el vídeo"><span class="interruptor"><input type="checkbox" id="revisar" ${b.seguido ? "" : "checked"}><span></span></span><span>Revisar guion</span></label>
       <span class="chip peq" id="formaChip" hidden></span>
       <button class="btn fant peq" id="otraIdea">${ico("mas")}Otra idea</button>
@@ -551,7 +569,7 @@ function pintaCompositor() {
   const comp = $("#comp");
   $("#selEstilo").onclick = (e) => {
     const t = e.target.closest("button[data-estilo]"); if (!t || t.disabled) return;
-    b.estilo = t.dataset.estilo; $("#selEstilo").innerHTML = htmlEstilo(); pintaSelectores();
+    b.estilo = t.dataset.estilo; $("#selEstilo").innerHTML = htmlEstilo(); pintaSelectores(); actualizaEstimacion();
   };
   const repinta = () => { $("#ideas").innerHTML = b.ideas.map(htmlIdea).join(""); $$("#ideas textarea").forEach(ajustaAlto); actualizaEstimacion(); };
   comp.oninput = (e) => {
@@ -573,6 +591,7 @@ function pintaCompositor() {
     else if (t.id === "modeloBtn") abreMenu("modelo");
     else if (t.id === "vozBtn") abreMenu("voz");
     else if (t.id === "perfilBtn") abreMenu("perfil");
+    else if (t.id === "personajesBtn") abreMenu("personajes");
     else if (t.id === "generar") generar();
   };
   $$("#ideas textarea").forEach(ajustaAlto);
@@ -650,8 +669,10 @@ document.addEventListener("click", (e) => { if (!e.target.closest(".menu-idiomas
 function eligeIdioma(k) {
   const b = S.borrador;
   const pf = perfilDe(b.perfil);
-  b.idioma = k;           // las voces del perfil, si es su acento; si no, la de la casa (y de narrador: las voces eran de otro acento)
-  Object.assign(b, pf && pf.idioma === k ? repartoDelPerfil(pf) : { voz: "", modoVoces: "narrador", nombres: {} });
+  // las voces del perfil, si es su acento; si no, hablan los mismos sin voz elegida (las que había eran de otro acento)
+  const nombres = nombresPersonajes(b).filter(Boolean);
+  b.idioma = k;
+  Object.assign(b, pf && pf.idioma === k ? repartoDelPerfil(pf) : { voz: "", nombres: {}, sinVoz: nombres });
   cierraIdiomas();
   const bt = $("#idiomaBtn"); if (!bt) return;
   bt.innerHTML = htmlIdiomaBtn(k);
@@ -772,6 +793,7 @@ function textoGasto(k) {
 // un modelo que no entra en el plan de la cuenta conectada (Fable con Pro: nucleo.modelo_en_plan); sin plan conocido, entra
 const fueraDelPlan = (k) => { const pl = S.ini.claude?.plan; return !!(pl?.detectado && (S.ini.modelos[k]?.no_en_planes || []).includes(pl.clave)); };
 function actualizaModelos() { actualizaEstimacion(); pintaSelectores(); }
+const claveQuien = (n) => sinTildes(n).replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");      // «Lucía» es `lucia`, como su etiqueta en el guion
 const nombreVoz = (v) => String(v || "").replace(/(^|[-\s])(\p{L})/gu, (m, a, b) => a.replace("-", " ") + b.toUpperCase());
 /* ------------------------------------------------------------------ selectores del compositor: modelo + razonamiento, y voces */
 // Menús como el del idioma: un botón de dos líneas que dice lo elegido, y al pulsarlo, una lista. El modelo se agrupa por familia
@@ -781,23 +803,54 @@ const NIVEL = { low: 1, medium: 2, high: 3 };
 const GENERO = { F: "femenina", M: "masculina", N: "neutra" };
 const vozElegidas = (b) => String(b.voz || "").split(",").filter(Boolean);
 // Quién habla: un narrador, un diálogo o un diálogo con narrador (la 1.ª voz es el narrador). Los nombres de los personajes van
-// por voz ({voz: nombre}), para que sigan a su voz al reordenar o quitar; al encargar se mandan en el orden de las voces.
+// por voz ({voz: nombre}), para que sigan a su voz al reordenar o quitar; los que no llevan ninguna elegida van en `sinVoz` (se les
+// busca al grabar, según quién sea cada uno: herramientas/voces.py). Al encargar van en el orden de las voces, y estos detrás.
+const MAX_PERSONAJES = 6;
 const modoVoces = (b) => b.modoVoces || "narrador";
 const vocesPersonajes = (b) => { const l = vozElegidas(b), m = modoVoces(b); return m === "dialogo_narrador" ? l.slice(1) : m === "dialogo" ? l : []; };
-const nombresPersonajes = (b) => vocesPersonajes(b).map((v) => String((b.nombres || {})[v] || "").trim());
-function nombresDe(pf) {                       // los nombres del perfil (una lista en el orden de sus voces) como {voz: nombre}
-  const l = String(pf?.voz || "").split(",").filter(Boolean), m = pf?.modo_voces || "narrador";
-  const vs = m === "dialogo_narrador" ? l.slice(1) : m === "dialogo" ? l : [], o = {};
-  vs.forEach((v, i) => { if ((pf.personajes || [])[i]) o[v] = pf.personajes[i]; });
-  return o;
+const nombresPersonajes = (b) => [...vocesPersonajes(b).map((v) => String((b.nombres || {})[v] || "").trim()), ...(modoVoces(b) === "narrador" ? [] : b.sinVoz || [])];
+function repartoDelPerfil(pf) {                // sus nombres, una lista en el orden de sus voces, como los guarda el Estudio
+  const b = { voz: pf.voz, modoVoces: pf.modo_voces || "narrador", nombres: {}, sinVoz: [] }, vs = vocesPersonajes(b), l = pf.personajes || [];
+  vs.forEach((v, i) => { if (l[i]) b.nombres[v] = l[i]; });
+  b.sinVoz = l.slice(vs.length).filter(Boolean);
+  return b;
 }
-const repartoDelPerfil = (pf) => ({ voz: pf.voz, modoVoces: pf.modo_voces || "narrador", nombres: nombresDe(pf) });
-function faltaVoces(b) {
-  const m = modoVoces(b), n = vozElegidas(b).length;
-  if (m === "dialogo" && n < 2) return "El diálogo necesita al menos dos voces";
-  if (m === "dialogo_narrador" && n < 2) return "Elige el narrador y al menos un personaje";
-  return "";
+// los que hablan en un diálogo sin una voz elegida aquí: los personajes principales de este vídeo, con la suya (`voz`, si ya la tienen en
+// este idioma), y los nombrados en `sinVoz`
+function hablanSinElegir(b) {
+  if (modoVoces(b) === "narrador") return [];
+  const con = new Set(vocesPersonajes(b).map((v) => claveQuien((b.nombres || {})[v])).filter(Boolean)), sin = b.sinVoz || [];
+  const suya = (x) => x?.voces?.[b.idioma]?.nombre || "", todos = [...galeria().principales, ...galeria().nuevos];
+  const fijos = elegidos(b).map(personaje).filter((x) => !con.has(claveQuien(nombreDe(x))) && !sin.some((n) => claveQuien(n) === claveQuien(nombreDe(x))));
+  return [...fijos.map((x) => ({ x, nombre: nombreDe(x), voz: suya(x) })),
+    ...sin.map((n, i) => { const x = todos.find((y) => claveQuien(y.nombre) === claveQuien(n)); return { x, nombre: n, voz: suya(x), quita: i }; })];
 }
+// Oír una voz: la muestra que da Cartesia, que no gasta. Vale para cualquier botón con `data-oir` (la voz) y `data-oir-idi` (su idioma), también
+// los de las vistas de Preact (`Oir`, en vistas/base.mjs). Suena una cada vez, y pulsar la que suena la para.
+const OIR = { audio: null, clave: "", estado: "" };
+const claveOir = (b) => `${b.dataset.oirIdi}|${b.dataset.oir}`;
+const htmlOir = (idioma, voz) => (voz ? `<button type="button" class="mv-ic oir" data-oir="${esc(voz)}" data-oir-idi="${esc(idioma)}" aria-label="Oír a ${esc(nombreVoz(voz))}" title="Oír una muestra (no gasta)">${ico("play")}${ico("stop")}</button>` : "");
+function marcaOir(estado = OIR.estado) {
+  OIR.estado = estado;
+  $$("[data-oir]").forEach((b) => { const si = !!estado && claveOir(b) === OIR.clave; b.classList.toggle("carga", si && estado === "carga"); b.classList.toggle("suena", si && estado === "suena"); });
+}
+const callaOir = () => { OIR.audio?.pause(); OIR.clave = ""; marcaOir(""); };
+async function oyeVoz(boton) {
+  const clave = claveOir(boton), a = (OIR.audio ||= new Audio());
+  if (OIR.clave === clave) return callaOir();
+  if (!S.ini?.claves?.CARTESIA_API_KEY?.puesta) return tostada("Falta la clave de Cartesia: ponla en Ajustes", "warn");
+  const ruta = `/api/voces/muestra?idioma=${encodeURIComponent(boton.dataset.oirIdi)}&voz=${encodeURIComponent(boton.dataset.oir)}`;
+  OIR.clave = clave; marcaOir("carga");
+  a.onended = callaOir;
+  a.src = ruta;
+  try { await a.play(); if (OIR.clave === clave) marcaOir("suena"); }
+  catch {
+    if (OIR.clave !== clave) return;                    // mientras cargaba se pulsó otra
+    callaOir();
+    try { await api(ruta); tostada("Este navegador no puede tocar esa muestra", "warn"); } catch (e) { tostada(esc(e.message), "warn"); }      // por qué no la hay
+  }
+}
+document.addEventListener("click", (e) => { const b = e.target.closest?.("[data-oir]"); if (b) oyeVoz(b); });
 const familiaModelo = (m) => String(m.nombre || "").split(" ")[0];
 const metroRazon = (e) => `<span class="razon" aria-hidden="true">${[1, 2, 3].map((i) => `<i class="${i <= (NIVEL[e] || 3) ? "on" : ""}"></i>`).join("")}</span>`;
 function htmlBtnModelo() {
@@ -805,26 +858,83 @@ function htmlBtnModelo() {
   return `${ico("rayo")}<span class="nom"><em class="et">Modelo y razonamiento</em><b>${esc(m.nombre || "Modelo")} · ${esc((e.nombre || "").toLowerCase())}</b></span>${metroRazon(b.esfuerzo)}${ico("abajo")}`;
 }
 function htmlBtnVoz() {
-  const b = S.borrador, sel = vozElegidas(b), auto = !sel.length, primera = (S.ini.voces?.[b.idioma] || [])[0], m = modoVoces(b);
-  // la etiqueta dice quién habla (el modo) y el valor, con qué voces: así cabe en el botón sin cortarse
-  const falta = faltaVoces(b);
-  const valor = falta ? (sel.length ? `${sel.map(nombreVoz).join(", ")} · falta otra` : "Elige las voces")
-    : auto ? (primera ? `Automática · ${nombreVoz(primera)}` : "Automática")
-    : sel.length > 2 ? `${nombreVoz(sel[0])}, ${nombreVoz(sel[1])} +${sel.length - 2}` : sel.map(nombreVoz).join(", ");
-  const et = m === "dialogo" ? `Diálogo · ${sel.length} ${sel.length === 1 ? "voz" : "voces"}`
-    : m === "dialogo_narrador" ? `Diálogo con narrador · ${sel.length}` : "Voz del narrador";
-  return `${ico("mic")}<span class="nom"><em class="et">${esc(et)}</em><b${falta ? ' class="mal"' : ""}>${esc(valor)}</b></span>${ico("abajo")}`;
+  const b = S.borrador, primera = (S.ini.voces?.[b.idioma] || [])[0], m = modoVoces(b);
+  // la etiqueta dice quién habla (el modo) y el valor, con qué voces (o quién, si lleva la suya): así cabe en el botón sin cortarse
+  const l = [...vozElegidas(b).map(nombreVoz), ...hablanSinElegir(b).map((x) => x.nombre)], n = l.length;
+  const valor = n > 2 ? `${l[0]}, ${l[1]} +${n - 2}` : n ? l.join(", ") : m !== "narrador" ? "Voces automáticas" : primera ? `Automática · ${nombreVoz(primera)}` : "Automática";
+  const et = m === "dialogo" ? `Diálogo${n ? ` · ${n} ${n === 1 ? "voz" : "voces"}` : ""}` : m === "dialogo_narrador" ? `Diálogo con narrador${n ? ` · ${n}` : ""}` : "Voz del narrador";
+  return `${ico("mic")}<span class="nom"><em class="et">${esc(et)}</em><b>${esc(valor)}</b></span>${ico("abajo")}`;
 }
-// el estilo de la imagen: 2D (el de siempre) o 3D; al pasar por encima, lo que han tardado los vídeos hechos con cada uno
+// el estilo de la imagen; al pasar por encima, lo que han tardado los vídeos hechos con cada uno, o por qué aquí no se puede elegir
 function htmlEstilo() {
   const e = S.borrador.estilo || "2d";
   return Object.entries(S.ini.estilos || {}).map(([k, x]) => `<button type="button" role="radio" aria-checked="${e === k}" data-estilo="${esc(k)}"
-    class="${e === k ? "si" : ""}" ${x.disponible ? "" : "disabled"} title="${esc(x.lema + (x.disponible ? "" : ". Pronto: llega más adelante") + (x.medido ? `. De media, ${dur(x.medido.minutos)} (${x.medido.videos} hechos)` : ""))}">${esc(x.nombre)}${x.disponible ? "" : "<small>Pronto</small>"}</button>`).join("");
+    class="${e === k ? "si" : ""}" ${x.disponible ? "" : "disabled"} title="${esc(x.lema + (x.disponible ? "" : `. ${x.falta || "Pronto: llega más adelante"}`) + (x.medido ? `. De media, ${dur(x.medido.minutos)} (${x.medido.videos} hechos)` : ""))}">${esc(x.nombre)}${x.disponible ? "" : `<small>${x.falta ? "Aquí no" : "Pronto"}</small>`}</button>`).join("");
+}
+// ---- los personajes principales de este vídeo: los de la galería, y los nuevos con su pregunta «¿Guardar como personaje principal?»
+const MAX_PRINCIPALES = 6;
+const galeria = () => S.ini.personajes || { principales: [], nuevos: [] };
+const personaje = (id) => [...galeria().principales, ...galeria().nuevos].find((x) => x.id === id);
+const nombreDe = (x) => x?.nombre || S.borrador.guardar?.[x?.id]?.nombre || x?.nombre_sugerido || "";
+const elegidos = (b) => (b.principales || []).filter(personaje);                 // uno que se borró de la galería deja de estar elegido
+function htmlBtnPersonajes() {
+  const l = elegidos(S.borrador).map(personaje), n = l.map(nombreDe);
+  return `${l.length ? `<span class="pj-monton">${l.slice(0, 3).map((x) => `<span class="pj-cara">${retrato(x)}</span>`).join("")}</span>` : ico("usuario")}
+    <span class="nom"><em class="et">Personajes principales</em><b>${esc(n.length ? (n.length > 2 ? `${n[0]}, ${n[1]} +${n.length - 2}` : n.join(", ")) : "Ninguno: según la idea")}</b></span>${ico("abajo")}`;
+}
+function htmlMenuPersonajes() {
+  const b = S.borrador, g = galeria(), sel = elegidos(b), lleno = sel.length >= MAX_PRINCIPALES;
+  const ficha = (x, nuevo) => { const si = sel.includes(x.id);
+    return `<button type="button" class="pj-op ${si ? "si" : ""}" aria-pressed="${si}" data-pj="${esc(x.id)}" ${!si && lleno ? "disabled" : ""} title="${esc(x.descripcion || "")}">
+      <span class="pj-cara">${retrato(x)}</span><b>${esc(nuevo ? x.nombre_sugerido : x.nombre)}</b>${si ? ico("check") : ""}</button>`; };
+  // de cada nuevo que se elige: la pregunta y, si es que sí, su nombre
+  const pregunta1 = (x) => { const q = b.guardar?.[x.id] || {};
+    return `<div class="pj-pregunta"><label class="pj-guardar"><span class="interruptor"><input type="checkbox" data-pjg="${esc(x.id)}" ${q.si ? "checked" : ""}><span></span></span>
+        <span class="nom"><b>¿Guardar como personaje principal?</b><small>${q.si ? "Queda en la galería, igual para siempre" : `Sin marcar, «${esc(x.nombre_sugerido)}» solo sale en este vídeo`}</small></span></label>
+      ${q.si ? `<input class="entrada" data-pjn="${esc(x.id)}" value="${esc(q.nombre ?? x.nombre_sugerido)}" maxlength="40" placeholder="Su nombre" aria-label="Nombre del personaje" autocomplete="off" spellcheck="false">` : ""}</div>`; };
+  const elegidosNuevos = g.nuevos.filter((x) => sel.includes(x.id));
+  return `<div class="mv-cab"><b>Personajes</b><span class="faint">${sel.length ? `${sel.length} en este vídeo` : "opcional: sin ninguno, salen de la idea"}</span>${sel.length ? `<button type="button" class="btn fant peq" data-pj-limpiar>Quitar todos</button>` : ""}</div>
+    <div class="pj-menu">
+      ${g.principales.length ? `<div class="mm-cab">Principales<span>siempre con la misma cara, piel y pelo</span></div><div class="pj-lista">${g.principales.map((x) => ficha(x)).join("")}</div>`
+        : `<p class="muted mv-vacio">Todavía no hay ningún personaje guardado.</p>`}
+      ${g.nuevos.length ? `<div class="mm-cab">Nuevos<span>sin decidir todavía</span></div><div class="pj-lista">${g.nuevos.map((x) => ficha(x, true)).join("")}</div>${elegidosNuevos.map(pregunta1).join("")}` : ""}
+      ${sel.length && b.estilo === "detallado" ? `<p class="faint pj-nota">En 3D detallado salen con el modelo que más se les parece y sus colores: la cara es la del modelo.</p>` : ""}
+      ${sel.length && b.estilo === "realista" ? `<p class="faint pj-nota">En 3D realista salen ellos mismos: con su cara, su piel y su pelo.</p>` : ""}
+      <form class="pj-crea" id="pjCrea"><input class="entrada" id="pjTexto" maxlength="600" placeholder="Crear otro: mujer mayor, pelo rizado blanco…" aria-label="Describe un personaje nuevo" autocomplete="off"><button class="btn peq" type="submit">Crear</button></form>
+      <div class="err" id="pjErr" role="alert"></div>
+      <button type="button" class="btn peq pj-foto" data-pj-foto>${ico("camara")}Crear otro desde una foto</button>
+    </div>
+    <a class="mp-config" href="#/personajes">${ico("usuario")}La galería: cambiar, renombrar o eliminar</a>`;
+}
+const ponGaleria = (d) => { S.ini.personajes = { principales: d.principales, nuevos: d.nuevos }; };
+async function creaPersonaje(ev) {
+  ev.preventDefault();
+  const i = $("#pjTexto"), boton = $("#pjCrea button"), texto = i.value.trim(); if (!texto) return;
+  boton.disabled = true; $("#pjErr").textContent = "";
+  try {
+    const antes = new Set(galeria().nuevos.map((x) => x.id)), r = await api("/api/principales", { accion: "crea", texto });
+    ponGaleria(r);
+    const nuevo = r.nuevos.find((x) => !antes.has(x.id));
+    if (nuevo && elegidos(S.borrador).length < MAX_PRINCIPALES) S.borrador.principales = [...elegidos(S.borrador), nuevo.id];
+    r.avisos.slice(0, 2).forEach((x) => tostada(esc(x), "info"));
+    pintaSelectores();
+  } catch (e) { const el = $("#pjErr"); if (el) el.textContent = e.message; boton.disabled = false; }
+}
+// Uno a partir de una foto: la ventana es de vistas/foto.mjs, la misma que en la pantalla Personajes. El que salga queda elegido para este vídeo
+async function fotoPersonaje() {
+  cierraMenus();
+  const m = await import("/vistas/foto.mjs");
+  m.abre(CONTEXTO, { para: "estudio", alAcabar: async (id) => {
+    await refresca();
+    if (personaje(id) && !elegidos(S.borrador).includes(id) && elegidos(S.borrador).length < MAX_PRINCIPALES) S.borrador.principales = [...elegidos(S.borrador), id];
+    if (S.vista === "estudio") pintaSelectores();
+  } });
 }
 // los dos botones y la etiqueta del formato, con lo que hay elegido ahora
 function pintaSelectores() {
   const b = S.borrador;
-  const mb = $("#modeloBtn"), vb = $("#vozBtn"), pb = $("#perfilBtn"), fc = $("#formaChip");
+  const mb = $("#modeloBtn"), vb = $("#vozBtn"), pb = $("#perfilBtn"), fc = $("#formaChip"), jb = $("#personajesBtn");
+  if (jb) jb.innerHTML = htmlBtnPersonajes();
   if (mb) mb.innerHTML = htmlBtnModelo();
   if (vb) vb.innerHTML = htmlBtnVoz();
   if (pb) pb.innerHTML = htmlBtnPerfil();
@@ -862,17 +972,24 @@ function htmlMenuVoz() {
   // vistazo con el filtro en «Todas»; el color es un apoyo, la letra y el texto de debajo lo dicen igual sin él. El número de
   // orden pasa a la derecha, que es lo que cambia al elegirla.
   const fila = (v) => { const k = sel.indexOf(v), g = info[v]?.g || "?";
-    return `<button type="button" role="option" aria-selected="${k >= 0}" class="mv-op ${k >= 0 ? "si" : ""}" data-mv-v="${esc(v)}">
+    return `<div class="mv-fila" role="none"><button type="button" role="option" aria-selected="${k >= 0}" class="mv-op ${k >= 0 ? "si" : ""}" data-mv-v="${esc(v)}">
       <span class="mv-g g-${esc(g.toLowerCase())}" aria-hidden="true">${esc(g === "?" ? "·" : g)}</span>
-      <span class="nom"><b>${esc(nombreVoz(v))}</b><small>${esc(GENERO[g] || "")}${info[v]?.n ? " · acento nativo" : ""}</small></span>
-      ${k >= 0 ? `<b class="mv-ord">${k + 1}</b>` : ""}</button>`; };
+      <span class="nom"><b>${esc(nombreVoz(v))}</b><small>${esc([GENERO[g], info[v]?.n && "acento nativo"].filter(Boolean).join(" · "))}</small></span>
+      ${k >= 0 ? `<b class="mv-ord">${k + 1}</b>` : ""}</button>${htmlOir(b.idioma, v)}</div>`; };
   const filtros = [["todas", "Todas", vs.length], ["F", "Femeninas", n("F")], ["M", "Masculinas", n("M")]];
   const hayF = filtros.find(([k]) => k === f)?.[2];
   if (!hayF && f !== "todas") S.vozFiltro = f = "todas";          // un filtro que se queda sin voces (al cambiar de idioma) vuelve a «todas»
-  const m = modoVoces(b), modos = S.ini.modos_voces || {}, falta = faltaVoces(b);
+  const m = modoVoces(b), modos = S.ini.modos_voces || {};
   const ayudaModo = { narrador: "Una voz cuenta la historia. Elige una (o ninguna: la de la casa).",
-    dialogo: "Los personajes hablan entre ellos. Una voz por personaje, en el orden en que hablan; si quieres, ponles nombre.",
-    dialogo_narrador: "La 1.ª voz es la del narrador; las demás, de los personajes. Si quieres, ponles nombre." }[m];
+    dialogo: "Los personajes hablan entre ellos. Las voces que elijas suenan todas; a quien no le elijas, se le busca una de su sexo y su edad.",
+    dialogo_narrador: "La 1.ª voz es la del narrador; las demás, de los personajes. A quien no le elijas, se le busca una de su sexo y su edad." }[m];
+  const genero = (v) => GENERO[info[v]?.g] || "";
+  // en un diálogo, además de las elegidas, quién más habla y con qué voz
+  const otros = hablanSinElegir(b).map((q) => `<li>${q.x ? `<span class="pj-cara">${retrato(q.x)}</span>` : `<span class="mv-g g-?" aria-hidden="true">·</span>`}
+      <span>${esc(q.nombre)}<small>${q.voz ? esc(`su voz: ${nombreVoz(q.voz)}${genero(q.voz) ? `, ${genero(q.voz)}` : ""}`) : "se le busca una voz al grabar"}</small></span>
+      ${htmlOir(b.idioma, q.voz)}${q.quita == null ? "" : `<button type="button" class="mv-ic" data-mv-sin="${q.quita}" aria-label="Quitar a ${esc(q.nombre)}" title="Quitar">${ico("x")}</button>`}</li>`).join("");
+  const mas = m === "narrador" || nombresPersonajes(b).length >= MAX_PERSONAJES ? "" : `<form class="pj-crea" id="mvCrea"><input class="entrada" id="mvNuevo" maxlength="24"
+      placeholder="Otro personaje, sin elegirle voz" aria-label="Nombre de otro personaje que habla" autocomplete="off" spellcheck="false"><button class="btn peq" type="submit">Añadir</button></form>`;
   return `<div class="mv-cab"><b>Voces</b><span class="faint">${vs.length} para ${esc(S.ini.idiomas[b.idioma]?.acento || b.idioma)}</span>${sel.length ? `<button type="button" class="btn fant peq" data-mv-limpiar>Quitar todas</button>` : ""}</div>
     <div class="mv-modo"><div class="segm acento" role="radiogroup" aria-label="Quién habla">${Object.entries(modos).map(([k, x]) => `<button type="button" role="radio" aria-checked="${m === k}" data-mvm="${esc(k)}" class="${m === k ? "si" : ""}" title="${esc(x.lema)}">${esc(x.nombre)}</button>`).join("")}</div>
       <small class="faint">${esc(ayudaModo)}</small></div>
@@ -880,22 +997,30 @@ function htmlMenuVoz() {
       <label class="mv-busca">${ico("lupa")}<input id="mvBusca" type="search" placeholder="Buscar voz" value="${esc(S.vozBusca || "")}" autocomplete="off" spellcheck="false" aria-label="Buscar voz"></label></div>
     <div class="mv-lista" role="listbox" aria-multiselectable="true" aria-label="Voces disponibles">${lista.length ? lista.map(fila).join("")
       : `<p class="muted mv-vacio">${vs.length ? "Ninguna voz con ese filtro." : esc(S.ini.voces_aviso || "Sin voces para este acento: se usará la de la casa.")}</p>`}</div>
-    <div class="mv-sel"><div class="mm-cab">Elegidas${sel.length ? ` · ${sel.length}` : ""}<span>${m === "narrador" ? "la que cuenta" : "en el orden en que hablan"}</span></div>
-      ${sel.length ? `<ol class="mv-orden">${sel.map((v, i) => {
+    <div class="mv-sel"><div class="mm-cab">${m === "narrador" ? `Elegida<span>la que cuenta</span>` : `Quién habla<span>y con qué voz</span>`}</div>
+      ${sel.length || otros ? `<ol class="mv-orden">${sel.map((v, i) => {
         const narra = m === "narrador" || (m === "dialogo_narrador" && !i);
         const rol = narra ? `<em class="mv-rol">Narrador</em>`
           : `<input class="mv-nombre" data-mvn="${esc(v)}" value="${esc((b.nombres || {})[v] || "")}" maxlength="24" placeholder="Nombre (opcional)" aria-label="Nombre del personaje con la voz ${esc(nombreVoz(v))}" autocomplete="off" spellcheck="false">`;
-        return `<li><b>${i + 1}</b><span>${esc(nombreVoz(v))}<small>${esc(GENERO[info[v]?.g] || "")}</small></span>${rol}
+        return `<li><b>${i + 1}</b><span>${esc(nombreVoz(v))}<small>${esc(genero(v))}</small></span>${rol}
         ${i ? `<button type="button" class="mv-ic" data-mv-sube="${i}" aria-label="Subir ${esc(nombreVoz(v))}" title="Subir">↑</button>` : `<span class="mv-ic vacio"></span>`}
-        <button type="button" class="mv-ic" data-mv-q="${i}" aria-label="Quitar ${esc(nombreVoz(v))}" title="Quitar">${ico("x")}</button></li>`; }).join("")}</ol>`
-        : m === "narrador" ? `<p class="faint mv-auto">Automática: la de la casa${vs[0] ? ` · ${esc(nombreVoz(vs[0]))}` : ""}.</p>` : ""}
-      ${falta ? `<p class="mv-falta" role="status">${esc(falta)}</p>` : ""}</div>`;
+        <button type="button" class="mv-ic" data-mv-q="${i}" aria-label="Quitar ${esc(nombreVoz(v))}" title="Quitar">${ico("x")}</button></li>`; }).join("")}${otros}</ol>`
+        : `<p class="faint mv-auto">${m === "narrador" ? `Automática: la de la casa${vs[0] ? ` · ${esc(nombreVoz(vs[0]))}` : ""}.` : "Los personajes los pone el director, y a cada uno se le busca la voz que mejor le va."}</p>`}
+      ${mas}</div>`;
 }
 function pintaMenu(cual) {
   const m = $(`.menu-pop[data-menu="${cual}"]`); if (!m) return;
   const enBusca = document.activeElement?.id === "mvBusca", pos = enBusca ? document.activeElement.selectionStart : 0;
   const lista = $(".mv-lista", m)?.scrollTop || 0;
-  m.innerHTML = cual === "modelo" ? htmlMenuModelo() : cual === "perfil" ? htmlMenuPerfil() : htmlMenuVoz();
+  m.innerHTML = cual === "modelo" ? htmlMenuModelo() : cual === "perfil" ? htmlMenuPerfil() : cual === "personajes" ? htmlMenuPersonajes() : htmlMenuVoz();
+  marcaOir();
+  if (cual === "personajes") { $("#pjCrea").onsubmit = creaPersonaje; $("[data-pj-foto]").onclick = () => fotoPersonaje().catch((e) => tostada(esc(e.message), "err")); }
+  if ($("#mvCrea", m)) $("#mvCrea", m).onsubmit = (e) => {
+    e.preventDefault();
+    const b = S.borrador, n = $("#mvNuevo").value.replace(/[,[\]=]/g, " ").replace(/\s+/g, " ").trim(), k = claveQuien(n); if (!k) return;
+    if (k === "narrador" || [...nombresPersonajes(b), ...hablanSinElegir(b).map((q) => q.nombre)].some((x) => claveQuien(x) === k)) return tostada(k === "narrador" ? "El narrador se elige arriba" : `${esc(n)} ya habla en este vídeo`, "info");
+    (b.sinVoz ||= []).push(n); pintaSelectores(); $("#mvNuevo")?.focus();
+  };
   const l = $(".mv-lista", m); if (l) l.scrollTop = lista;
   if (enBusca) { const i = $("#mvBusca"); i?.focus(); i?.setSelectionRange(pos, pos); }
 }
@@ -924,6 +1049,8 @@ function cambiosDelPerfil() {
     c.push(["Personajes", nom(nombresPersonajes(b)), nom(nombresPersonajes(repartoDelPerfil(pf)))]);
   const est = (k) => S.ini.estilos?.[k || "2d"]?.nombre || k;
   if ((b.estilo || "2d") !== (pf.estilo || "2d")) c.push(["Estilo", est(b.estilo), est(pf.estilo)]);
+  const gente = (l) => l.map((id) => nombreDe(personaje(id))).filter(Boolean).join(", ") || "ninguno fijo";
+  if (gente(elegidos(b)) !== gente(pf.principales || [])) c.push(["Personajes principales", gente(elegidos(b)), gente(pf.principales || [])]);
   if (b.modelo !== pf.modelo) c.push(["Modelo", S.ini.modelos[b.modelo]?.nombre || b.modelo, S.ini.modelos[pf.modelo]?.nombre || pf.modelo]);
   if ((b.esfuerzo || "high") !== (pf.esfuerzo || "high")) c.push(["Razonamiento", S.ini.esfuerzos?.[b.esfuerzo || "high"]?.nombre, S.ini.esfuerzos?.[pf.esfuerzo || "high"]?.nombre]);
   return c;
@@ -945,16 +1072,18 @@ function htmlMenuPerfil() {
     : `<p class="faint mp-igual">Este vídeo va tal cual dice el perfil.</p>`;
   return `${elegir}${fijo}${cam}<a class="mp-config" href="#/configuracion">${ico("ajustes")}Editar perfiles en Configuración</a>`;
 }
-const MENU_DE = { modelo: ["#selModelo", "#modeloBtn"], voz: ["#selVoz", "#vozBtn"], perfil: ["#selPerfil", "#perfilBtn"] };
+const MENU_DE = { modelo: ["#selModelo", "#modeloBtn"], voz: ["#selVoz", "#vozBtn"], perfil: ["#selPerfil", "#perfilBtn"], personajes: ["#selPersonajes", "#personajesBtn"] };
 // solo los menús del Estudio (los que llevan data-menu): los de las vistas de Preact (Configuración) son de ellas, y
 // quitarlos por debajo dejaba su menú cerrado nada más abrirlo
-function cierraMenus() { $$(".menu-pop[data-menu]").forEach((m) => m.remove()); $$("#modeloBtn, #vozBtn, #perfilBtn").forEach((x) => x.setAttribute("aria-expanded", "false")); }
+function cierraMenus() { $$(".menu-pop[data-menu]").forEach((m) => m.remove()); $$("#modeloBtn, #vozBtn, #perfilBtn, #personajesBtn").forEach((x) => x.setAttribute("aria-expanded", "false")); }
 function abreMenu(cual) {
   const ya = $(`.menu-pop[data-menu="${cual}"]`);
   cierraNichos(); cierraIdiomas(); cierraMenus(); if (ya) return;
   const m = document.createElement("div");
-  m.className = "menu-pop " + (cual === "voz" ? "ancho" : cual === "perfil" ? "derecha" : ""); m.dataset.menu = cual; m.setAttribute("role", cual === "modelo" ? "menu" : "dialog");
-  m.setAttribute("aria-label", { modelo: "Modelo y razonamiento", voz: "Voces", perfil: "Perfil del canal" }[cual]);
+  m.className = "menu-pop " + (cual === "voz" || cual === "personajes" ? "ancho" : cual === "perfil" ? "derecha" : ""); m.dataset.menu = cual; m.setAttribute("role", cual === "modelo" ? "menu" : "dialog");
+  m.setAttribute("aria-label", { modelo: "Modelo y razonamiento", voz: "Voces", perfil: "Perfil del canal", personajes: "Personajes principales" }[cual]);
+  // la galería cambia fuera de aquí (una escena de Blender deja gente nueva): se vuelve a pedir al abrirla
+  if (cual === "personajes") api("/api/principales").then((d) => { ponGaleria(d); if (document.activeElement?.id !== "pjTexto") pintaSelectores(); }, () => {});
   $(MENU_DE[cual][0]).append(m);
   $(MENU_DE[cual][1]).setAttribute("aria-expanded", "true");
   pintaMenu(cual);
@@ -972,17 +1101,26 @@ function abreMenu(cual) {
     else if (d.mvQ != null) { const l = vozElegidas(b); l.splice(+d.mvQ, 1); b.voz = l.join(","); actualizaEstimacion(); pintaSelectores(); }
     else if (d.mvSube != null) { const l = vozElegidas(b), i = +d.mvSube; [l[i - 1], l[i]] = [l[i], l[i - 1]]; b.voz = l.join(","); pintaSelectores(); }
     else if (d.mvLimpiar != null) { b.voz = ""; actualizaEstimacion(); pintaSelectores(); }
+    else if (d.mvSin != null) { b.sinVoz.splice(+d.mvSin, 1); pintaSelectores(); }
     else if (d.mp) eligePerfil(d.mp);                                      // repinta el compositor entero (y cierra el menú)
     else if (d.mpVolver != null) eligePerfil(perfilActivo()?.id);
+    else if (d.pj) { const l = elegidos(b); b.principales = l.includes(d.pj) ? l.filter((x) => x !== d.pj) : [...l, d.pj]; pintaSelectores(); }
+    else if (d.pjLimpiar != null) { b.principales = []; pintaSelectores(); }
+  };
+  m.onchange = (e) => {
+    const id = e.target.dataset.pjg; if (!id) return;
+    const q = ((S.borrador.guardar ||= {})[id] ||= {}); q.si = e.target.checked;
+    pintaSelectores(); if (q.si) $(`[data-pjn="${id}"]`)?.select(); else $(`[data-pjg="${id}"]`)?.focus();
   };
   m.oninput = (e) => {
+    if (e.target.dataset.pjn) { ((S.borrador.guardar ||= {})[e.target.dataset.pjn] ||= { si: true }).nombre = e.target.value; $("#personajesBtn").innerHTML = htmlBtnPersonajes(); return; }
     if (e.target.id === "mvBusca") { S.vozBusca = e.target.value; pintaMenu("voz"); }
     // un nombre: sin repintar el menú (se perdería lo que se escribe); solo el botón y el aviso del perfil
     else if (e.target.dataset.mvn) { (S.borrador.nombres ||= {})[e.target.dataset.mvn] = e.target.value; const pb = $("#perfilBtn"); if (pb) pb.innerHTML = htmlBtnPerfil(); }
   };
 }
 let _enMenu = false;
-document.addEventListener("click", (e) => { _enMenu = !!e.target.closest(".menu-pop[data-menu], #modeloBtn, #vozBtn, #perfilBtn"); }, true);
+document.addEventListener("click", (e) => { _enMenu = !!e.target.closest(".menu-pop[data-menu], #modeloBtn, #vozBtn, #perfilBtn, #personajesBtn"); }, true);
 document.addEventListener("click", () => { if (!_enMenu) cierraMenus(); });
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && $(".menu-pop[data-menu]")) { const cual = $(".menu-pop[data-menu]").dataset.menu; cierraMenus(); $(MENU_DE[cual]?.[1] || "#vozBtn")?.focus(); } });
 function usdPunto(cupo) {
@@ -999,34 +1137,37 @@ function actualizaEstimacion() {
     const enCupo = t.video != null ? `≈ ${usd(dol)} (${pct(pts, 1)} ${cupo === "fable" ? "del uso de Fable" : "del uso semanal"})` : `≈ ${usd(dol)}`;
     const fable = cupo === "fable";
     const min = S.ini.tiempos?.[b.modelo]?.[b.seguido ? "video" : "guion"] ?? (b.seguido ? (fable ? 160 : 60) : (fable ? 25 : 10));
-    txt = `${enCupo} · ≈ ${dur(min >= 20 ? Math.round(min / 5) * 5 : min)}`;
+    // «3D realista» lo pinta Blender: a lo que tarda Claude se le suman las horas de tarjeta, que no gastan cupo y van de un vídeo en un vídeo
+    const pf = perfilActivo(), [fijo, porS] = S.ini.estilos?.[b.estilo]?.[pf?.pintar === "maquinas" ? "pinta_fuera" : "pinta"] || [0, 0];
+    const pinta = b.seguido ? n * (fijo + porS * (pf?.formato?.duracion || 58)) : 0;
+    txt = `${enCupo} · ≈ ${dur(min >= 20 ? Math.round((min + pinta) / 5) * 5 : min)}${pinta ? pf?.pintar === "maquinas" ? ", con el pintado en máquinas alquiladas (aparte: pide permiso con el precio)" : ", casi todo pintando en Blender" : ""}`;
     const vez = S.ini.a_la_vez?.[b.modelo]?.n;
     if (vez && n > vez) txt += ` · ${vez} a la vez, el resto en cola`;
     const cap = S.costes?.claude?.capacidad?.[b.modelo];
     if (t.video > 100 || cap === 0) txt += b.seguido || t.video > 100 ? " · ahora no cabe: esperará al cupo" : "";
   }
-  const fv = faltaVoces(b);
-  el.textContent = fv || txt;
-  el.classList.toggle("mal", !!fv);
+  el.textContent = txt;
   const varias = b.ideas.length > 1;                // con varias cajas el botón habla en plural, aunque aún estén vacías
   $("#txtGenerar").textContent = b.seguido ? (n > 1 ? `Generar ${n} vídeos` : varias ? "Generar vídeos" : "Generar vídeo")
     : (n > 1 ? `Generar ${n} guiones` : varias ? "Generar guiones y voces" : "Generar guion y voz");
-  const f = faltan(), g = $("#generar");
+  const f = faltan(b), g = $("#generar");
   const yt = b.ideas.some((x) => /youtube\.com|youtu\.be|tiktok\.com|instagram\.com|facebook\.com|fb\.watch/i.test(x));
-  g.disabled = !n || f.length > 0 || yt || !!fv;
-  g.title = f.length ? "Falta conectar: " + f.join(", ") : fv;
+  g.disabled = !n || f.length > 0 || yt;
+  g.title = f.length ? "Falta conectar: " + f.join(", ") : "";
 }
 async function generar() {
   const b = S.borrador;
   const ideas = b.ideas.map((t, i) => [t.trim(), b.nichos[i]]).filter(([t]) => t).map(([texto, n]) => ({ texto, perfil: b.perfil, idioma: b.idioma, modelo: b.modelo, esfuerzo: b.esfuerzo,
     nicho: n && n !== "sorpresa" ? nicho(n).nombre : "", voz: b.voz, modo_voces: modoVoces(b), personajes: nombresPersonajes(b),
-    estilo: b.estilo || "2d", modo: b.seguido ? "todo" : "guion" }));
+    estilo: b.estilo || "2d", modo: b.seguido ? "todo" : "guion", principales: elegidos(b),
+    guardar: Object.fromEntries(elegidos(b).filter((id) => b.guardar?.[id]?.si).map((id) => [id, b.guardar[id].nombre ?? personaje(id).nombre_sugerido])) }));
   const g = $("#generar");
   g.disabled = true; g.innerHTML = `<span class="giro"></span>Creando…`; $("#errComp").textContent = "";
   try {
     const r = await api("/api/videos", { ideas });
     chispas(g, 22);
     b.ideas = [""]; b.nichos = [nichoInicial(0)]; b.ids = [++S.ideaSeq]; S.pensando = {};
+    b.principales = [...(perfilActivo()?.principales || [])]; b.guardar = {};
     tostada(r.nombres.length === 1 ? "Vídeo creado" : `${r.nombres.length} vídeos creados`, "run");
     pintaCompositor();
     S.filtro = "todos";
@@ -1059,7 +1200,7 @@ function pintaAvisos() {
 const FILTROS = [
   ["todos", "Todos", () => true],
   ["marcha", "En marcha", (v) => [...CORRIENDO, "en_cola"].includes(v.estado)],
-  ["revision", "Para revisar", (v) => v.estado === "revision"],
+  ["revision", "Para revisar", (v) => ["revision", "permiso"].includes(v.estado)],
   ["terminados", "Terminados", (v) => v.estado === "terminado"],
   ["problemas", "Con problemas", (v) => ["error", "interrumpido", "sin_cupo", "atascado"].includes(v.estado)],
 ];
@@ -1161,6 +1302,7 @@ function lineaAhora(v) {
   }
   if (v.estado === "en_cola") return `${ico("reloj")}<span>${esc(v.motivo || "En cola")}</span>`;
   if (v.estado === "revision") return `${ico("editar")}<span>Revisa el guion y la voz</span>`;
+  if (v.estado === "permiso") return `${ico("moneda")}<span>Pintarlo en máquinas alquiladas: ≈ ${usd(v.presupuesto?.dolares || 0)}</span>`;
   if (v.estado === "terminado") return `${ico("check", "ok")}<span>Listo para publicar</span>`;
   if (v.estado === "detenido") return `${ico("check", "ok")}<span>Lo hecho está guardado</span>`;
   if (v.estado === "sin_cupo") {
@@ -1177,7 +1319,7 @@ const nombreAyudante = (a) => (a.tipo === "verificador" ? "Verifica los datos" :
 const htmlAyudantes = (v) => (v.ayudantes || []).slice(0, 6).map((a) => `<span class="ayudante" title="${esc(nombreAyudante(a))}">${esc(recorta(nombreAyudante(a), 34))}</span>`).join("")
   + ((v.ayudantes || []).length > 6 ? `<span class="ayudante">+${v.ayudantes.length - 6}</span>` : "");
 const BOTON = {
-  revision: ["abrir:guion", "Revisar guion", "editar", "prim"], terminado: ["abrir:desc", "Ver vídeo", "play", ""],
+  revision: ["abrir:guion", "Revisar guion", "editar", "prim"], permiso: ["abrir:progreso", "Decidir", "moneda", "prim"], terminado: ["abrir:desc", "Ver vídeo", "play", ""],
   borrador: ["generar_guion", "Generar guion y voz", "chispa", "prim"], error: ["reanudar", "Reanudar", "recargar", "prim"],
   interrumpido: ["reanudar", "Reanudar", "recargar", "prim"], en_pausa: ["reanudar", "Seguir", "play", "prim"],
   detenido: ["reanudar", "Reanudar", "play", ""], sin_cupo: ["reanudar", "Reintentar ahora", "recargar", ""],
@@ -1485,6 +1627,7 @@ function pintaDetalle() {
           <div class="resumen-det"><div class="anillo" id="detAnillo"></div><div class="res-txt"><div id="detCab"></div><div id="detAhora"></div></div></div>
           <div id="detAvisos"></div>
           <div id="detTope"></div>
+          <div id="detPinta"></div>
           <div class="medidas"><div class="pasos-bar" id="detPasos"></div><div class="coste-det" id="detCoste"></div></div>
         </div>
         <div class="pestanas" id="detPest" role="tablist"></div>
@@ -1495,6 +1638,7 @@ function pintaDetalle() {
   pintaReproductor(d);
   pintaEstadoGrande(d);
   pintaTope(d);
+  pintaDonde(d);
   pintaPasos(d);
   pon($("#detCoste"), htmlCosteDet(d));
   pintaPestanas();
@@ -1518,6 +1662,38 @@ function pintaTope(d) {
     try { await api(`/api/videos/${encodeURIComponent(d.nombre)}/tope`, { tope: Number($("#topeNuevo").value) }); tostada("Tope subido: el vídeo sigue", "run"); await cargaDetalle(false); }
     catch (e) { $("#topeErr").textContent = e.message; b.disabled = false; }
   };
+}
+
+// «3D realista»: dónde se pinta. Aquí es gratis y son horas; en máquinas alquiladas cuesta, y no se alquila ninguna sin que se diga aquí
+function pintaDonde(d) {
+  const el = $("#detPinta"); if (!el) return;
+  const p = d.presupuesto, fuera = p?.donde === "maquinas" && !p.pide;
+  const clave = p ? [p.pide, p.donde, p.cual, p.dolares, p.hasta, p.puede, p.permiso].join("|") : "";
+  if (el.dataset.clave === clave) return;                 // no se repinta mientras se escribe la cantidad
+  el.dataset.clave = clave;
+  if (!p) { el.innerHTML = ""; return; }
+  const que = p.cual === "previa" ? "la prueba" : "el vídeo final";
+  const precio = p.maquinas ? `En ${p.maquinas === 1 ? "una máquina alquilada" : `${p.maquinas} máquinas alquiladas`} (${esc(p.tarjeta)}): ≈&nbsp;${dur(p.minutos)} y ≈&nbsp;${usd(p.dolares)}.` : "";
+  const permiso = `<label class="con-unidad" title="Lo más que puede gastar este vídeo en máquinas para pintarlo, contando lo que lleva">Puede gastar hasta<input class="entrada num" id="pintaHasta" type="number" min="0.25" max="50" step="0.25" value="${Number(p.hasta || 1).toFixed(2)}"><span>$</span></label>`;
+  const luego = p.luego ? ` El vídeo final serán luego otros ≈&nbsp;${dur(p.luego.minutos)} y ≈&nbsp;${usd(p.luego.dolares)}: si ahora dejas gastar hasta ${usd(p.luego.hasta)}, no vuelvo a preguntar.` : "";
+  const boton = (donde, txt, cls) => `<button class="btn peq ${cls}" data-pinta="${donde}">${txt}</button>`;
+  el.innerHTML = p.pide
+    ? `<div class="aviso-tope" role="alert">${ico("moneda")}<div><b>¿Alquilo máquinas para pintar ${que}?</b>
+        <span>${precio} En este equipo es gratis y tarda ≈&nbsp;${dur(p.aqui_s / 60)}.${luego}</span>
+        <div class="fila">${permiso}${boton("maquinas", "Alquilar y pintar", "prim")}${boton("aqui", "Pintar en este equipo", "")}</div><div class="err"></div></div></div>`
+    : fuera ? `<div class="aviso-pinta">${ico("moneda")}<div><b>Se pinta en máquinas alquiladas</b><span>Puede gastar hasta ${usd(p.permiso)} en este vídeo. Lleva ≈&nbsp;${usd(p.gastado || 0)}.</span>
+        <div class="fila">${boton("aqui", "Seguir en este equipo", "")}</div><div class="err"></div></div></div>`
+    : `<div class="aviso-pinta">${ico("cubo")}<div><b>Se pinta en este equipo, gratis</b><span>${p.puede ? `${precio} Lo ya pintado vale.` : `Más deprisa sería en máquinas alquiladas: ${esc(p.por_que || "ahora no se puede")}.`}</span>
+        ${p.puede ? `<div class="fila">${permiso}${boton("maquinas", "Pintar en máquinas alquiladas", "")}</div>` : ""}<div class="err"></div></div></div>`;
+  $$("[data-pinta]", el).forEach((b) => (b.onclick = async () => {
+    const donde = b.dataset.pinta, err = $(".err", el), todos = $$("[data-pinta]", el);
+    if (donde === "maquinas" && !$("#pintaHasta").checkValidity()) { err.textContent = "Escribe una cantidad entre 0,25 y 50 $."; $("#pintaHasta").focus(); return; }
+    todos.forEach((x) => (x.disabled = true)); err.textContent = "";
+    try {
+      await api(`/api/videos/${encodeURIComponent(d.nombre)}/pintar`, { donde, ...(donde === "maquinas" ? { hasta: Number($("#pintaHasta").value) } : {}) });
+      tostada(donde === "maquinas" ? "Se pinta en máquinas alquiladas" : "Se pinta en este equipo", "run"); await cargaDetalle(false);
+    } catch (e) { err.textContent = e.message; todos.forEach((x) => (x.disabled = false)); }
+  }));
 }
 
 /* Los controles del vídeo de la ficha, propios. En el móvil el vídeo mide poco más de cien píxeles de ancho y los del
@@ -1652,6 +1828,7 @@ function pintaEstadoGrande(d) {
   const linea = d.estado === "terminado" ? `<b>Terminado</b>${d.duracion ? ` · ${Math.round(d.duracion)} s` : ""}${d.minutos >= 1 ? ` · hecho en ${dur(d.minutos)}` : ""}`
     : d.estado === "borrador" ? `<b>Sin empezar</b>`
     : d.estado === "revision" ? `<b>Guion y voz listos</b> · revísalos y dale a <b>Generar vídeo</b>`
+    : d.estado === "permiso" ? `<b>Todo listo para pintar</b> · dime dónde`
     : corr ? `<b>${esc(d.paso_txt || d.estado_txt)}</b>${d.eta_min != null && vivo ? ` · faltan ≈ <b>${dur(d.eta_min)}</b> · acaba a las <b>${horaFin(d.eta_min)}</b>` : ""}${lleva ? ` <span class="faint">· ${lleva}</span>` : ""}`
     : `<b>${esc(d.estado_txt)}</b>${d.paso_txt ? ` · iba por ${esc(d.paso_txt)}` : ""}${lleva ? ` <span class="faint">· ${lleva}</span>` : ""}`;
   pon($("#detCab"), `<div class="fila">${pildora(d)}${chipIdioma(d)}<span class="chip ${d.modelo.includes("fable") ? "fable" : "opus"}">${esc(d.modelo_txt)}${d.esfuerzo && d.esfuerzo !== "high" ? ` · esfuerzo ${esc(d.esfuerzo_txt).toLowerCase()}` : ""}</span><span class="faint creado">Creado ${hace(d.creado)}</span></div>
@@ -1783,29 +1960,69 @@ function medidor(texto, tope) {
   const nota = s > tope + 4 ? `Sobran ≈ ${Math.ceil((s - tope) * PPS)} palabras` : s > tope ? "Se acelerará un poco" : "Cabe en 60 s";
   return `<span><b>${palabras}</b> palabras</span><span>≈ <b>${dec(s)} s</b> de vídeo</span><span class="${cls}">${nota}</span>`;
 }
+// Los que hablan en un guion con personajes, por la etiqueta con la que empieza cada línea ([LUCIA], [LUCIA · risa]), como los lee voz.py: {etiqueta: nombre}
+function hablanEn(texto) {
+  const r = {};
+  for (const linea of String(texto || "").split("\n")) {
+    const m = linea.match(/^\s*\[([^[\]]{1,40})\]/); if (!m) continue;
+    const p = m[1].trim().split(/\s*[·|:,]\s*/).filter(Boolean);
+    if (p.length && !(p.length === 1 && (S.ini.no_verbales || []).includes(p[0].toLowerCase())) && claveQuien(p[0])) r[claveQuien(p[0])] ||= p[0].trim();
+  }
+  return r;
+}
+// una fila por personaje: con qué voz habla y por qué, oírla y cambiarla (la que se elige aquí es la pedida para este vídeo)
+function htmlReparto(d, texto, elegidas = {}, ocupado = false) {
+  const q = hablanEn(texto), rep = d.voz_info?.reparto || {}, info = S.ini.voces_info?.[d.idioma] || {}, todas = S.ini.voces?.[d.idioma] || [];
+  const conTildes = Object.fromEntries([...(S.ini.personajes?.principales || []).map((x) => x.nombre), ...(d.encargo?.voces?.reparto || []).map((x) => x.personaje)].filter(Boolean).map((n) => [claveQuien(n), n]));
+  const nombre = (k) => (k === "narrador" ? "Narrador" : conTildes[k] || nombreVoz(q[k].toLowerCase()));
+  const grupos = [["F", "Femeninas"], ["M", "Masculinas"], ["N", "Neutras"], ["?", "Otras"]];
+  return Object.keys(q).map((k) => {
+    const x = rep[k], v = elegidas[k] || x?.voz || "", ya = !x && d.voz_info?.voces?.[k];           // grabado antes de que voz.json dijera cuál y por qué
+    const ops = grupos.map(([g, t]) => [t, todas.filter((o) => o !== x?.voz && (info[o]?.g || "?") === g)]).filter(([, l]) => l.length)
+      .map(([t, l]) => `<optgroup label="${t}">${l.map((o) => `<option value="${esc(o)}" ${o === elegidas[k] ? "selected" : ""}>${esc(nombreVoz(o))}</option>`).join("")}</optgroup>`).join("");
+    return `<li><span class="nom"><b>${esc(nombre(k))}</b><small title="${esc(x?.motivo || "")}">${esc(elegidas[k] ? "la eliges tú" : x?.motivo || (ya ? "la que ya tenía en este vídeo" : "se le busca una voz al grabar"))}</small></span>
+      ${htmlOir(d.idioma, v)}<select class="entrada" data-gv="${esc(k)}" aria-label="Voz de ${esc(nombre(k))}" ${ocupado ? "disabled" : ""}><option value="">${esc(x ? nombreVoz(x.voz) : ya ? "La de ahora" : "Automática")}</option>${ops}</select></li>`;
+  }).join("");
+}
 function htmlGuion(d) {
   const tope = d.encargo?.duracion_max || 59.5, vi = d.voz_info || {};
   const voces = S.ini.voces?.[d.idioma] || [];
   const ocupado = d.estado === "voz";
+  const reparto = htmlReparto(d, d.guion, {}, ocupado);
+  const avisos = (vi.avisos || []).map((a) => `<li>${esc(a[0].toUpperCase() + a.slice(1))}</li>`).join("");
   const audio = d.archivos.voz ? `<audio class="audio" id="audioVoz" controls preload="none" src="${esc(d.archivos.voz)}?v=${encodeURIComponent(vi.duracion || "")}"></audio>` : "";
   if (!d.editable) return `<div class="guion-panel">${audio}<div class="desc guion-caja">${esc(d.guion)}</div></div>`;
   return `<div class="guion-panel guion-ed">${audio}
     <textarea class="entrada guion-caja" id="guionTxt" aria-label="Guion" ${ocupado ? "disabled" : ""}>${esc(d.guion)}</textarea>
+    <ul class="gv-reparto" id="gvReparto" aria-label="Quién habla y con qué voz" ${reparto ? "" : "hidden"}>${reparto}</ul>${reparto && avisos ? `<ul class="gv-avisos">${avisos}</ul>` : ""}
     <div class="guion-pie"><div class="medidor" id="medidor">${medidor(d.guion, tope)}</div>
       <div class="vbotones">
-        <select class="entrada" id="vozSel" ${ocupado ? "disabled" : ""}><option value="">Voz: ${esc(nombreVoz(vi.voz || voces[0]) || "automática")}</option>${voces.filter((v) => v !== vi.voz).map((v) => `<option value="${esc(v)}">Cambiar a ${esc(nombreVoz(v))}</option>`).join("")}</select>
+        <select class="entrada" id="vozSel" aria-label="Voz" ${ocupado ? "disabled" : ""} ${reparto ? "hidden" : ""}><option value="">Voz: ${esc(nombreVoz(vi.voz || voces[0]) || "automática")}</option>${voces.filter((v) => v !== vi.voz).map((v) => `<option value="${esc(v)}">Cambiar a ${esc(nombreVoz(v))}</option>`).join("")}</select>
         <button class="btn prim" id="grabar" ${ocupado ? "disabled" : ""} title="≈ ${usd((d.guion || "").length * (S.costes?.cartesia?.precio || 5) / Math.max(1, S.costes?.cartesia?.creditos || 100000), 3)} por toma">${ocupado ? `<span class="giro"></span>Grabando…` : `${ico("mic")}Guardar y regrabar voz`}</button>
       </div></div></div>`;
 }
 function enchufaGuion(d) {
   const t = $("#guionTxt"); if (!t) return;
-  const tope = d.encargo?.duracion_max || 59.5;
-  t.oninput = () => { S.guionSucio = t.value.trim() !== d.guion.trim(); $("#medidor").innerHTML = medidor(t.value, tope); };
+  const tope = d.encargo?.duracion_max || 59.5, lista = $("#gvReparto"), elegidas = {};
+  let hablan = Object.keys(hablanEn(d.guion)).join();
+  const pintaReparto = () => { lista.innerHTML = htmlReparto(d, t.value, elegidas); lista.hidden = !lista.innerHTML; $("#vozSel").hidden = !lista.hidden; marcaOir(); };
+  const sucio = () => { S.guionSucio = t.value.trim() !== d.guion.trim() || Object.keys(elegidas).length > 0; };
+  t.oninput = () => {
+    sucio(); $("#medidor").innerHTML = medidor(t.value, tope);
+    const ahora = Object.keys(hablanEn(t.value)).join();                 // alguien nuevo en el guion, o uno que ya no habla
+    if (ahora !== hablan) { hablan = ahora; pintaReparto(); }
+  };
+  lista.onchange = (e) => {
+    const k = e.target.dataset.gv; if (!k) return;
+    if (e.target.value) elegidas[k] = e.target.value; else delete elegidas[k];
+    sucio(); pintaReparto(); $(`[data-gv="${k}"]`, lista)?.focus();
+  };
   $("#grabar").onclick = async () => {
     const b = $("#grabar");
     b.disabled = true; b.innerHTML = `<span class="giro"></span>Grabando…`;
     try {
-      await api(`/api/videos/${d.nombre}/guion`, { texto: t.value, voz: $("#vozSel").value || null });
+      const hay = hablanEn(t.value), voces = Object.fromEntries(Object.entries(elegidas).filter(([k]) => hay[k]));
+      await api(`/api/videos/${d.nombre}/guion`, { texto: t.value, ...(Object.keys(hay).length ? { voces } : { voz: $("#vozSel").value || null }) });
       S.guionSucio = false;
       tostada("Grabando la voz", "run");
       setTimeout(() => cargaDetalle(false), 1500);

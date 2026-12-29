@@ -67,6 +67,14 @@ def moja(m, charcos, mojado):
         else: L(n("ShaderNodeHueSaturation", _ent={"Value": f, "Color": de or tuple(i.default_value)}).outputs[0], i)
 
 
+def se_moja(m, claves, charcos=0.3, cuanto=0.9):
+    """Lo mismo, a la vista: el material empieza seco y se moja con `claves`, [(segundo, de 0 a 1)]."""
+    from cambios import clave
+    t = m.node_tree; P = t.nodes.get("Principled BSDF"); I = {z: P.inputs[z] for z in ("Base Color", "Roughness")}; antes = {z: i.links[0].from_socket if i.links else tuple(i.default_value) if z == "Base Color" else i.default_value for z, i in I.items()}; moja(m, charcos, cuanto); n = nodos(t); v = n("ShaderNodeValue"); v.name = "Mojado"; clave(v.outputs[0], "default_value", claves)
+    for z, i in I.items(): tipo, a, b = ("RGBA", 6, 7) if z == "Base Color" else ("FLOAT", 2, 3); x = n("ShaderNodeMix", data_type=tipo, _ent={"Factor": v.outputs[0], a: antes[z], b: i.links[0].from_socket}); t.links.new(x.outputs[2 if tipo == "RGBA" else 0], i)
+    coloca(t)
+
+
 def suelo(col, tipo, charcos, barro, lluvia, az, llano):
     """El terreno: ondula fuera de donde se pisa y guarda en `hondo` lo bajo que está cada punto (0 a 1): ahí se junta el agua."""
     N = 260; g = np.sign(u := np.linspace(-1, 1, N)) * np.abs(u) ** 1.9 * 45; X, Y = np.meshgrid(g, g); f = az.uniform(0, 6.28, 10); rel = SUELOS[tipo][3]
@@ -79,8 +87,8 @@ def suelo(col, tipo, charcos, barro, lluvia, az, llano):
     return o, lambda x, y: float(Z[np.abs(g - y).argmin(), np.abs(g - x).argmin()])
 
 
-def lluvia(esc, col, fuerza, techo, az, viento=(0.10, 0.04)):
-    """Gotas que caen y salpicaduras en el suelo. `techo`: a partir de esa y no llueve (dentro del túnel)."""
+def lluvia(esc, col, fuerza, techo, az, viento=(0.10, 0.04), salpica=None):
+    """Gotas que caen y salpicaduras en el suelo. `techo`: a partir de esa y no llueve (dentro del túnel). `salpica`: (x0, x1, y0, y1, z), dónde salpican, si no es en todo el suelo (la caja de un vagón, un muelle). Pegadas a la cámara no hay gotas: una sola, desenfocada, cruzaba el cuadro como una franja blanca."""
     ag = bpy.data.materials.new("Gota"); ag.use_nodes = True; b = ag.node_tree.nodes["Principled BSDF"]; b.inputs["Base Color"].default_value = lineal("#dfe8ee"); b.inputs["Roughness"].default_value = 0.05; b.inputs["Alpha"].default_value = 0.34; b.inputs["Emission Color"].default_value = lineal("#cfdbe4"); b.inputs["Emission Strength"].default_value = 0.10
     an = np.linspace(0, 2 * np.pi, 6, endpoint=False); L = 0.17; pe = ((0.0002, 0), (0.0013, 0.12), (0.0010, 0.6), (0.0001, 1)); g = malla("Gota", [(r * np.cos(a), r * np.sin(a), z * L) for r, z in pe for a in an], [(i * 6 + j, i * 6 + (j + 1) % 6, (i + 1) * 6 + (j + 1) % 6, (i + 1) * 6 + j) for i in range(3) for j in range(6)], col, mats=[ag]); g.visible_shadow = False
     vs, fs = [], []                                                 # la salpicadura: una corona de gotitas
@@ -91,7 +99,8 @@ def lluvia(esc, col, fuerza, techo, az, viento=(0.10, 0.04)):
     x0, x1, y0, y1, H = -9, 9, -9, min(9, techo or 9), 6.5; A = (x1 - x0) * (y1 - y0); G = bpy.data.node_groups.new("Lluvia", "GeometryNodeTree"); G.is_modifier = True; E = G.interface.new_socket; E("Geometry", in_out="OUTPUT", socket_type="NodeSocketGeometry"); E("Geometry", in_out="INPUT", socket_type="NodeSocketGeometry"); s = E("Intensidad", in_out="INPUT", socket_type="NodeSocketFloat"); s.default_value, s.min_value, s.max_value = fuerza, 0, 1
     n = nodos(G); en = n("NodeGroupInput").outputs; m = lambda op, a, b=0.0: n("ShaderNodeMath", operation=op, _ent={0: a, 1: b}).outputs[0]; rnd = lambda a, b, s: n("FunctionNodeRandomValue", data_type="FLOAT", _ent={2: a, 3: b, "Seed": s}).outputs[1]; seg = n("GeometryNodeInputSceneTime").outputs["Seconds"]; xyz = lambda x, y, z: n("ShaderNodeCombineXYZ", _ent={"X": x, "Y": y, "Z": z}).outputs[0]
     cuantas = lambda k: m("ROUND", m("MULTIPLY", en["Intensidad"], k)); caida = m("FRACT", m("ADD", m("MULTIPLY", seg, m("DIVIDE", rnd(7.5, 9.5, 1), H)), rnd(0, 1, 2))); z = m("MULTIPLY", m("SUBTRACT", 1.0, caida), H); p = n("GeometryNodePoints", _ent={"Count": cuantas(26 * A), "Position": xyz(m("ADD", rnd(x0, x1, 3), m("MULTIPLY", z, -viento[0])), m("ADD", rnd(y0, y1, 4), m("MULTIPLY", z, -viento[1])), z)})
-    i1 = n("GeometryNodeInstanceOnPoints", _ent={"Points": p.outputs[0], "Instance": n("GeometryNodeObjectInfo", _ent={"Object": g}).outputs["Geometry"], "Rotation": (viento[1], -viento[0], 0.0), "Scale": rnd(0.6, 1.25, 5)})
-    ciclo = m("ADD", m("MULTIPLY", seg, 5.0), rnd(0, 1, 6)); vez = n("ShaderNodeMath", operation="FLOOR", _ent={0: ciclo}).outputs[0]; e = m("FRACT", ciclo); azar = n("ShaderNodeTexWhiteNoise", noise_dimensions="2D", _ent={"Vector": xyz(n("GeometryNodeInputIndex").outputs[0], vez, 0.0)}).outputs["Color"]; sc = n("ShaderNodeSeparateXYZ", _ent={"Vector": azar}).outputs; tam = m("MULTIPLY", m("SQRT", e), 0.05); q = n("GeometryNodePoints", _ent={"Count": cuantas(9 * A), "Position": xyz(m("ADD", m("MULTIPLY", sc[0], x1 - x0), x0), m("ADD", m("MULTIPLY", sc[1], y1 - y0), y0), 0.004)})
+    cam = n("GeometryNodeObjectInfo", transform_space="RELATIVE", _ent={"Object": n("GeometryNodeInputActiveCamera").outputs[0]}).outputs["Location"]; lejos = m("GREATER_THAN", n("ShaderNodeVectorMath", operation="DISTANCE", _ent={0: n("GeometryNodeInputPosition").outputs[0], 1: cam}).outputs["Value"], 1.2)      # encogida y no borrada: si faltara, a las demás les cambiaría el tamaño
+    i1 = n("GeometryNodeInstanceOnPoints", _ent={"Points": p.outputs[0], "Instance": n("GeometryNodeObjectInfo", _ent={"Object": g}).outputs["Geometry"], "Rotation": (viento[1], -viento[0], 0.0), "Scale": m("MULTIPLY", rnd(0.6, 1.25, 5), lejos)})
+    ciclo = m("ADD", m("MULTIPLY", seg, 5.0), rnd(0, 1, 6)); vez = n("ShaderNodeMath", operation="FLOOR", _ent={0: ciclo}).outputs[0]; e = m("FRACT", ciclo); xa, xb, ya, yb, zs = salpica or (x0, x1, y0, y1, 0.0); azar = n("ShaderNodeTexWhiteNoise", noise_dimensions="2D", _ent={"Vector": xyz(n("GeometryNodeInputIndex").outputs[0], vez, 0.0)}).outputs["Color"]; sc = n("ShaderNodeSeparateXYZ", _ent={"Vector": azar}).outputs; tam = m("MULTIPLY", m("SQRT", e), 0.05); q = n("GeometryNodePoints", _ent={"Count": cuantas(9 * (xb - xa) * (yb - ya)), "Position": xyz(m("ADD", m("MULTIPLY", sc[0], xb - xa), xa), m("ADD", m("MULTIPLY", sc[1], yb - ya), ya), zs + 0.004)})
     i2 = n("GeometryNodeInstanceOnPoints", _ent={"Points": q.outputs[0], "Instance": n("GeometryNodeObjectInfo", _ent={"Object": sp}).outputs["Geometry"], "Scale": xyz(tam, tam, m("MULTIPLY", m("SINE", m("MULTIPLY", e, np.pi)), 0.055)), "Rotation": xyz(0.0, 0.0, m("MULTIPLY", sc[2], 6.28))}); j = n("GeometryNodeJoinGeometry"); G.links.new(i2.outputs[0], j.inputs[0]); G.links.new(i1.outputs[0], j.inputs[0]); G.links.new(j.outputs[0], n("NodeGroupOutput").inputs[0]); coloca(G)
     o = malla("Lluvia", [(0, 0, 0)], [], col); o.modifiers.new("Lluvia", "NODES").node_group = G; o.visible_shadow = False; return o

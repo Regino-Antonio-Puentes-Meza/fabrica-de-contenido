@@ -17,6 +17,7 @@ import * as THREE from './tres.js';
 import { CAPA, matPersonaje, matContorno, matContacto } from './materiales.js';
 import { LIENZO, MEDIDAS as M, crearAspecto, dibujarPersonaje, dibujarRopa, dibujarObjeto, esqueleto, objetoInfo } from './personaje.js';
 import { geoMano, geoCalzado, mano } from './manos3d.js';
+import { labiosDe } from './reparto.js';
 import { azar, limita, mezcla, semillaDe } from './util.js';
 
 const RAD = Math.PI / 180, PI = Math.PI;
@@ -228,7 +229,7 @@ export class Actor3D {
 
   _pintaCara(e) {
     // centrada (mira[0] = -0,44 lleva los rasgos al medio): el tres cuartos ya lo da el giro de la cabeza
-    const d = { expresion: e.expresion, boca: red(e.boca, 20), parpadeo: e.parpadeo, mira: [-0.44, red(e.cara?.[1] ?? 0, 20)], pose: 'abajo',
+    const d = { expresion: e.expresion, boca: red(e.boca, 20), ...labiosDe(e), parpadeo: e.parpadeo, mira: [-0.44, red(e.cara?.[1] ?? 0, 20)], pose: 'abajo',
       t: CON_TIEMPO.has(e.expresion) ? Math.floor(e.t * 15 + 1e-4) / 15 : 0 };
     this._repinta(this.cara, JSON.stringify(d), (g) => {
       const A = this.aspecto, S = esqueleto(A, d), W = this.cara.c.width, H = this.cara.c.height;

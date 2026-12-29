@@ -4,26 +4,35 @@
 - con la forma `reparto` del modo 2D (motor/API.md § 5): `{"rey": {"cuerpo": "tunica", "ropa": {"color": "#b3121d"}, "pelo": "largo", …}}`;
 - con una frase: `"mujer mayor, piel morena, pelo rizado blanco, abrigo verde oscuro y botas negras; camina nerviosa"`.
 
-Nadie es fijo: lo que no se dice lo decide su semilla, y sin semilla cada escena tiene la suya. Con `"recurrente": true`, la primera vez se guarda
+Con `"tipo_personaje": "fijo"` (o si se llama como uno de la galería), es un personaje principal: Key, Regi o cualquiera que se haya guardado. Sale con su
+maestro congelado y del JSON solo se le aplican la ropa, lo menor del pelo, la expresión, la actuación y el estado (`herramientas/principales.py`).
+
+Los demás son dinámicos: lo que no se dice lo decide su semilla, y sin semilla cada escena tiene la suya, pero mirando antes la memoria
+(`herramientas/memoria.py`): quien ya se aprobó con esa misma petición vuelve a salir, y la ropa que nadie ha pedido se elige de la que está hecha. Con `"recurrente": true`, la primera vez se guarda
 quién salió (en `reparto.json`) y las demás tomas lo repiten tal cual, pida lo que pida el JSON. Solo cambia con `"cambios"`, y solo en esa
 escena: `"cambio de ropa: traje negro"`, `{"envejece": 20}` o los campos de siempre."""
 import copy
 import json
 import re
+import sys
 import zlib
 from pathlib import Path
 
+import facciones as FA
 import variacion as V
+
+if (_h := str(Path(__file__).resolve().parents[3] / "herramientas")) not in sys.path: sys.path.append(_h)      # al final: aquí mandan los módulos del taller
+import principales as PR      # noqa: E402
 
 HOMBRE = {"hombre", "senor", "chico", "nino", "muchacho", "abuelo", "anciano", "viejo", "joven_hombre", "varon", "caballero", "rey", "padre", "papa", "hermano", "hijo", "tio", "principe", "soldado", "obrero", "policia", "guerrero", "monje", "mago", "profesor", "medico", "ingeniero", "mecanico", "granjero", "campesino", "el"}
 MUJER = {"mujer", "senora", "chica", "nina", "muchacha", "abuela", "anciana", "vieja", "dama", "reina", "madre", "mama", "hermana", "hija", "tia", "princesa", "obrera", "guerrera", "monja", "bruja", "profesora", "medica", "doctora", "ingeniera", "mecanica", "granjera", "campesina", "ella"}
 EDAD = {"nino": 9, "nina": 9, "hijo": 9, "hija": 9, "infantil": 9, "adolescente": 14, "chico": 20, "chica": 20, "muchacho": 18, "muchacha": 18, "joven": 23, "adulto": 35, "adulta": 35, "maduro": 52, "madura": 52, "senor": 52, "senora": 52, "mayor": 70, "anciano": 78, "anciana": 78, "viejo": 74, "vieja": 74, "abuelo": 72, "abuela": 72}
 OFICIO = {"obrero": "trabajo", "obrera": "trabajo", "mecanico": "trabajo", "mecanica": "trabajo", "policia": "uniforme", "soldado": "uniforme", "rey": "epoca", "reina": "epoca", "principe": "epoca", "princesa": "epoca", "guerrero": "epoca", "guerrera": "epoca", "campesino": "epoca", "campesina": "epoca", "mago": "epoca", "bruja": "epoca", "monje": "epoca", "monja": "epoca"}
 VACIAS = {"de", "del", "la", "el", "los", "las", "un", "una", "unos", "unas", "color", "tono", "y", "e", "con", "su", "sus", "es", "lleva", "viste", "vestido_de", "tela"}
-SIN = {"barba": "la barba", "perilla": "la perilla", "barbudo": "la barba", "sombrero": "el sombrero", "gorra": "la gorra", "corona": "la corona", "bufanda": "la bufanda", "guantes": "los guantes", "corbata": "la corbata suelta (el traje ya la trae)", "capa": "la capa", "delantal": "el delantal", "chaleco": "el chaleco", "tatuaje": "el tatuaje", "tatuajes": "los tatuajes", "cicatriz": "la cicatriz"}
+SIN = {"sombrero": "el sombrero", "corona": "la corona", "bufanda": "la bufanda", "guantes": "los guantes", "corbata": "la corbata suelta (el traje ya la trae)", "capa": "la capa", "delantal": "el delantal", "chaleco": "el chaleco", "tatuaje": "el tatuaje", "tatuajes": "los tatuajes", "cicatriz": "la cicatriz"}
 CAMPOS = ("rasgos", "ropa")
 IGUAL_LOS_DOS = {"persona", "atleta", "poeta", "alguien", "gente", "figura", "personaje", "color", "mayor"}
-IGNORA = set("alguien algo anos aspecto aire bastante cada cara casi como complexion cuerpo donde edad entre estatura estilo forma gente gran llevando llevan media mediana mediano mientras muchos mucho metro metros para pelos persona personaje piel poco porque puesta puesto quien rostro ropa ropas siempre sobre tiene tienen tipo toda todo unas unos usa viste vistiendo".split())
+IGNORA = set("alguien algo anos aspecto aire bastante cada cara casi como complexion cuerpo donde edad entre estatura estilo forma gente gran llevando llevan media mediana mediano mientras muchos mucho metro metros para pelos persona personaje piel poco porque puesta puesto quien rostro ropa ropas siempre sobre tiene tienen tipo toda todo unas unos usa viste vistiendo hazle hazlo hazla ponle ponlo ponla dale dejale dejalo dejala cambiale quiero quisiera tenga tener deberia ligeramente".split())
 AQUI = Path(__file__).resolve().parent
 ALIAS = {"personaje_ref_h3": "ref_hombre", "personaje_ref": "ref_mujer", "personaje_ref_m1": "ref_mujer", "hombre": "ref_hombre", "mujer": "ref_mujer"}
 
@@ -40,7 +49,7 @@ def ficha(nombre, avisos, quien):
 
 def _falta(x, avisos, quien):
     ella = SIN[x].startswith(("la ", "las ")); s = "s" if SIN[x].startswith(("los ", "las ")) else ""
-    avisos.append(f"{quien}: {SIN[x]} {'no van' if s else 'no va'} con la persona en 3D realista; " + (f"si está en la librería, ponl{'a' if ella else 'o'}{s} en «objetos» con `constraint: cabeza`" if x in ("sombrero", "gorra", "corona") else f"sale sin {'ella' if ella else 'él' if not s else 'ellos'}{s if ella else ''}"))
+    avisos.append(f"{quien}: {SIN[x]} {'no van' if s else 'no va'} con la persona en 3D realista; " + (f"si está en la librería, ponl{'a' if ella else 'o'}{s} en «objetos» con `constraint: cabeza`" if x in ("sombrero", "corona") else f"sale sin {'ella' if ella else 'él' if not s else 'ellos'}{s if ella else ''}"))
 
 
 def _junta(a, b):
@@ -69,12 +78,39 @@ def con_color(que, valor):
     return valor, None
 
 
+# «pelo largo y rizado», «pelo castaño, corto, liso»: lo que sigue a la coma o a la «y» también es del pelo, si concuerda («pelo largo, negra» no)
+DEL_PELO = r"(?:muy |bastante |algo |poco )?(?:(?:lis|laci|rizad|cresp|ondulad|larg|cort|suelt|recogid|mojad|negr|castañ|rubi|pelirroj|roj|canos|blanc|oscur|clar)%s|gris)"
+
+
+def _barbas(t, R):
+    """«Barba larga y canosa», «poblado bigote gris», «perilla»: con lo que sigue al nombre y el adjetivo de delante, a `barba` y `bigote`. Devuelve la frase sin ello."""
+    w = [(V.limpio(m[0]) or m[0], m.start(), m.end()) for m in re.finditer(r"\d+(?:[.,]\d+)?\s*(?:cm|mm|cent[ií]metros?|mil[ií]metros?)\b|[a-záéíóúüñ]+|[^\sa-záéíóúüñ]", t)]; fuera, i = [], 0
+    while i < len(w):
+        if w[i][0] not in V.SE_LLAMAN: i += 1; continue
+        que, d = V.SE_LLAMAN[w[i][0]]; d = dict(d); ella = que == "barba" and w[i][0] != "candado"; a, ult, j, coma = i, i, i + 1, False; casa = lambda x: x.rstrip("s")[-1:] not in ("o" if ella else "a")      # «barba, moreno»: el moreno es él
+        if i and w[i - 1][0] not in V.SE_LLAMAN and casa(w[i - 1][0]) and (x := V.de_cara(que, w[i - 1][0])) and (i < 2 or w[i - 2][0] not in ("pelo", "cabello", "piel", "ojos")): d.update(x); a = i - 1      # «larga barba blanca»
+        cm = {}                                                # lo que mide, si lo dice con números, manda sobre «corta» o «cuidada»
+        while j < len(w):
+            if re.fullmatch(r"\d+(?:[.,]\d+)?\s*[a-zí]+", t[w[j][1]:w[j][2]]): cm = V.pelo_de_cara(que, t[w[j][1]:w[j][2]]) or {}; ult = j; j += 1; continue
+            for n in (3, 2, 1):
+                q = "_".join(x[0] for x in w[j:j + n])
+                if j + n <= len(w) and q.replace("_", "").isalnum() and (x := V.de_cara(que, q)) and (casa(w[j + n - 1][0]) and (ella or not coma) or w[j - 1][0] == "de"): d.update(x); ult = j + n - 1; j += n; break
+            else:
+                if w[j][0] not in ("de", "y", "e", "con", "muy", "un", "poco", "algo", "bastante", "bien", "las", "puntas", ","): break
+                coma = coma or w[j][0] == ","; j += 1
+        d.update(cm); R[que] = {**R[que], **d} if isinstance(R.get(que), dict) else R[que] if R.get(que) is not None and not d else d or True; fuera.append((w[a][1], w[ult][2])); i = ult + 1
+    for a, b in reversed(fuera): t = t[:a] + " " * (b - a) + t[b:]
+    return t
+
+
 def frase(texto, avisos=None, quien="personaje") -> dict:
     """Lo que dice una frase de un personaje, en los campos de este modo. Cada color es de lo último que se ha nombrado."""
-    avisos = [] if avisos is None else avisos; t = str(texto).lower(); R, ro, S = {}, {}, {"rasgos": {}, "ropa": {}}; R, ro = S["rasgos"], S["ropa"]; sin = set()
+    avisos = [] if avisos is None else avisos; t = str(texto).lower(); R, ro, S = {}, {}, {"rasgos": {}, "ropa": {}, "cabello": {}}; R, ro = S["rasgos"], S["ropa"]; sin = set(); t, ra, ca = FA.saca(re.sub(r"\bel\b", " ", t)); R.update(ra); S["cabello"].update(ca); t = _barbas(t, R)
     t = re.sub(r"\bvestid[oa]s? (de|con|como)\b", " ", t)      # «vestida de gala» no es un vestido
-    if m := re.match(r"\s*(una?)\s+(?!persona)", t): S["sexo"] = "mujer" if m[1] == "una" else "hombre"      # «una policía»
-    if "moño" in t: t = t.replace("moño", "coleta"); avisos.append(f"{quien}: el moño sale como coleta")
+    if m := re.match(r"\s*(una?)\s+(?!persona|poco|poquito|pel[ií]n)", t): S["sexo"] = "mujer" if m[1] == "una" else "hombre"      # «una policía»
+    for que, fin in (("pelo|cabello", "o"), ("melena", "a")):
+        while (n := re.sub(rf"\b((?:{que})(?: \w+){{1,6}}?)(?:\s*,\s*|\s+y\s+)(?={DEL_PELO % fin}\b)", r"\1 ", t)) != t: t = n
+    t = re.sub(r"\bmoñ(?:o|ito)\b", "rodete", t)               # sin la tilde, «mono» es el de trabajo
     if m := re.search(r"(\d{1,2})\s*años", t): R["edad"] = int(m[1]); t = t.replace(m[0], " ")
     if m := re.search(r"(\d[.,]\d{1,2})\s*(m\b|metros)", t): R["altura"] = float(m[1].replace(",", ".")); t = t.replace(m[0], " ")
     if (m := re.search(r"\b(?:rayas|franjas)\s+(\w+)\s+y\s+(\w+)", t)) and _color(V.limpio(m[1]), V.COLOR) and _color(V.limpio(m[2]), V.COLOR): ro["color2"] = V.limpio(m[2]); t = t.replace(m[0], "rayas " + m[1])      # «de rayas rojas y blancas»
@@ -104,6 +140,14 @@ def _actua(x):
     return any(MV.entiende(x))                                 # «camina nerviosa» no es aspecto: lo lee la actuación
 
 
+def _peinado(q, R, S):
+    """Rizado y recogido son dos cosas, y se dicen en cualquier orden: «pelo rizado en una coleta», «coleta rizada»."""
+    riza = lambda x: x in ("rizado", "rizos", "ondulado", "rizado_largo", "largo_rizado", "rizos_sueltos", "tirabuzones", "afro"); ata = lambda x: x in ("coleta", "recogido"); ya = R.get("cabello_estilo")
+    if riza(ya) and ata(q) or ata(ya) and riza(q): R["cabello_estilo"] = "rizos"; S["cabello"].setdefault("recogido", True)
+    else: R["cabello_estilo"] = q
+    return True
+
+
 def _toma(q, n, de, R, ro, S, sin) -> bool:
     """Una expresión de la frase: si se entiende, a su campo. `S["_de"]` queda diciendo de qué se está hablando."""
     tono = {"claro": "claro", "clara": "claro", "oscuro": "oscuro", "oscura": "oscuro", "claros": "claro", "oscuros": "oscuro", "claras": "claro", "oscuras": "oscuro"}
@@ -112,6 +156,11 @@ def _toma(q, n, de, R, ro, S, sin) -> bool:
     if q in ("ojos", "mirada"): S["_de"] = "ojos"; return True
     if de == "piel":
         if V.busca(q, V.PIEL, V.IGUAL_PIEL): R["tono_piel"] = q; return True
+    if q == "gorra": S["cabello"]["gorra"] = "#22304c"; S["_de"] = "gorra"; return True
+    if de == "gorra" and _color(q, V.COLOR): S["cabello"]["gorra"] = V.hexa(q, None, [], "", V.COLOR); return True
+    if q in V.MONO and not q.startswith("mono"): S["cabello"]["recogido"] = V.MONO[q]; S["_de"] = "pelo"; R.get("cabello_estilo") == "recogido" and R.pop("cabello_estilo"); return True      # «recogido en un moño alto»
+    if de == "pelo" and (x := V.busca(q, V.MENOR)) and x not in ("coleta", "mono", "recogido", "atado"): S["cabello"][V.MENOR[x][0]] = V.MENOR[x][1]; return True
+    if q in ("amotilado", "motilado", "amotilada") or q in ("a_los_lados", "los_lados"): q[0] in "am" and "lados" not in q and S["cabello"].update(lados=0.0); S["_de"] = "pelo"; return True
     if de == "ojos" and V.busca(q, V.OJOS): R["ojos"] = V.busca(q, V.OJOS); return True
     if de == "ojos" and q in tono: R["ojos"] = "avellana" if tono[q] == "claro" else "oscuro"; return True
     if de == "pelo":
@@ -119,14 +168,13 @@ def _toma(q, n, de, R, ro, S, sin) -> bool:
         if q in ("largo", "larga"): R["cabello_largo"] = "largo"; return True
         if q in ("corto", "corta", "muy_corto"): R["cabello_largo"] = "corto"; return True
         if _color(q, V.TINTE) and not V.busca(q, V.PEINADO): R["cabello_color"] = q; return True
-        if p := V.busca(q, V.PEINADO): R["cabello_estilo"] = p; return True
+        if p := V.busca(q, V.PEINADO): return p == "recogido" and isinstance(S["cabello"].get("recogido"), str) or _peinado(p, R, S)
     if q in ("rubio", "rubia", "pelirrojo", "pelirroja", "castano", "castana", "canoso", "canosa") and de not in V.CALZADO: R["cabello_color"] = V.busca(q, V.PELO); return True
     if q in ("calvo", "calva"): R["_calvo"] = True; return True
-    if q in ("rapado", "rapada", "coleta", "rizos", "afro", "flequillo", "tirabuzones", "trenza", "trenzas"): R["cabello_estilo"] = V.busca(q, V.PEINADO); S["_de"] = "pelo"; return True
+    if q in ("rapado", "rapada", "coleta", "rizos", "afro", "flequillo", "tirabuzones", "trenza", "trenzas"): S["_de"] = "pelo"; return _peinado(V.busca(q, V.PEINADO), R, S)
     if q in ("moreno", "morena") and de in (None, "persona"): R["tono_piel"] = "moreno"; R.setdefault("cabello_color", "oscuro"); return True
     if q in ("negro", "negra", "blanco", "blanca") and de == "persona": R["tono_piel"] = q; return True
     if q in ("gafas", "lentes", "anteojos"): R["gafas"] = True; S["_de"] = "gafas"; return True
-    if q in ("bigote", "bigotudo"): R["bigote"] = True; S["_de"] = "pelo"; return True
     if q in ("reloj", "reloj_de_pulsera"): S["accesorios"] = ["reloj"]; S["_de"] = "nada"; return True
     if q in SIN and not (q == "capa" and de): sin.add(q); S["_de"] = "nada"; return True
     if q in ("manga_larga", "mangas_largas") and ro.get("prenda") == "camiseta": ro["prenda"] = "camiseta_larga"; return True
@@ -169,7 +217,8 @@ def del_2d(d, avisos, quien) -> dict:
     if "pelo" in d: R["cabello_estilo"] = d["pelo"] or "calvo"
     if d.get("colorPelo"): R["cabello_color"] = d["colorPelo"]
     if "gafas" in d: R["gafas"] = bool(d["gafas"])
-    if "bigote" in d: R["bigote"] = bool(d["bigote"])
+    if "bigote" in d: R["bigote"] = {"fino": "fino", "grande": "poblado"}.get(d["bigote"], bool(d["bigote"]))
+    if d.get("barba"): R["barba"] = {**({"forma": "perilla"} if d["barba"] == "perilla" else {"largo": 0.8 if d["barba"] == "larga" else 0.3}), **({"color": d["colorBarba"]} if d.get("colorBarba") else {})}
     a = d.get("altura"); an = float(d.get("ancho") or 1)
     if a and float(a) <= 1.45: R["edad"] = 9 if float(a) > 1.1 else 6
     elif a: R["altura"] = float(a)
@@ -184,14 +233,13 @@ def del_2d(d, avisos, quien) -> dict:
     if d.get("piernas"): ro["color_abajo"] = d["piernas"]
     if d.get("calzado"): ro["calzado"] = d["calzado"]
     if d.get("colorCalzado"): ro["color_calzado"] = d["colorCalzado"]
-    for k in ("barba", "sombrero"):
-        if d.get(k): _falta(k, avisos, quien)
+    if d.get("sombrero"): _falta("sombrero", avisos, quien)
     s = {"rasgos": R, "ropa": ro}
     if not d.get("sexo") and (d.get("pestanas") is True or V.limpio(d.get("pelo") or "") in ("coleta", "largo", "flequillo")): s["_quiza"] = "mujer"
     return s
 
 
-CLAVES_2D = {"cuerpo", "ancho", "pelo", "colorPelo", "piernas", "calzado", "colorCalzado", "piel", "barba", "sombrero"}
+CLAVES_2D = {"cuerpo", "ancho", "pelo", "colorPelo", "piernas", "calzado", "colorCalzado", "piel", "barba", "colorBarba", "sombrero"}
 
 
 def _es_2d(d): return bool(CLAVES_2D & d.keys()) and "rasgos" not in d
@@ -215,34 +263,86 @@ def campos(p, avisos, quien) -> dict:
         if isinstance(p.get(k), str): s = _junta(s, frase(p[k], avisos, quien)); s.setdefault("_frase", p[k])
     for k in CAMPOS:                                           # «ropa»: «vestido rojo y botas negras» también vale
         if isinstance(p.get(k), str): s = _junta(s, {k: frase(p[k] if k == "ropa" else p[k], avisos, quien).get(k, {})}); p = {**p, k: {}}
-    if _es_2d(p): s = _junta(s, del_2d(p, avisos, quien)); p = {k: v for k, v in p.items() if k not in CLAVES_2D | {"ropa", "ojos", "labios", "gafas", "bigote", "altura"}}
-    s = _junta(s, {k: p[k] for k in ("rasgos", "ropa", "accesorios", "sexo") if p.get(k)}); ro = s.setdefault("ropa", {}); s.setdefault("rasgos", {})
+    if _es_2d(p): s = _junta(s, del_2d(p, avisos, quien)); p = {k: v for k, v in p.items() if k not in CLAVES_2D | {"ropa", "ojos", "labios", "gafas", "barba", "bigote", "altura"}}
+    s = _junta(s, {k: p[k] for k in ("rasgos", "ropa", "accesorios", "sexo") if p.get(k)}); s = _junta(s, {"cabello": V.menor(p["cabello"], avisos, quien)}) if p.get("cabello") else s; ro = s.setdefault("ropa", {}); s.setdefault("rasgos", {})
     for que, donde in (("prenda", "color"), ("abajo", "color_abajo"), ("calzado", "color_calzado")):
         if isinstance(ro.get(que), str): ro[que], c = con_color(que, ro[que]) if que != "prenda" or not _prenda(V.limpio(ro[que])) else (ro[que], None); c and ro.setdefault(donde, c)
     if s["rasgos"].get("edad") and isinstance(s["rasgos"]["edad"], str): s["rasgos"]["edad"] = EDAD.get(V.limpio(s["rasgos"]["edad"]), s["rasgos"]["edad"])
     return s
 
 
+def canon(s) -> dict:
+    """Lo pedido, con cada palabra en su forma de siempre: «jeans» y «vaqueros», o 40 y 42 años, piden lo mismo. Con esto compara la memoria."""
+    R, ro = dict(s.get("rasgos") or {}), {x: y for x, y in (s.get("ropa") or {}).items() if x != "estado"}; pal = lambda *t: lambda v: V.busca(v, *t) or V.limpio(v); col = lambda t: lambda v: V.hexa(v, None, [], "", t) or V.limpio(v)
+    if V.cambio(R.get("edad")) is None and (e := V.edad_de(R, [], "")) is not None: R.pop("edad_factor", None); R["edad"] = min(V.EDADES, key=lambda x: abs(x - e))
+    for d, k, f in ((R, "tono_piel", pal(V.PIEL, V.IGUAL_PIEL)), (R, "cuerpo_complexion", pal(V.COMPLEXION, V.FLACO)), (R, "cabello_estilo", lambda v: list(V.PEINADO.get(V.busca(v, V.PEINADO) or "", [V.limpio(v)]))), (R, "cabello_color", col(V.TINTE)), (R, "ojos", col(V.OJOS)),
+                    (ro, "prenda", lambda v: q if (q := V.limpio(v)) in ("vestido_largo", "vestido_corto", "henley", "polo") else V.busca(q, V.PRENDA, V.IGUAL_PRENDA) or q), (ro, "abajo", pal(V.ABAJO, V.IGUAL_ABAJO)), (ro, "calzado", pal(V.CALZADO, V.IGUAL_CALZADO)), (ro, "estilo", pal(V.ESTILO, V.IGUAL_ESTILO)), *((ro, x, col(V.COLOR)) for x in ("color", "color2", "color_abajo", "color_calzado"))):
+        if isinstance(d.get(k), str) and V.cambio(d[k]) is None: d[k] = f(d[k])
+    for k in ("barba", "bigote"):
+        if isinstance(R.get(k), (str, dict)) and V.cambio(R[k]) is None: R[k] = V.pelo_de_cara(k, R[k])
+    return {**{x: s[x] for x in ("sexo", "cabello", "accesorios") if s.get(x)}, "rasgos": R, "ropa": ro}
+
+
 class Reparto:
-    """Quiénes son los de una escena. `fichero`: dónde se guardan los recurrentes; `base`: función que da la ficha de un nombre de la librería."""
-    def __init__(s, base, fichero=None, escena=""):
-        s.base, s.escena, s.fichero = base, escena, Path(fichero) if fichero else None; s.fijos = json.loads(s.fichero.read_text(encoding="utf-8")) if s.fichero and s.fichero.exists() else {}; s.nuevos = False
+    """Quiénes son los de una escena. `fichero`: dónde se guardan los recurrentes; `base`: función que da la ficha de un nombre de la librería; `memoria`: lo que
+    se sabe de otras veces (memoria.DeEscena), o None para no mirarlo; `principales`: los ids de los que pueden salir, si es el acto de un vídeo (None: cualquiera)."""
+    def __init__(s, base, fichero=None, escena="", memoria=None, principales=None):
+        s.memoria, s.solo = memoria, principales; s.base, s.escena, s.fichero = base, escena, Path(fichero) if fichero else None; s.fijos = json.loads(s.fichero.read_text(encoding="utf-8")) if s.fichero and s.fichero.exists() else {}; s.nuevos = False
 
     def quien(s, p, avisos, id_=None) -> dict:
-        """Un personaje del JSON (o una frase) → {id, base, seed, cuerpo, capa, frase, recurrente}."""
+        """Un personaje del JSON (o una frase) → {id, tipo, base, seed, cuerpo, capa, frase, recurrente, pide, memoria}. `pide`: su petición, para la memoria (None si no
+        se puede repetir); `memoria`: de qué generación viene, si ya había salido."""
         if isinstance(p, str): p = {"descripcion": p}
-        pid = str(id_ or p.get("personaje_id") or p.get("id") or "personaje"); rec = bool(p.get("recurrente")) or pid in s.fijos and p.get("recurrente") is not False; F = s.fijos.get(pid) if rec else None
+        pid = str(id_ or p.get("personaje_id") or p.get("id") or "personaje")
+        if f := s._principal(p, pid, avisos): return s._fijo(f, p, pid, avisos)
+        rec = bool(p.get("recurrente")) or pid in s.fijos and p.get("recurrente") is not False; F = s.fijos.get(pid) if rec else None; como = de = None
         if F:
             c, k = F["cuerpo"], F["capa"]; pide = {**campos(p, [], pid)}; q = {"base": F["base"], "seed": F["seed"]}
             if (pide.get("rasgos") or {k_: v for k_, v in pide.get("ropa", {}).items() if k_ != "estado"}) and s._huella(p) != F.get("pide"): avisos.append(f"{pid}: es recurrente y ya se sabe cómo es; lo que pide distinto no se aplica. Para cambiarlo en esta escena, va en «cambios»")
         else:
             pide = campos(p, avisos, pid); sem = p.get("seed"); sem = zlib.crc32(f"{pid}{'' if rec else '-' + s.escena}".encode()) % 100000 if sem is None else sem; b = p.get("libreria_base"); libre = not b
-            if libre: b = {"hombre": "ref_hombre", "mujer": "ref_mujer"}[_sexo(p, pide, avisos, pid, sem)]
-            f, b = s.base(b, avisos, pid); c, k = V.personaje({"personaje_id": pid, "seed": sem, "libre": libre, "accesorios": p.get("accesorios") or pide.get("accesorios"), "rasgos": pide["rasgos"], "ropa": pide["ropa"]}, f, avisos); q = {"base": b, "seed": sem}
+            if libre: pide["sexo"] = _sexo(p, pide, avisos, pid, sem); b = {"hombre": "ref_hombre", "mujer": "ref_mujer"}[pide["sexo"]]
+            M = s.memoria if libre and p.get("seed") is None else None; como = canon({**pide, "accesorios": p.get("accesorios") or pide.get("accesorios")}) if libre and p.get("seed") is None and not rec and not p.get("cambios") else None      # con semilla, siempre el mismo
+            if M and como: de = M.persona(pid, como); sem = (sem + 7919 * M.vuelta(pid, como)) % 100000
+            f, b = s.base(b, avisos, pid); c, k = V.personaje({"personaje_id": pid, "seed": sem, "libre": libre, "accesorios": p.get("accesorios") or pide.get("accesorios"), "rasgos": pide["rasgos"], "ropa": pide["ropa"], "cabello": pide.get("cabello")}, f, avisos, M and (lambda x: M.hechas(V.sitio(M.lib, x)))); q = {"base": b, "seed": sem}
+            if de: c, k = de; de = M.de[pid]
             if rec: s.fijos[pid] = {**q, "pide": s._huella(p), "cuerpo": c, "capa": k}; s.nuevos = True
         if cam := p.get("cambios"):
-            m = s._cambio(cam, avisos, pid); c, k = V.retoca({"personaje_id": pid, "seed": q["seed"], "rasgos": m["rasgos"], "ropa": m["ropa"], "accesorios": m.get("accesorios")}, c, k, avisos)
-        return {"id": pid, **q, "cuerpo": c, "capa": k, "frase": pide.get("_frase"), "recurrente": rec}
+            m = s._cambio(cam, avisos, pid); c, k = V.retoca({"personaje_id": pid, "seed": q["seed"], "rasgos": m["rasgos"], "ropa": m["ropa"], "accesorios": m.get("accesorios"), "cabello": m.get("cabello")}, c, k, avisos)
+        r = {"id": pid, "tipo": "dinamico", **q, "cuerpo": c, "capa": k, "frase": pide.get("_frase"), "recurrente": rec, "pide": como, "memoria": de}
+        if g := p.get("guardar_como_principal"):               # la respuesta a «¿guardar como personaje principal?», si ya viene en el JSON
+            if x := PR.propone(r, "escena", s.escena):
+                try: return s._fijo(PR.decide(x["id"], True, g if isinstance(g, str) else None), p, pid, avisos)
+                except ValueError as e: avisos.append(f"{pid}: no se guarda como principal: {e}")
+        return r
+
+    def _principal(s, p, pid, avisos):
+        """El principal que le toca, o None si es de los dinámicos. Lo dice `tipo_personaje`; sin él, basta con llamarse como uno de la galería."""
+        t = V.limpio(p.get("tipo_personaje") or ""); g = p.get("guardar_como_principal"); n = p.get("principal") or p.get("nombre") or (g if isinstance(g, str) else None) or pid
+        if t == "dinamico": return None
+        if t not in ("", "fijo"): avisos.append(f"{pid}: «tipo_personaje» es «fijo» o «dinamico», no «{p['tipo_personaje']}»")
+        f = PR.busca(n)
+        if f and s.solo is not None and f["id"] not in s.solo:                      # existe, pero quien encargó el vídeo no lo ha elegido
+            if t == "fijo" or p.get("principal"): raise ValueError(f"{pid}: {f['nombre']} es un personaje principal, y este vídeo no lo lleva. Descríbelo con lo que se ve (edad, piel, pelo, ropa) y sale alguien nuevo")
+            return None
+        if t == "fijo" and not f: avisos.append(f"{pid}: no hay ningún personaje principal «{n}» (hay: {', '.join(x['nombre'] for x in PR.todos()) or 'ninguno'}); sale como dinámico")
+        return f
+
+    def _fijo(s, f, p, pid, avisos):
+        """Un principal: su maestro tal cual, y encima solo la ropa, los accesorios y lo menor del pelo. El corte o el color del pelo, si el guion lo pide en «cambios»."""
+        c, k = copy.deepcopy((f["cuerpo"], f["capa"])); c["maestro"] = PR.maestro(f); ve = f.get("vestuario") or {}; r = p.get("ropa"); con = V.limpio(r) if isinstance(r, str) else V.limpio(r.get("conjunto") or "") if isinstance(r, dict) else ""
+        if con in ve: p = {**p, "ropa": {**ve[con], **({x: y for x, y in r.items() if x != "conjunto"} if isinstance(r, dict) else {})}}
+        elif isinstance(r, dict) and r.get("conjunto"): avisos.append(f"{pid}: «{r['conjunto']}» no está en el vestuario de {f['nombre']}; hay: {', '.join(ve)}")
+        pide = campos(p, avisos, pid); ro = {x: y for x, y in (pide.get("ropa") or {}).items() if x not in ("estado", "conjunto")}; ra = pide["rasgos"]; pe = dict(pide.get("cabello") or {}); viste = lambda ropa: V.retoca({"personaje_id": pid, "ropa": ropa}, c, k, avisos)[1]
+        if (base := ve.get(f.get("ropa") or "")) and not {"prenda", "estilo"} & ro.keys(): k = viste(base)      # sin decir otra cosa, lo suyo; y «color» a secas le cambia el color
+        if (x := V.busca(ra.get("cabello_estilo") or "", V.MONO)) or V.busca(ra.get("cabello_estilo") or "", V.PEINADO) in ("coleta", "recogido"): pe.setdefault("recogido", V.MONO[x] if x else True)
+        if no := [x for x in ra if x not in ("gafas", "cabello_estilo") or x == "cabello_estilo" and not pe.get("recogido")]: avisos.append(f"{pid}: {f['nombre']} es un personaje fijo; no se le cambia {', '.join(no)}. Si el guion pide otro pelo, va en «cambios»")
+        k = V.retoca({"personaje_id": pid, "ropa": ro, "cabello": pe, "accesorios": p.get("accesorios") or pide.get("accesorios"), "rasgos": {x: y for x, y in ra.items() if x == "gafas"}}, c, k, avisos)[1]
+        if cam := p.get("cambios"):
+            m = s._cambio(cam, avisos, pid); si = {x: y for x, y in m["rasgos"].items() if x.startswith("cabello_") or x == "canas"}
+            if no := [x for x in m["rasgos"] if x not in si]: avisos.append(f"{pid}: {f['nombre']} es un personaje fijo; ni «cambios» le toca {', '.join(no)}")
+            k = V.retoca({"personaje_id": pid, "rasgos": si, "ropa": m["ropa"], "cabello": m.get("cabello"), "accesorios": m.get("accesorios")}, c, k, avisos)[1]
+        return {"id": pid, "tipo": "fijo", "principal": f["id"], "base": f["id"], "seed": 0, "cuerpo": c, "capa": k, "frase": pide.get("_frase"), "recurrente": True, "pide": None, "memoria": None}
 
     def _huella(s, p): return zlib.crc32(json.dumps({k: v for k, v in p.items() if k in {"rasgos", "ropa", "descripcion", "prompt", "aspecto", "sexo", "seed", "libreria_base"} | CLAVES_2D}, sort_keys=True).encode())
 
@@ -254,7 +354,7 @@ class Reparto:
             if m: e = int(m[1] or 25); t = t.replace(m[0], " ")
             r = campos({"descripcion": t}, avisos, pid); r["rasgos"].update({"envejece": e} if e else {})
         else: r = campos({k: v for k, v in c.items() if k != "envejece"}, avisos, pid); r["rasgos"].update({"envejece": float(c["envejece"])} if c.get("envejece") else {})
-        if not r["rasgos"] and not r["ropa"]: avisos.append(f"{pid}: no entiendo el cambio «{c}»; sigue igual")
+        if not r["rasgos"] and not r["ropa"] and not r.get("cabello"): avisos.append(f"{pid}: no entiendo el cambio «{c}»; sigue igual")
         return r
 
     def guarda(s):

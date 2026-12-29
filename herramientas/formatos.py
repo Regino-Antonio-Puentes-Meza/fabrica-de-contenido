@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import json
 import math
+import re
 import sys
 from pathlib import Path
 
@@ -63,20 +64,41 @@ LENTOS = ("es-419", "es-MX", "es-AR", "es-CO", "es-CL", "es-PE", "es-VE", "es-US
 
 # Quién habla (el dueño, 27-12-2026: con dos voces marcadas solo sonaba la primera, porque nada decía que fuera un diálogo).
 # Se elige en el Estudio y en el perfil, y va en el encargo como "voces": {"modo", "narrador", "reparto": [{personaje, voz}]}.
-# `minimo`: cuántas voces hay que marcar (en «diálogo con narrador», la 1.ª es la del narrador).
+# No hace falta elegir ninguna voz (el dueño, 28-12-2026): la que falte se elige sola, según quién sea cada personaje
+# (herramientas/voces.py). En «diálogo con narrador», la 1.ª de las elegidas es la del narrador.
 MODOS_VOCES = {
-    "narrador": {"nombre": "Narrador", "lema": "Una sola voz cuenta la historia", "minimo": 0},
-    "dialogo": {"nombre": "Diálogo", "lema": "Los personajes hablan entre ellos, sin narrador", "minimo": 2},
-    "dialogo_narrador": {"nombre": "Diálogo con narrador", "lema": "Un narrador cuenta y los personajes hablan", "minimo": 2},
+    "narrador": {"nombre": "Narrador", "lema": "Una sola voz cuenta la historia"},
+    "dialogo": {"nombre": "Diálogo", "lema": "Los personajes hablan entre ellos, sin narrador"},
+    "dialogo_narrador": {"nombre": "Diálogo con narrador", "lema": "Un narrador cuenta y los personajes hablan"},
 }
 # El estilo de la imagen (plan de trabajo, docs/PLAN-DE-TRABAJO.md: F5 y F6). `disponible: False` lo enseña en el panel como
-# «Pronto», sin dejar elegirlo. Un encargo de antes, sin `estilo`, es 2D.
+# «Pronto», sin dejar elegirlo. Un encargo de antes, sin `estilo`, es 2D. «3D realista» lo pinta Blender: si en esta máquina se
+# puede, lo dice `estilos()`.
 ESTILOS = {
     "2d": {"nombre": "2D", "lema": "Personajes de dibujo en un mundo 3D: el de siempre", "disponible": True},
     "3d": {"nombre": "3D", "lema": "Dibujos animados 3D que se giran y andan de perfil y de espaldas", "disponible": True},
     "detallado": {"nombre": "3D detallado", "lema": "Personas y animales con dedos, gestos de cara y movimiento de verdad: andan, corren, se sientan, cogen cosas", "disponible": True},
+    "realista": {"nombre": "3D realista", "lema": "Personas casi de verdad, con telas, luz y clima, pintadas en Blender: tarda horas, no minutos", "disponible": True},
 }
 MAX_PERSONAJES = 6
+
+
+def estilos() -> dict:
+    """Los estilos tal como están en esta máquina: «3D realista» no se puede elegir donde no hay Blender, y `falta` dice por qué."""
+    import taller                          # aquí, y no arriba: a quien solo quiere las cifras de un vídeo no le hace falta
+    sin = taller.falta()
+    return {k: {**e, "disponible": e["disponible"] and not (k == "realista" and sin), "falta": sin if k == "realista" and e["disponible"] else ""}
+            for k, e in ESTILOS.items()}
+
+
+def escena_hecha(video: Path) -> Path | None:
+    """El reparto de un vídeo que ya tiene su escena escrita (la historia, el reparto y algún acto), o None. En «3D realista» van en JSON, y los
+    actos también en Python; en los demás, en JavaScript."""
+    e = Path(video) / "escena"
+    for ext, de_actos in ((".js", (".js",)), (".json", (".json", ".py"))):
+        if (e / f"historia{ext}").is_file() and (e / f"reparto{ext}").is_file() and any(f.suffix in de_actos for f in (e / "actos").glob("*")):
+            return e / f"reparto{ext}"
+    return None
 
 
 def clave_personaje(nombre: str) -> str:
@@ -95,11 +117,7 @@ def valida_reparto(modo: str, voces: list[str], personajes: list[str] | None = N
     voces = [v for v in voces if v]
     if modo == "narrador" and len(voces) > 1:
         return "Con narrador va una sola voz: para varias, elige «Diálogo»"
-    if modo == "dialogo" and len(voces) < 2:
-        return "Un diálogo necesita al menos dos voces, una por personaje"
-    if modo == "dialogo_narrador" and len(voces) < 2:
-        return "Elige la voz del narrador y al menos una más para los personajes"
-    if len(voces) > MAX_PERSONAJES + 1:
+    if modo != "narrador" and max(len(voces) - (modo == "dialogo_narrador"), len(personajes or [])) > MAX_PERSONAJES:
         return f"Como mucho {MAX_PERSONAJES} personajes"
     vistos = set()
     for p in personajes or []:
@@ -120,14 +138,15 @@ def valida_reparto(modo: str, voces: list[str], personajes: list[str] | None = N
 
 def reparto(modo: str, voces: list[str], personajes: list[str] | None = None) -> dict:
     """Lo que va en `encargo["voces"]`. `personajes` son los nombres de los que hablan, en el orden de sus voces (sin el
-    narrador); un nombre vacío lo pone el director."""
+    narrador). Un nombre vacío lo pone el director; un nombre sin voz (puede haber más nombres que voces) la recibe al grabar."""
     voces = [v for v in voces if v]
     nombres = [str(p or "").strip() for p in personajes or []]
     if modo not in MODOS_VOCES or modo == "narrador":
         return {"modo": "narrador", "narrador": voces[0] if voces else "", "reparto": []}
-    narrador, resto = (voces[0], voces[1:]) if modo == "dialogo_narrador" else ("", voces)
-    return {"modo": modo, "narrador": narrador,
-            "reparto": [{"personaje": nombres[i] if i < len(nombres) else "", "voz": v} for i, v in enumerate(resto)]}
+    narrador, resto = ("".join(voces[:1]), voces[1:]) if modo == "dialogo_narrador" else ("", voces)      # sin voz, la de la casa
+    resto = resto + [""] * (len(nombres) - len(resto))
+    filas = [{"personaje": nombres[i] if i < len(nombres) else "", "voz": v} for i, v in enumerate(resto)]
+    return {"modo": modo, "narrador": narrador, "reparto": [x for x in filas if x["personaje"] or x["voz"]]}
 
 
 def voces_de(encargo: dict) -> dict:
@@ -188,6 +207,18 @@ def resuelve(clave: str = "vertical", ancho: int | None = None, alto: int | None
     return {"formato": {"clave": clave, "ancho": ancho, "alto": alto}, "duracion_objetivo": round(obj, 1), "duracion_max": round(tope, 1)}
 
 
+def segundo_de(ref, palabras: list[dict]) -> float | None:
+    """Un momento del vídeo, en segundos: 'p12' (cuando empieza la palabra 12 de la voz), 'p12f' (cuando acaba), 'p12+0.2', o un número tal
+    cual. None si no se entiende o esa palabra no existe."""
+    if isinstance(ref, (int, float)) and not isinstance(ref, bool):
+        return float(ref)
+    m = re.fullmatch(r"p(\d+)(f?)([+-][\d.]+)?", str(ref).strip())
+    if not m or int(m.group(1)) >= len(palabras):
+        return None
+    p = palabras[int(m.group(1))]
+    return float(p["fin"] if m.group(2) else p["ini"]) + float(m.group(3) or 0)
+
+
 def _encargo(video_o_encargo) -> dict:
     if isinstance(video_o_encargo, dict):
         return video_o_encargo
@@ -237,6 +268,7 @@ def reglas(video_o_encargo) -> dict:
         "plataformas": bool(plataformas), "duracion_objetivo": obj, "duracion_min": minimo, "duracion_max": tope,
         "palabras": palabras, "palabras_ideal": ideal, "planos": planos, "subtitulos": subtitulos(ancho, alto),
         "zonas_seguras": bool(plataformas), "estilo": e.get("estilo") if e.get("estilo") in ESTILOS else "2d",
+        "idioma": re.sub(r"[^\w-]", "", str(e.get("idioma") or "")),
         "contenido": tipo, "contenido_nombre": CONTENIDOS[tipo]["nombre"], "guia": CONTENIDOS[tipo]["guia"],
         "contenido_descripcion": (contenido.get("descripcion") or "").strip(),
         "tono": clave_tono, "tono_carta": TONOS[clave_tono]["carta"], "tono_nota": (tono.get("nota") or "").strip(),
@@ -284,8 +316,8 @@ def main() -> int:
         for k, m in MODOS_VOCES.items():
             print(f"  {k:17} {m['nombre']:22} {m['lema']}")
         print("estilos:")
-        for k, e in ESTILOS.items():
-            print(f"  {k:9} {e['lema']}{'' if e['disponible'] else ' (pronto)'}")
+        for k, e in estilos().items():
+            print(f"  {k:9} {e['lema']}{'' if e['disponible'] else ' (' + (e['falta'] or 'pronto') + ')'}")
         return 0
     video = Path(sys.argv[1]).resolve()
     if not (video / "encargo.json").is_file():

@@ -76,14 +76,15 @@ tokens, la vuelta de OAuth en el panel y la cola). Hazlo en este orden, con un c
 
 ## Receta 3 · Un proveedor de render (otra forma de pintar los vídeos)
 
-El contrato está en `integraciones/render/base.py` (`ProveedorRender`, `Capacidades`, `Estimacion`, `Trabajo`); el de hoy,
-`integraciones/render/hyperframes.py`, es el ejemplo (delega en `herramientas/manos.py`).
+El contrato está en `integraciones/render/base.py` (`ProveedorRender`, `Capacidades`, `Estimacion`, `Trabajo`). Hay dos de
+ejemplo: `hyperframes.py` (delega en `herramientas/manos.py`) y `blender.py` (en `herramientas/realista.py`), que además pide
+permiso antes de gastar y tiene su guía al lado.
 
 1. **Comprueba su API** (oficial): cómo se pide (síncrono o por solicitudes: enviar, guardar el id, consultar el estado o
    recibir un webhook, descargar), qué tamaños y duraciones admite, cuánto cuesta y cómo se cobra, qué no deja generar
    (contenido, personas reales), si los resultados se pueden usar comercialmente, y si los webhooks pueden llegar
    repetidos (se deduplican por id).
-2. `integraciones/render/<clave>.py`: `clave`, `nombre`, `claves` (las de `herramientas/claves.py` que necesita),
+2. `integraciones/render/<clave>.py`: `clave`, `nombre`, `estilos` (los que pinta), `claves` (las de `herramientas/claves.py` que necesita),
    `capacidades` (con `genera`: «escena» si pinta la escena del motor, «clips» si genera tomas que se montan, «video» si lo
    hace todo), y `listo`, `estima`, `render`, `estado`. `estima` sale de cifras medidas o de su tarifa publicada (con la
    fecha), nunca inventadas, y dice qué no cuenta.
@@ -92,10 +93,10 @@ El contrato está en `integraciones/render/base.py` (`ProveedorRender`, `Capacid
 4. Su guía para el agente, `integraciones/render/<clave>.GUIA.md`: qué tiene que dejar el agente en la carpeta del vídeo
    para este proveedor (en vez de los platós y actos de las puertas 4 y 5 de la skill), cómo se pide una previa y el
    render, y qué mirar en el resultado.
-5. **La única vez que se toca el núcleo** (con el visto bueno del dueño): que el encargo diga con qué proveedor se hace
-   (`render` en `encargo.json`, con `hyperframes` si no lo dice; un campo nuevo del perfil en `panel/esquema.py`, sección
-   costes o formato), y que `fabrica.py _carta` mande leer la `GUIA.md` del proveedor en vez de las puertas 4 y 5 cuando
-   no sea `hyperframes`. Después de eso, un proveedor más ya no toca nada.
+5. **Lo que sí toca el núcleo** (con el visto bueno del dueño): un proveedor nuevo es un estilo nuevo. Su línea en `ESTILOS`
+   (`herramientas/formatos.py`, con `"disponible": False` hasta que un vídeo entero salga bien; el Estudio, el perfil y la ayuda
+   lo sacan de ahí), su skill `estilo-<clave>` con lo que cambia en las puertas 4 y 5, y su párrafo en `fabrica.py _carta`.
+   Mira cómo está hecho con `realista`.
 6. Pruebas sin red (`prueba_integraciones` es la forma): el registro lo encuentra, `admite` dice la verdad, `estima` crece
    con la duración y los píxeles, y un servidor de mentira hace de su API (enviar, estados, webhook repetido, fallo).
 

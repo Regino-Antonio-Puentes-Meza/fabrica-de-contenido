@@ -65,6 +65,18 @@ Nunca `cat > fichero` sin su `<<'EOF'` (para crear o vaciar uno, `: > fichero`).
 a algo que lanzaste en esa misma orden (la orden se encuentra a sí misma y no acaba nunca): lo que va por detrás con `&`
 se espera con `wait`, o se lanza en primer plano.
 
+## En un vídeo «3D realista»
+
+Si `V/encargo.json` dice `"estilo": "realista"`, el plató lo pinta Blender y nada de lo de arriba sobre el motor vale. Lee la skill
+`estilo-realista` y `motor/taller/estudio/OBRAS.md`, no `motor/API.md`. Dejas **`V/escena/platos/<plato>.py`**, con una función `haz(ob)` que levanta el
+sitio, su luz y su cielo, y al principio, en su texto de cabecera, las **marcas**: los nombres y los metros de donde actúa cada uno. El público está en `-y`.
+
+- Primero los generadores (`generadores.py`) y las cosas de la librería (`ob.pon`); lo que no exista, con las piezas de `formas.py`, en este mismo fichero.
+- Un acto de prueba, `V/tmp/<plato>/`, no: se mira con el acto que lo usa. Si aún no está escrito, deja tú uno mínimo en `V/escena/actos/` con la gente en
+  sus marcas y los encuadres de la ficha, y dilo en tu mensaje: `python herramientas/realista.py fotos V <acto> --nombre <plato>`.
+- Lo que se mira es lo mismo: se reconoce de un vistazo, no está vacío, y la escala y la luz son las del momento. Aquí el fondo sale desenfocado en los planos
+  cortos: gasta el detalle en lo que queda a menos de 8 m. Ningún bulto a rayas: es algo que falta por modelar.
+
 ## Tu mensaje final (menos de 200 palabras)
 
 Los ficheros que has dejado; **las marcas** (nombre y coordenadas) y los `id` de las piezas que se pueden mover o encuadrar,

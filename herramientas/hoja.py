@@ -7,8 +7,9 @@
     python hoja.py qa <mp4> [--sin-audio]
         lo que se comprueba de un máster: tamaño, fotogramas por segundo, duración (y que no pase del tope del vídeo, el
         `duracion_max` de su encargo.json), fotogramas negros, tramos congelados de
-        más de 0,4 s (una parada sin su empuje de cámara), fotogramas sueltos (el parpadeo del render repartido), el
-        nivel de sonido y sus picos. Sale con 1 si algo no pasa.
+        más de 0,4 s (una parada sin su empuje de cámara), fotogramas sueltos (el parpadeo del render repartido), los
+        labios de cada personaje contra su voz (labios.py; la voz, también dentro del máster), el nivel de sonido y sus
+        picos. Sale con 1 si algo no pasa.
 
 Los fotogramas sueltos: uno que no se parece a sus dos vecinos mientras los vecinos sí se parecen entre sí, y también los
 de dos fotogramas más allá (así no salta con el temblor de un personaje, que lo mueve al azar cada fotograma; una textura
@@ -171,6 +172,15 @@ def qa(mp4: Path) -> int:
         if resto:
             avisos.append(f"{len(resto)} fotograma(s) suelto(s) en " + ", ".join(f"{i / fps:.2f} s" for i in resto)
                           + ": si no es un golpe de diseño, es un parpadeo (míralo en una hoja a 30 fps)")
+    if (video / "voz" / "palabras.json").is_file():
+        try:
+            import labios
+            r = labios.comprueba(video, mp4 if s["audio"] and "--sin-audio" not in sys.argv else None)
+            labios.guarda(video, r)
+            fallos += [f"labios: {x}" for x in r["fallos"]]
+            avisos += [f"labios: {x}" for x in r["avisos"]]
+        except ImportError:
+            avisos.append("sin numpy no se comprueba que los labios vayan con la voz (pip install numpy)")
     if "--sin-audio" not in sys.argv:
         if not s["audio"]:
             fallos.append("no lleva sonido")

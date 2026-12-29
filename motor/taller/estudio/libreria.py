@@ -4,13 +4,20 @@
 
 Para añadir uno hecho a mano (o cambiar el que hay) basta con dejar `<librería>/objetos/<nombre>.blend` con una colección llamada
 `<nombre>`: suelo en z = 0, centro en el origen, frente hacia -y, en metros. Las escenas lo encuentran por ese nombre sin tocar nada más.
+
+Los que ha modelado Claude y ha aprobado una persona (`herramientas/modelar.py`) están en la memoria del 3D realista, con su código: si la librería se borra,
+se rehacen de ahí con los demás.
 """
 import json
+import os
 import re
 import sys
 from pathlib import Path
 
-AQUI = Path(__file__).resolve().parent; sys.path.insert(0, str(AQUI))
+AQUI = Path(__file__).resolve().parent
+if str(AQUI) not in sys.path: sys.path.insert(0, str(AQUI))
+if (_h := str(AQUI.parents[2] / "herramientas")) not in sys.path: sys.path.append(_h)
+import memoria as MM      # noqa: E402
 from variacion import limpio      # noqa: E402
 
 ADORNO = {"grande", "pequeno", "pequena", "viejo", "vieja", "nuevo", "nueva", "objeto", "el", "la", "de", "rojo", "roja", "azul", "amarillo", "amarilla", "verde", "blanco", "blanca", "negro", "negra", "gris"}      # no cambian de qué objeto se habla
@@ -39,16 +46,34 @@ def _caja(col):
     q = np.concatenate([np.c_[coords(o.data.vertices), np.ones(len(o.data.vertices))] @ np.array(o.matrix_world).T for o in col.all_objects if o.type == "MESH"])[:, :3]; return [[round(float(v), 3) for v in q.min(axis=0)], [round(float(v), 3) for v in q.max(axis=0)]]
 
 
-def haz(lib: Path, nombres):
+def carga(ruta) -> str:
+    """Al catálogo, un objeto que está escrito en su propio fichero: una función como las de objetos.py. Devuelve su nombre."""
+    import objetos
+    from comun import malla
+    antes = dict(objetos.CATALOGO); exec(compile(Path(ruta).read_text(encoding="utf-8"), str(ruta), "exec"), {**vars(objetos), "malla": malla}); return next(n for n, d in objetos.CATALOGO.items() if antes.get(n) is not d)
+
+
+def monta(n: str, ruta: Path) -> dict:
+    """Uno del catálogo, en su .blend. Devuelve lo que se apunta de él en `libreria.json`."""
     import bpy
     import estados
     import objetos
     from comun import coleccion
-    f = lib / "libreria.json"; (lib / "objetos").mkdir(parents=True, exist_ok=True); d = json.loads(f.read_text(encoding="utf-8")) if f.exists() else {}
-    for n in nombres or objetos.CATALOGO:
-        q = objetos.CATALOGO[n]; bpy.ops.wm.read_factory_settings(use_empty=True); bpy.context.preferences.filepaths.save_version = 0; c = coleccion(n); q["monta"](c); bpy.context.view_layer.update(); estados.en_objeto(list(c.objects)); c.asset_mark(); c.asset_data.description = f"{n} ({q['categoria']})"; c.asset_data.tags.new(q["categoria"])
-        d[n] = {"categoria": q["categoria"], "palabras": list(q["palabras"]), "caja": _caja(c), "agarre": q["agarre"]}; bpy.ops.wm.save_as_mainfile(filepath=str(lib / "objetos" / f"{n}.blend"), compress=True); print("OBJETO", n, len(c.objects), "piezas", d[n]["caja"])
-    f.write_text(json.dumps(d, indent=1, ensure_ascii=False), encoding="utf-8", newline="\n")
+    q = objetos.CATALOGO[n]; bpy.ops.wm.read_factory_settings(use_empty=True); bpy.context.preferences.filepaths.save_version = 0; c = coleccion(n); q["monta"](c); bpy.context.view_layer.update(); estados.en_objeto(list(c.objects)); c.asset_mark(); c.asset_data.description = f"{n} ({q['categoria']})"; c.asset_data.tags.new(q["categoria"])
+    d = {"categoria": q["categoria"], "palabras": list(q["palabras"]), "caja": _caja(c), "agarre": q["agarre"]}; bpy.ops.wm.save_as_mainfile(filepath=str(ruta), compress=True); print("OBJETO", n, len(c.objects), "piezas", d["caja"]); return d
+
+
+def apunta(lib: Path, fichas: dict) -> None:
+    """En `libreria.json`, lo que se sabe de esos objetos; con None, se olvida. Entero o nada: puede haber una escena leyéndolo."""
+    f = lib / "libreria.json"; d = json.loads(f.read_text(encoding="utf-8")) if f.exists() else {}; d.update(fichas); t = f.with_suffix(".tmp"); t.write_text(json.dumps({n: x for n, x in d.items() if x is not None}, indent=1, ensure_ascii=False), encoding="utf-8", newline="\n"); os.replace(t, f)
+
+
+def haz(lib: Path, nombres):
+    import objetos
+    (lib / "objetos").mkdir(parents=True, exist_ok=True)
+    for n, f in MM.modelados().items():
+        if not nombres or n in nombres: carga(f)
+    apunta(lib, {n: monta(n, lib / "objetos" / f"{n}.blend") for n in nombres or list(objetos.CATALOGO)})
 
 
 if __name__ == "__main__": a = sys.argv[sys.argv.index("--") + 1:]; haz(Path(a[0]).resolve(), a[1:])

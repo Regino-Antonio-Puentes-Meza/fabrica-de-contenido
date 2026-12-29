@@ -8,12 +8,18 @@ su máquina guardada. Cada caso es una forma de perder una máquina, y que no se
 lanza ningún proceso (ni vigías, ni el repaso del panel)."""
 from __future__ import annotations
 
+import atexit
 import importlib.util
+import io
 import json
 import os
 import random
+import re
+import shutil
+import signal
 import subprocess
 import sys
+import tarfile
 import tempfile
 import threading
 import time
@@ -25,6 +31,7 @@ RAIZ = Path(__file__).resolve().parents[2]
 sys.stdout.reconfigure(encoding="utf-8")
 sys.stderr.reconfigure(encoding="utf-8")
 TMP = Path(tempfile.mkdtemp(prefix="prueba-manos-"))
+atexit.register(shutil.rmtree, TMP, ignore_errors=True)
 os.environ.update({"MANOS_CASA": str(TMP / "casa"), "MANOS_TOPE_DIA": "6", "MANOS_GUARDAR_S": "600", "MANOS_GRACIA_S": "600",
                    "VAST_API_KEY": "de-mentira", "NOCTURNO_DATOS": str(TMP / "panel-datos")})
 os.environ.pop("FABRICA_SIN_MAQUINAS", None)
@@ -50,6 +57,7 @@ class Vast:
         self.inst: dict[int, dict] = {}
         self.sig = 7000
         self.creadas: list[str] = []            # la etiqueta con que se alquiló cada una
+        self.discos: list[int] = []             # y con cuánto disco
         self.borradas: list[int] = []           # las que de verdad dejaron de estar
         self.fallar_delete: set[int] = set()    # el DELETE contesta 500 y la máquina sigue
         self.miente: set[int] = set()           # el DELETE dice que sí y la máquina sigue
@@ -58,6 +66,7 @@ class Vast:
         self.borrando: dict[int, int] = {}
         self.sin_lectura = False                # leer una máquina: vast.ai no contesta
         self.perder_respuesta = False           # el alquiler se hace, pero su respuesta no llega
+        self.corta_al_alquilar = False          # llega un kill con el alquiler a medias
         self.pagina = 25
         self.cerrojo = threading.Lock()
 
@@ -107,6 +116,9 @@ class Vast:
                 self.sig += 1
                 self.pon(self.sig, (cuerpo or {})["label"], 0.45, edad=0)
                 self.creadas.append((cuerpo or {})["label"])
+                self.discos.append((cuerpo or {})["disk"])
+                if self.corta_al_alquilar:
+                    os.kill(os.getpid(), signal.SIGTERM)
                 if self.perder_respuesta:
                     raise manos.Fallo("vast.ai no contesta (PUT /v0/asks/1/): timed out")
                 return {"success": True, "new_contract": self.sig}
@@ -123,7 +135,7 @@ VIVOS: set[int] = set()                     # los procesos «vivos»; los demás
 SSH = {"pkill": 0, "azar": False}
 POPEN: dict = {"falla": False, "vigias": []}
 OFERTAS = {"caida": False, "llamadas": 0, "n": 3}
-PREPARA: dict = {"rc": 0, "lanza": None, "azar": False}
+PREPARA: dict = {"rc": 0, "lanza": None, "azar": False, "rcs": [], "donde": []}
 DICHO: list[str] = []
 OFERTA = {"id": 100, "machine_id": 11, "host_id": 111, "gpu_name": "RTX 4070", "cpu_name": "AMD Ryzen 9 7950X",
           "cpu_cores_effective": 16, "cpu_ram": 64000, "geolocation": "France, FR", "dph_total": 0.45}
@@ -145,18 +157,19 @@ def popen_falso(args, *a, **k):            # el vigía de una guardada: se apunt
     return types.SimpleNamespace(pid=0)
 
 
-def ofertas_falsas(n: int = 10) -> list[dict]:
+def ofertas_falsas(n: int = 10, perfil: dict | None = None, valora=None) -> list[dict]:
     OFERTAS["llamadas"] += 1
     if OFERTAS["caida"]:
         raise manos.Fallo("vast.ai no contesta (POST /v0/bundles/): timed out")
     return [dict(OFERTA, id=100 + i) for i in range(min(n, OFERTAS["n"]))]
 
 
-def prepara_falso(destino, paquete, orden, salida, max_s, oferta, fila) -> int:
+def prepara_falso(destino, paquete, orden, salida, max_s, oferta, fila, mientras=None, **_) -> int:
+    PREPARA["donde"].append(oferta["id"])
     if PREPARA["lanza"] is not None:
         e, PREPARA["lanza"] = PREPARA["lanza"], None
         raise e
-    rc = random.choice([0, 0, 0, 1, 4]) if PREPARA["azar"] else PREPARA["rc"]
+    rc = PREPARA["rcs"].pop(0) if PREPARA["rcs"] else random.choice([0, 0, 0, 1, 4]) if PREPARA["azar"] else PREPARA["rc"]
     fila.update(subir_s=1, orden_s=2, bajar_s=1, rc=rc)
     return rc
 
@@ -169,7 +182,7 @@ manos._vivo = lambda pid: int(pid or 0) in VIVOS
 manos.ofertas = ofertas_falsas
 manos.esperar = lambda iid, limite=0: ["10.0.0.1", 22]
 manos.prueba_red = lambda destino, mb=8: 50.0
-manos._prepara_y_corre = prepara_falso
+prepara_de_verdad, manos._prepara_y_corre = manos._prepara_y_corre, prepara_falso
 manos._di = lambda texto: DICHO.append(texto)
 YO = manos.DE_AQUI
 OTRA = manos.ETIQUETA + "-i" + ("000000" if not YO.endswith("000000") else "111111")      # otra instalación, misma cuenta
@@ -194,7 +207,7 @@ def limpio(gastado_hoy: float = 0.0) -> None:
     SSH.update(pkill=0, azar=False)
     POPEN.update(falla=False, vigias=[])
     OFERTAS.update(caida=False, llamadas=0, n=3)
-    PREPARA.update(rc=0, lanza=None, azar=False)
+    PREPARA.update(rc=0, lanza=None, azar=False, rcs=[], donde=[])
 
 
 def guardada(iid: int, trabajo: str = "render-v1", hace_s: float = 60.0, dph: float = 0.45) -> None:
@@ -342,6 +355,17 @@ comprueba("antes de llegar al trabajo: la guardada, destruida", 5006 in VAST.bor
 comprueba("y al libro, con el porqué", fila_de(5006).get("estado") == "guardada, sin usar: pararon el proceso", fila_de(5006))
 sin_fantasmas("kill antes del trabajo")
 
+if os.name != "nt":
+    limpio()
+    VAST.corta_al_alquilar, de_antes = True, signal.signal(signal.SIGTERM, lambda *a: sys.exit(143))      # como hace manos.py al arrancar
+    try:
+        correr("render-v7c")
+        comprueba("el kill tenía que pararlo", False)
+    except SystemExit as e:
+        comprueba("mientras se está alquilando: se acaba de alquilar, se apunta y se destruye", e.code == 143 and VAST.creadas and not VAST.inst, (VAST.creadas, VAST.inst))
+    signal.signal(signal.SIGTERM, de_antes)
+    sin_fantasmas("kill al alquilar")
+
 print("6. Si no se puede lanzar el vigía, la máquina no se queda guardada sin vigilar")
 limpio()
 POPEN["falla"] = True
@@ -470,6 +494,19 @@ manos.repaso()
 atrasa_sin_dueno()
 comprueba("y el repaso destruye también las de la tercera página", manos.repaso() == 5 and not VAST.inst)
 
+# las que arrancan a la vez preguntan todas juntas: vast.ai deja una petición por segundo
+limpio()
+for i in range(8):
+    VAST.pon(8100 + i, f"{YO}-render-q{i}")
+de_verdad, van, manos.CADA_MIRA_S = manos._instancias, [], 60.0
+manos._instancias = lambda: (van.append(1), de_verdad())[1]
+ven = [manos._arrancando(8100 + i).get("actual_status") for i in range(8)]
+comprueba("ocho que arrancan se enteran con una sola pregunta", ven == ["running"] * 8 and len(van) == 1, (ven, len(van)))
+VAST.pon(8200, f"{YO}-render-q8")
+aun_no, manos.CADA_MIRA_S = manos._arrancando(8200), 0.0
+comprueba("la recién alquilada sale a la siguiente", aun_no == {} and manos._arrancando(8200).get("actual_status") == "running" and len(van) == 2, (aun_no, len(van)))
+manos._instancias, manos.CADA_MIRA_S = de_verdad, 3.0
+
 print("13. `limpiar` (al acabar una sesión) y `limpiar --todas`")
 limpio()
 VIVOS.add(990010)
@@ -520,9 +557,6 @@ for que, error in (("un kill a media preparación (SIGTERM: sys.exit)", SystemEx
 manos.GUARDIA_OCIO_S, manos._prepara_guardia = ocio, prepara_guardia
 
 print("15. Seis trabajos a la vez, con éxitos, fallos, guardadas que no contestan y el tope que se agota a media tanda")
-limpio()
-random.seed(7)
-SSH["azar"], PREPARA["azar"], OFERTAS["n"] = True, True, 6
 
 
 def uno(k: int) -> None:
@@ -532,23 +566,36 @@ def uno(k: int) -> None:
         pass
 
 
-tope = manos.TOPE_DIA
-hilos = [threading.Thread(target=uno, args=(k,)) for k in range(30)]
-for i, h in enumerate(hilos):
-    if i == 12:          # a media tanda, el tope se agota: lo del 23-11-2026, con trabajos y guardadas en marcha
-        with open(manos.LIBRO, "a", encoding="utf-8") as fl:
-            fl.write(json.dumps({"fecha": manos._ahora(), "trabajo": "x", "estado": "hecho", "coste": 3.6}) + "\n")
-    if i == 24:          # y luego se sube (MANOS_TOPE_DIA): los últimos vuelven a trabajar y a guardar
-        manos.TOPE_DIA = 100.0
-    h.start()
-    if i % 6 == 5:
-        for x in hilos[i - 5:i + 1]:
-            x.join()
-for h in hilos:
-    h.join()
-manos.TOPE_DIA = tope
+def treinta(semilla: int) -> list[str]:
+    limpio()
+    random.seed(semilla)
+    SSH["azar"], PREPARA["azar"], OFERTAS["n"], tope = True, True, 6, manos.TOPE_DIA
+    hilos = [threading.Thread(target=uno, args=(k,)) for k in range(30)]
+    for i, h in enumerate(hilos):
+        if i == 12:          # a media tanda, el tope se agota: lo del 23-11-2026, con trabajos y guardadas en marcha
+            with open(manos.LIBRO, "a", encoding="utf-8") as fl:
+                fl.write(json.dumps({"fecha": manos._ahora(), "trabajo": "x", "estado": "hecho", "coste": 3.6}) + "\n")
+        if i == 24:          # y luego se sube (MANOS_TOPE_DIA): los últimos vuelven a trabajar y a guardar
+            manos.TOPE_DIA = 100.0
+        h.start()
+        if i % 6 == 5:
+            for x in hilos[i - 5:i + 1]:
+                x.join()
+    for h in hilos:
+        h.join()
+    manos.TOPE_DIA = tope
+    return [str(f.get("estado")) for f in filas()]
+
+
+# con hilos no sale dos veces igual, y una pasada de cada quince no llegaba a tener de todo (28-12-2026): se repite hasta que lo tenga,
+# y ninguna, la que sea, puede perder una máquina
+for semilla in range(7, 27):
+    estados = treinta(semilla)
+    if lee(manos.EN_USO, []) or set(VAST.inst) != {g["iid"] for g in lee(manos.GUARDADAS, [])}:
+        break
+    if VAST.inst and {"hecho", "falló"} <= set(estados) and all(any(x in e for e in estados) for x in ("guardada, sin usar: el tope", "de antes ya no contesta")):
+        break
 sin_fantasmas("seis a la vez")
-estados = [str(f.get("estado")) for f in filas()]
 comprueba("pasó lo del 23-11-2026: el tope dijo que no con guardadas ya tomadas",
           any(e.startswith("guardada, sin usar: el tope") for e in estados), sorted(set(estados)))
 comprueba("y hubo de todo: hechos, fallos y guardadas que no contestaban",
@@ -559,7 +606,234 @@ comprueba(f"cada máquina viva en vast.ai (quedan {len(vivas)}) está guardada, 
 manos._escribe(manos.GUARDADAS, [{**g, "libre": g["libre"] - 1000} for g in lee(manos.GUARDADAS, [])])
 comprueba("y si sus vigías murieran, el repaso las destruye todas", manos.repaso() == len(vivas) and not VAST.inst)
 
-print("16. El panel corre el repaso cada 5 minutos, también con vídeos en marcha")
+print("16. La cuadrilla: varias máquinas a la vez para un vídeo en «3D realista», y ninguna sin permiso")
+TRABAJO = {"fotogramas": 100, "puntos_s": 20000.0, "fijo_s": 4.5, "sube_gb": 0.1, "baja_gb": 0.2}
+manos._carpeta_video = lambda v: TMP / "videos" / v
+
+
+def encargo(**k) -> None:
+    (TMP / "videos" / "rea").mkdir(parents=True, exist_ok=True)
+    (TMP / "videos" / "rea" / "encargo.json").write_text(json.dumps(k), encoding="utf-8")
+
+
+def de_la_cuadrilla(cual: int = 0, a_la_vez: int = 2) -> dict | str:
+    try:
+        return manos.correr(TMP / "trabajo.tar", "true", TMP / "salida", "render-rea", 30,
+                            tanda={"a_la_vez": a_la_vez, "cual": cual, "valora": manos.valora_blender(TRABAJO)})
+    except manos.Fallo as e:
+        return str(e)
+
+
+for que, e, sale in (("sin permiso", {"pintar": "maquinas"}, False), ("con el permiso de uno que ahora se pinta aquí", {"pintar": "aqui", "permiso_vast": 5}, False),
+                     ("con permiso para una, y son dos a la vez", {"pintar": "maquinas", "permiso_vast": 0.4}, False),
+                     ("con permiso para las dos", {"pintar": "maquinas", "permiso_vast": 0.6}, True)):
+    limpio()
+    encargo(**e)
+    r = de_la_cuadrilla()
+    comprueba(f"{que}: {'se alquila' if sale else 'no se alquila ninguna, y lo dice'}",
+              isinstance(r, dict) and len(VAST.creadas) == 1 if sale else isinstance(r, str) and "permiso" in r and not VAST.creadas, r)
+comprueba("al acabar se destruye: no se guarda para otro trabajo", not VAST.inst and not lee(manos.GUARDADAS, []) and r["estado"] == "hecho", r)
+comprueba("con el disco que pide Blender", VAST.discos == [manos.PERFIL_BLENDER["disco"]], VAST.discos)
+comprueba("y su gasto, con el margen de las de la cuadrilla: su precio ya lleva el disco", manos.libro(1)[-1].get("margen") == manos.MARGEN_CUADRILLA, manos.libro(1)[-1])
+q = manos._candidatas(None, "render-rea", {"a_la_vez": 1, "cual": 0, "valora": manos.valora_blender(TRABAJO), "ofertas": [{**OFERTA, "machine_id": 13}, {**OFERTA, "machine_id": 11}]})
+van = [o["machine_id"] for o, _ in q]
+comprueba("prueba primero las ofertas que ya traía elegidas, y no vuelve a ellas al buscar más", van == [13, 11] and OFERTAS["llamadas"] > 0, van)
+limpio()
+cara, barata = {**OFERTA, "machine_id": 13, "dph_total": 9.0}, {**OFERTA, "machine_id": 11}
+r = manos.correr(TMP / "trabajo.tar", "true", TMP / "salida", "render-rea", 30, tanda={"a_la_vez": 2, "cual": 0, "valora": manos.valora_blender(TRABAJO), "ofertas": [cara, barata]})
+comprueba("si una oferta se sale del permiso, no se alquila: se prueba la siguiente", r["estado"] == "hecho" and r["maquina"]["machine_id"] == 11 and len(VAST.creadas) == 1, r)
+sin_fantasmas("cuadrilla")
+limpio()
+guardada(5100)
+de_la_cuadrilla()
+comprueba("ni toma la guardada: es para los otros estilos, con otra tarjeta", [g["iid"] for g in lee(manos.GUARDADAS, [])] == [5100] and 5100 in VAST.inst)
+limpio()
+OFERTAS["n"] = 6
+PREPARA["rcs"] = [6, 0]
+r = de_la_cuadrilla(cual=1)
+comprueba("dos a la vez no van a por la misma, y la que no ve la tarjeta se cambia por otra", PREPARA["donde"] == [101, 103] and r["estado"] == "hecho", PREPARA["donde"])
+comprueba("esa queda apuntada como mala, y las dos destruidas", "11" in (lee(manos.MALAS, {}) or {}) and len(VAST.creadas) == 2 and not VAST.inst)
+limpio()
+PREPARA["lanza"] = SystemExit(143)
+try:
+    de_la_cuadrilla()
+except SystemExit:
+    pass
+comprueba("si la paran a mitad, destruida", VAST.creadas and not VAST.inst)
+sin_fantasmas("cuadrilla parada")
+
+comprueba("cada tarjeta se reconoce se llame como se llame", manos.puntos("RTX 4070S Ti") == manos.puntos("NVIDIA GeForce RTX 4070 Ti SUPER") == 7116
+          and manos.puntos("RTX 4070 Ti") == 6369 and manos.puntos("GTX 1080") == 0 and manos.puntos("RTX 4090", "CUDA") < manos.puntos("RTX 4090"))
+buena = {**OFERTA, "gpu_name": "RTX 4090", "gpu_ram": 24000, "dph_total": 0.40}
+valora = manos.valora_blender({**TRABAJO, "puntos_s": 60000.0})
+comprueba("gana la que sale más barata por el trabajo entero, no por hora: aquí, con una escena que pide mucha tarjeta", valora(buena) < valora({**buena, "gpu_name": "RTX 3090", "dph_total": 0.30}))
+comprueba("una demasiado lenta no sirve", valora({**buena, "gpu_name": "RTX 3060"}) is None)
+antes = manos.segundos_en(buena, TRABAJO)
+for real in (antes * 2, antes * 2, antes * 9):
+    manos.aprende_maquina(buena["cpu_name"], real, antes)
+comprueba("lo que tardó de verdad una máquina corrige la próxima estimación, y una vez rara no la estropea", abs(manos.segundos_en(buena, TRABAJO) / antes - 2) < 0.05)
+otra, suya = {**buena, "cpu_name": "Intel(R) Core(TM) i9-14900K"}, manos.segundos_en(buena, TRABAJO)
+comprueba("y la de una clase de procesador que no ha salido aún, con lo que tardaron las demás", abs(manos.segundos_en(otra, TRABAJO) / manos.segundos_en(otra, TRABAJO, aprendido=False) - 2) < 0.05)
+manos.aprende_maquina(otra["cpu_name"], antes, antes)
+comprueba("hasta que sale: cada clase, lo suyo", manos.segundos_en(otra, TRABAJO) == manos.segundos_en(otra, TRABAJO, aprendido=False) and manos.segundos_en(buena, TRABAJO) == suya)
+(manos.CASA / "procesadores.json").unlink()
+
+# lo medido el 29-12-2026 con la misma escena (cuadrilla.py: PIDE y FIJO_S): la cuenta no se separa más de una cuarta parte; la de bajar, abrir y calentar Blender (sin lo que
+# tardó apt, que ya no baja lo que tardaba), no más de la mitad
+escena = {"fotogramas": 200, "puntos_s": 1800.0, "fijo_s": 0.95, "cpu": 3744}
+medidas = {"rapida": ({"gpu_name": "RTX 4070S Ti", "gpu_ram": 16376, "cpu_name": "AMD Ryzen Threadripper PRO 5945WX 12-Cores", "cpu_ram": 128000, "cpu_cores_effective": 12, "dph_total": 0.273}, 1.50, 24),
+           "servidor": ({"gpu_name": "RTX 4070", "gpu_ram": 12282, "cpu_name": "Xeon® E5-2698 v3 ", "cpu_ram": 64000, "cpu_cores_effective": 16, "dph_total": 0.10}, 4.34, 95)}
+for que, (o, real, lista) in medidas.items():
+    dice, pone = manos.segundos_en(o, escena), manos.prepara_en(o) - manos.ENCIENDE_S
+    comprueba(f"la cuenta de la máquina {que} se parece a lo medido", abs(dice / real - 1) < 0.25 and abs(pone / lista - 1) < 0.5, (round(dice, 2), real, round(pone), lista))
+v_ = manos.valora_blender(escena)
+comprueba("y entre las dos gana la rápida, aunque cueste casi el triple por hora", v_(medidas["rapida"][0]) < v_(medidas["servidor"][0]))
+comprueba("con la misma tarjeta y el mismo precio, el procesador de mesa antes que el de servidor", v_({**medidas["rapida"][0], "cpu_name": "AMD Ryzen 9 5950X"}) < v_({**medidas["rapida"][0], "cpu_name": "AMD EPYC 7K62 48-Core Processor"}))
+
+# lo que vuelve de la máquina: es de un desconocido
+png = lambda ancho, alto, entero=True: (b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR" + ancho.to_bytes(4, "big") + alto.to_bytes(4, "big") + b"\x08\x02\0\0\0" + b"x" * 50      # noqa: E731
+                                        + (b"\0\0\0\0IEND\xaeB`\x82" if entero else b""))
+suyo = {"calle/de.json": b'{"huella": "la-mia"}', "calle/f0001.png": png(90, 160), "calle/f0002.png": png(90, 160, False), "calle/f0003.png": png(80, 160),
+        "calle/../../f0004.png": png(90, 160), "plaza/f0001.png": png(90, 160), "tienda/de.json": b'{"huella": "la-de-otro"}', "calle/guion.py": b"import os"}
+
+
+def maquina_rara(args, input=None, **k):
+    if "find" in args[-1]:
+        return types.SimpleNamespace(returncode=0, stdout="\n".join(f"./{x}" for x in suyo).encode(), stderr=b"")
+    b = io.BytesIO()
+    with tarfile.open(fileobj=b, mode="w") as t:
+        for n, datos in suyo.items():                 # manda de más: también lo que no se le ha pedido
+            i = tarfile.TarInfo(n)
+            i.size = len(datos)
+            t.addfile(i, io.BytesIO(datos))
+        i = tarfile.TarInfo("calle/f0005.png")
+        i.type, i.linkname = tarfile.SYMTYPE, "/etc/passwd"
+        t.addfile(i)
+    return types.SimpleNamespace(returncode=0, stdout=b.getvalue(), stderr=b"")
+
+
+manos.subprocess.run, casa = maquina_rara, TMP / "traido"
+n, _ = manos._trae_pintados(["10.0.0.1", 22], {"calle": casa / "calle", "tienda": casa / "tienda"}, [90, 160], {"calle": "la-mia", "tienda": "la-mia"})
+hay = sorted(str(f.relative_to(casa).as_posix()) for f in casa.rglob("*") if f.is_file())
+comprueba("de la máquina solo se coge lo pedido, entero, de su tamaño y de este montaje", n == ["calle/f0001.png"] and hay == ["calle/de.json", "calle/f0001.png"], (n, hay))
+
+# los fotogramas viajan en WebP sin pérdida, y aquí vuelven a ser el mismo PNG (este, de 90x160 y todo azul)
+WEBP = bytes.fromhex("5249464624000000574542505650384c170000002f59c027000750b3ce94b9ff610012c2ffff4a44ff53bf00")
+manda, ordenes = {}, []
+
+
+def maquina_webp(args, input=None, **k):
+    if args[0] == "ffmpeg":
+        return subprocess.run(args, input=input, **k)
+    if "find" in args[-1]:
+        return types.SimpleNamespace(returncode=0, stdout=b"./calle/de.json\n./calle/f0001.png\n./calle/f0002.png\n", stderr=b"")
+    ordenes.append(args[-1])
+    van, b = manda["webp" if "envia" in args[-1] else "png"], io.BytesIO()
+    if van is None:
+        return types.SimpleNamespace(returncode=1, stdout=b"", stderr=b"de mentira: no puede")
+    with tarfile.open(fileobj=b, mode="w") as t:
+        for x in input.decode().split():
+            nombre, datos = (x, b'{"huella": "la-mia"}') if x.endswith(".json") else van[x]
+            i = tarfile.TarInfo(nombre)
+            i.size = len(datos)
+            t.addfile(i, io.BytesIO(datos))
+    return types.SimpleNamespace(returncode=0, stdout=b.getvalue(), stderr=b"")
+
+
+def trae_calle(donde: str) -> tuple[list, list, bool]:
+    ordenes.clear()
+    try:
+        l = manos._trae_pintados(["10.0.0.1", 22], {"calle": TMP / donde / "calle"}, [90, 160], {"calle": "la-mia"})[0]
+    except manos.Fallo:
+        l = ["nada"]
+    return l, ["envia" in x for x in ordenes], manos._en_webp
+
+
+manos.subprocess.run = maquina_webp
+los_dos = ["calle/f0001.png", "calle/f0002.png"]
+en_png, en_webp = {x: (x, png(90, 160)) for x in los_dos}, {"calle/f0001.png": ("calle/f0001.webp", WEBP), "calle/f0002.png": ("calle/f0002.png", png(90, 160))}
+manda.update(webp=en_webp, png=en_png)
+r = trae_calle("webp")
+llega = subprocess.run(["ffmpeg", "-v", "error", "-i", str(TMP / "webp" / "calle" / "f0001.png"), "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], capture_output=True).stdout
+comprueba("lo que viaja en WebP llega siendo el mismo PNG, y el que no se pudo convertir, como estaba", r == (los_dos, [True], True) and llega == b"\x33\x66\xcc" * (90 * 160), (r, llega[:6], len(llega)))
+comprueba("solo se abre un WebP sin pérdida, entero y de su tamaño", manos._de_webp(WEBP, [90, 160]) and not any(manos._de_webp(x, t) for x, t in ((WEBP, [80, 160]), (WEBP[:-14], [90, 160]),
+          (WEBP.replace(b"VP8L", b"VP8 "), [90, 160]), (png(90, 160), [90, 160]), (b"", [90, 160]))))
+manda.update(webp=None, png=None)
+comprueba("si no contesta de ninguna de las dos maneras no es por el WebP: se dice, y se sigue intentando así", trae_calle("cortada") == (["nada"], [True, False], True))
+manda.update(webp={**en_webp, "calle/f0002.png": ("calle/f0002.webp", b"RIFF" + b"x" * 60)}, png=en_png)
+comprueba("si uno no se puede abrir, vienen como están", trae_calle("rota") == (los_dos, [True, False], False))
+comprueba("y los siguientes también", trae_calle("luego") == (los_dos, [False], False))
+manos._en_webp = True
+
+# en el mismo viaje se le lleva su cola, que cambia mientras pinta, y dice lo que tiene a medias
+dicho: list[tuple[str, bytes | None]] = []
+
+
+def maquina_atenta(args, input=None, **k):
+    dicho.append((args[-1], input))
+    return types.SimpleNamespace(returncode=0, stdout=b"./calle/de.json\n./calle/va0001\n./calle/va0002\n./otra/va0003\n./calle/va../../x\n./calle/f0001.png\n", stderr=b"")
+
+
+manos.subprocess.run = maquina_atenta
+n = manos._trae_pintados(["10.0.0.1", 22], {"calle": casa / "calle"}, [90, 160], {"calle": "la-mia"}, "calle 2,3\n")
+comprueba("a cada máquina se le lleva su cola antes de mirar qué ha pintado, en una sola orden, y entera o nada",
+          len(dicho) == 1 and dicho[0][1] == b"calle 2,3\n" and re.match(r"cat > (\S+) && mv -f \1 /trabajo/cola\.txt; ", dicho[0][0]), dicho)
+comprueba("y dice lo que tiene a medias: lo empezado que aún no ha pintado, y nada que no se le haya pedido", n == ([], ["calle/f0002.png"]), n)
+manos.subprocess.run = run_falso
+
+# lo pintado se trae mientras pinta, y al final, aunque el final sea que se acabó el tiempo
+sube_de_verdad, manos.bajar = manos.subir, lambda destino, que: None
+manos.subir = lambda destino, que, mas=False, minimo=0.0: subidas.append((que.name, mas, round(minimo, 3)))
+subidas: list[tuple[str, bool, float]] = []
+(TMP / "trabajo.tar").write_bytes(b"x" * 1000)
+manos.CADA_TRAE_S, traido = 0.02, []
+
+
+def trae(destino) -> None:
+    traido.append(1)
+    if len(traido) == 2:
+        raise manos.Fallo("de mentira: esta vez no contesta")
+
+
+def orden_larga(args, timeout=0, **k):
+    _dormir(0.2)
+    if timeout == 1:
+        raise subprocess.TimeoutExpired(args, 1)
+    return Hecho(0)
+
+
+manos.subprocess.run = orden_larga
+for que, max_s, sale in (("si acaba bien", 100, 0), ("si se acaba el tiempo", 1, "TimeoutExpired")):
+    traido.clear()
+    try:
+        rc = prepara_de_verdad(["10.0.0.1", 22], TMP / "trabajo.tar", "true", TMP / "salida", max_s, OFERTA, {}, mientras=trae)
+    except subprocess.TimeoutExpired as e:
+        rc = type(e).__name__
+    comprueba(f"lo pintado llega mientras se pinta y otra vez al acabar, {que}; que falle una vez no para nada", len(traido) >= 3 and rc == sale, (len(traido), rc))
+manos.subprocess.run = run_falso
+
+# lo que la máquina puede ir preparando sube antes, y a las dos subidas se les pide un mínimo: la octava parte de lo que daba al probarla, entre las que suben a la vez
+subidas.clear()
+(TMP / "previo.tar").write_bytes(b"x")
+manos.subprocess = types.SimpleNamespace(**{**vars(manos.subprocess), "Popen": lambda *a, **k: types.SimpleNamespace(wait=lambda: 0, kill=lambda: None)})
+prepara_de_verdad(["10.0.0.1", 22], TMP / "trabajo.tar", "true", TMP / "salida", 100, OFERTA, {"red_mb_s": 4.0}, previo=(TMP / "previo.tar", "bash receta.sh prepara"), a_la_vez=4)
+comprueba("lo que prepara la máquina sube antes que los actos", subidas == [("previo.tar", False, 0.125), ("trabajo.tar", True, 0.125)], subidas)
+# de verdad, con un programa que lee deprisa y otro que casi no lee
+(TMP / "gordo.tar").write_bytes(os.urandom(3 << 20))
+manos.time.monotonic, manos.LENTA_S, de_antes = time.monotonic, 1.0, (manos.subprocess, manos._ssh)
+manos.subprocess = subprocess
+for que, codigo, espera in (("la que lee deprisa la recibe entera", "import sys; sys.stdin.buffer.read()", ""),
+                            ("la que se queda casi parada se deja a los pocos segundos, para probar otra", "import sys, time\nwhile sys.stdin.buffer.read(2000): time.sleep(0.2)", "Otra")):
+    manos._ssh, t0, salio = lambda d, c=codigo: [sys.executable, "-c", c], time.monotonic(), ""
+    try:
+        sube_de_verdad(["10.0.0.1", 22], TMP / "gordo.tar", minimo=0.5)
+    except manos.Otra as e:
+        salio = "Otra"
+        comprueba("y dice a cuánto iba", "KB/s" in str(e), str(e))
+    comprueba(que, salio == espera and time.monotonic() - t0 < 12, (salio, round(time.monotonic() - t0, 1)))
+manos.subprocess, manos._ssh = de_antes
+
+print("17. El panel corre el repaso cada 5 minutos, también con vídeos en marcha")
 sys.path.insert(0, str(RAIZ / "panel"))
 import trabajos  # noqa: E402
 

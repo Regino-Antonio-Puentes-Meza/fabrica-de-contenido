@@ -5,7 +5,7 @@
 // Los cambios no se guardan solos: se guardan con «Guardar» y el servidor los comprueba enteros (si algo no vale, dice qué
 // y dónde, y no guarda nada). Lo que está a medio cambiar se queda en este módulo mientras la página siga abierta: se puede
 // ir a otra pestaña y volver sin perderlo.
-import { html, vista, useState, useEffect, useRef } from "./base.mjs";
+import { html, vista, useState, useEffect, useRef, GENERO, nombreVoz, Oir } from "./base.mjs";
 
 const LOGOS = { youtube: "youtubeshorts.svg", tiktok: "tiktok.svg", instagram: "instagram.svg", facebook: "facebook.svg" };
 const borradores = new Map();            // id del perfil → lo que se está cambiando y aún no se ha guardado
@@ -160,8 +160,6 @@ function Configuracion({ ctx }) {
 /** Un campo cualquiera del esquema, con su control según su tipo, su ayuda y su error. */
 // ------------------------------------------------------------------------------------------------ voces y modelo
 // Los mismos controles que el Estudio (mismas clases y el mismo aspecto), pero sin menú que se despliega: aquí hay sitio.
-const GENERO = { F: "femenina", M: "masculina", N: "neutra" };
-const nombreVoz = (v) => String(v || "").replace(/(^|[-\s])(\p{L})/gu, (m, a, b) => a.replace("-", " ") + b.toUpperCase());
 const sinTildes = (s) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 
 // Un botón como los del Estudio (etiqueta + lo elegido) que abre su menú debajo; se cierra al pulsar fuera o con Escape
@@ -184,19 +182,17 @@ function Desplegable({ id, icono, et, valor, ancho, contenido }) {
 }
 
 // Quién habla y con qué voces: un narrador (una), un diálogo (una por personaje) o un diálogo con narrador (la 1.ª, el
-// narrador). Los nombres de los personajes son opcionales y van en el orden de sus voces (sin el narrador).
+// narrador). Los nombres de los personajes son opcionales y van en el orden de sus voces (sin el narrador); detrás, los que
+// no llevan ninguna elegida: se les busca al grabar, según quién sea cada uno.
 const AYUDA_MODO = { narrador: "Una voz cuenta la historia. Elige una (o ninguna: la de la casa).",
-  dialogo: "Los personajes hablan entre ellos. Una voz por personaje, en el orden en que hablan; si quieres, ponles nombre.",
-  dialogo_narrador: "La 1.ª voz es la del narrador; las demás, de los personajes. Si quieres, ponles nombre." };
+  dialogo: "Los personajes hablan entre ellos. Las voces que elijas suenan todas; a quien no le elijas, se le busca una de su sexo y su edad, y los personajes principales llevan la suya.",
+  dialogo_narrador: "La 1.ª voz es la del narrador; las demás, de los personajes. A quien no le elijas, se le busca una de su sexo y su edad, y los personajes principales llevan la suya." };
+const MAX_PERSONAJES = 6;
 const personajesDe = (sel, modo) => (modo === "dialogo_narrador" ? sel.slice(1) : modo === "dialogo" ? sel : []);
-function faltaVoces(modo, n) {
-  if (modo === "dialogo" && n < 2) return "El diálogo necesita al menos dos voces";
-  if (modo === "dialogo_narrador" && n < 2) return "Elige el narrador y al menos un personaje";
-  return "";
-}
 function SelVoces({ id, v, idioma, ctx, cambia, modo = "narrador", nombres = [], cambiaModo, cambiaNombres, esq }) {
   const [filtro, ponFiltro] = useState("todas");
   const [busca, ponBusca] = useState("");
+  const [otro, ponOtro] = useState("");
   const ini = ctx.estado().ini || {}, vs = ini.voces?.[idioma] || [], info = ini.voces_info?.[idioma] || {};
   const sel = String(v || "").split(",").filter(Boolean);
   const n = (g) => vs.filter((x) => info[x]?.g === g).length;
@@ -206,13 +202,20 @@ function SelVoces({ id, v, idioma, ctx, cambia, modo = "narrador", nombres = [],
   // los nombres siguen a su voz al reordenar o quitar: se guardan como lista en el orden de las voces de los personajes
   const porVoz = {};
   personajesDe(sel, modo).forEach((x, i) => { if (nombres[i]) porVoz[x] = nombres[i]; });
-  const pone = (l, m = modo) => { cambia(l.join(",")); cambiaNombres?.(personajesDe(l, m).map((x) => porVoz[x] || "")); };
+  const sinVoz = modo === "narrador" ? [] : nombres.slice(personajesDe(sel, modo).length).filter(Boolean);
+  const ponNombres = (l, m = modo, sin = sinVoz) => cambiaNombres?.([...personajesDe(l, m).map((x) => porVoz[x] || ""), ...sin]);
+  const pone = (l, m = modo) => { cambia(l.join(",")); ponNombres(l, m, m === "narrador" ? [] : sinVoz); };
   const conmuta = (x) => (modo === "narrador" ? pone(sel[0] === x ? [] : [x]) : pone(sel.includes(x) ? sel.filter((y) => y !== x) : [...sel, x]));
   const sube = (i) => { const l = [...sel]; [l[i - 1], l[i]] = [l[i], l[i - 1]]; pone(l); };
   const ponModo = (m) => { cambiaModo?.(m); pone(m === "narrador" ? sel.slice(0, 1) : sel, m); };
-  const ponNombre = (x, t) => { porVoz[x] = t; cambiaNombres?.(personajesDe(sel, modo).map((y) => porVoz[y] || "")); };
+  const ponNombre = (x, t) => { porVoz[x] = t; ponNombres(sel); };
+  const anade = () => {
+    const n = otro.replace(/[,[\]=]/g, " ").replace(/\s+/g, " ").trim();
+    if (n && !nombres.some((y) => sinTildes(y) === sinTildes(n))) ponNombres(sel, modo, [...sinVoz, n]);
+    ponOtro("");
+  };
   const fuera = sel.filter((x) => !vs.includes(x));                    // elegidas de otro acento: se ven, y se pueden quitar
-  const modos = esq?.catalogos?.modos_voces || {}, falta = faltaVoces(modo, sel.length);
+  const modos = esq?.catalogos?.modos_voces || {};
   return html`<div class="conf-voces" id=${id} role="group" aria-label="Voces">
     ${cambiaModo ? html`<div class="mv-modo"><div class="segm acento" role="radiogroup" aria-label="Quién habla">${Object.entries(modos).map(([k, x]) => html`
       <button type="button" role="radio" aria-checked=${modo === k} class=${modo === k ? "si" : ""} title=${x.lema} onClick=${() => ponModo(k)}>${x.nombre}</button>`)}</div>
@@ -224,21 +227,25 @@ function SelVoces({ id, v, idioma, ctx, cambia, modo = "narrador", nombres = [],
     </div>
     <div class="mv-lista" role="listbox" aria-multiselectable="true" aria-label="Voces disponibles">${lista.length ? lista.map((x) => {
       const k = sel.indexOf(x), g = info[x]?.g || "?";
-      return html`<button type="button" role="option" aria-selected=${k >= 0} class=${"mv-op" + (k >= 0 ? " si" : "")} onClick=${() => conmuta(x)}>
+      return html`<div class="mv-fila" role="none" key=${x}><button type="button" role="option" aria-selected=${k >= 0} class=${"mv-op" + (k >= 0 ? " si" : "")} onClick=${() => conmuta(x)}>
         <span class=${"mv-g g-" + g.toLowerCase()} aria-hidden="true">${g === "?" ? "·" : g}</span>
-        <span class="nom"><b>${nombreVoz(x)}</b><small>${GENERO[g] || ""}${info[x]?.n ? " · acento nativo" : ""}</small></span>
-        ${k >= 0 ? html`<b class="mv-ord">${k + 1}</b>` : ""}</button>`;
+        <span class="nom"><b>${nombreVoz(x)}</b><small>${[GENERO[g], info[x]?.n && "acento nativo"].filter(Boolean).join(" · ")}</small></span>
+        ${k >= 0 ? html`<b class="mv-ord">${k + 1}</b>` : ""}</button><${Oir} idioma=${idioma} voz=${x} /></div>`;
     }) : html`<p class="muted mv-vacio">${vs.length ? "Ninguna voz con ese filtro." : (ini.voces_aviso || "Sin voces para este acento: se usará la de la casa.")}</p>`}</div>
-    <div class="mv-sel"><div class="mm-cab">Elegidas${sel.length ? ` · ${sel.length}` : ""}<span>${modo === "narrador" ? "la que cuenta" : "en el orden en que hablan"}</span></div>
-      ${sel.length ? html`<ol class="mv-orden">${sel.map((x, i) => {
+    <div class="mv-sel"><div class="mm-cab">${modo === "narrador" ? "Elegida" : "Quién habla"}<span>${modo === "narrador" ? "la que cuenta" : "y con qué voz"}</span></div>
+      ${sel.length || sinVoz.length ? html`<ol class="mv-orden">${sel.map((x, i) => {
         const narra = modo === "narrador" || (modo === "dialogo_narrador" && !i);
         return html`<li><b>${i + 1}</b><span>${nombreVoz(x)}<small>${fuera.includes(x) ? "no es de este acento" : GENERO[info[x]?.g] || ""}</small></span>
           ${narra ? html`<em class="mv-rol">Narrador</em>` : html`<input class="mv-nombre" value=${porVoz[x] || ""} maxlength="24" placeholder="Nombre (opcional)"
             aria-label=${"Nombre del personaje con la voz " + nombreVoz(x)} autocomplete="off" spellcheck="false" onInput=${(e) => ponNombre(x, e.target.value)} />`}
           ${i ? html`<button type="button" class="mv-ic" aria-label=${"Subir " + nombreVoz(x)} title="Subir" onClick=${() => sube(i)}>↑</button>` : html`<span class="mv-ic vacio"></span>`}
-          <button type="button" class="mv-ic" aria-label=${"Quitar " + nombreVoz(x)} title="Quitar" onClick=${() => pone(sel.filter((y) => y !== x))}>✕</button></li>`; })}</ol>`
-        : modo === "narrador" ? html`<p class="faint mv-auto">Automática: la de la casa${vs[0] ? ` · ${nombreVoz(vs[0])}` : ""}.</p>` : ""}
-      ${falta ? html`<p class="mv-falta" role="status">${falta}</p>` : ""}</div>
+          <button type="button" class="mv-ic" aria-label=${"Quitar " + nombreVoz(x)} title="Quitar" onClick=${() => pone(sel.filter((y) => y !== x))}>✕</button></li>`; })}
+        ${sinVoz.map((n) => html`<li key=${"sin-" + n}><span class="mv-g g-?" aria-hidden="true">·</span><span>${n}<small>se le busca una voz al grabar</small></span>
+          <button type="button" class="mv-ic" aria-label=${"Quitar a " + n} title="Quitar" onClick=${() => ponNombres(sel, modo, sinVoz.filter((y) => y !== n))}>✕</button></li>`)}</ol>`
+        : html`<p class="faint mv-auto">${modo === "narrador" ? `Automática: la de la casa${vs[0] ? ` · ${nombreVoz(vs[0])}` : ""}.` : "Los personajes los pone el director, y a cada uno se le busca la voz que mejor le va."}</p>`}
+      ${cambiaNombres && modo !== "narrador" && personajesDe(sel, modo).length + sinVoz.length < MAX_PERSONAJES ? html`<div class="pj-crea"><input class="entrada" value=${otro} maxlength="24" placeholder="Otro personaje, sin elegirle voz"
+          aria-label="Nombre de otro personaje que habla" autocomplete="off" spellcheck="false" onInput=${(e) => ponOtro(e.target.value)} onKeyDown=${(e) => { if (e.key === "Enter") { e.preventDefault(); anade(); } }} />
+        <button type="button" class="btn peq" disabled=${!otro.trim()} onClick=${anade}>Añadir</button></div>` : ""}</div>
   </div>`;
 }
 
@@ -298,19 +305,25 @@ function Campo({ c, p, esq, ctx, cambia, error }) {
   else if (c.tipo === "voz") {
     const idioma = toma(p, "canal.idioma"), ini = ctx.estado().ini || {}, casa = (ini.voces?.[idioma] || [])[0];
     const sel = String(v || "").split(",").filter(Boolean), modo = toma(p, "canal.modo_voces") || "narrador";
-    const falta = faltaVoces(modo, sel.length);
-    const valor = falta ? (sel.length ? `${sel.map(nombreVoz).join(", ")} · falta otra` : "Elige las voces")
-      : !sel.length ? `Automática${casa ? ` · ${nombreVoz(casa)}` : ""}` : sel.length > 2 ? `${nombreVoz(sel[0])}, ${nombreVoz(sel[1])} +${sel.length - 2}` : sel.map(nombreVoz).join(", ");
-    const et = modo === "dialogo" ? `Diálogo · ${sel.length} ${sel.length === 1 ? "voz" : "voces"}` : modo === "dialogo_narrador" ? `Diálogo con narrador · ${sel.length}`
-      : !sel.length ? "Voz por defecto (la de la casa)" : "Voz del narrador";
+    const l = [...sel.map(nombreVoz), ...(modo === "narrador" ? [] : (toma(p, "canal.personajes") || []).slice(personajesDe(sel, modo).length).filter(Boolean))], n = l.length;
+    const valor = n > 2 ? `${l[0]}, ${l[1]} +${n - 2}` : n ? l.join(", ") : modo !== "narrador" ? "Voces automáticas" : `Automática${casa ? ` · ${nombreVoz(casa)}` : ""}`;
+    const et = modo === "dialogo" ? `Diálogo${n ? ` · ${n} ${n === 1 ? "voz" : "voces"}` : ""}` : modo === "dialogo_narrador" ? `Diálogo con narrador${n ? ` · ${n}` : ""}`
+      : !n ? "Voz por defecto (la de la casa)" : "Voz del narrador";
     ctl = html`<${Desplegable} id=${id} icono="mic" et=${et} valor=${valor} ancho=${true} contenido=${() =>
       html`<${SelVoces} v=${v} idioma=${idioma} ctx=${ctx} esq=${esq} cambia=${(x) => cambia(c.ruta, x)} modo=${modo} nombres=${toma(p, "canal.personajes") || []}
         cambiaModo=${(x) => cambia("canal.modo_voces", x)} cambiaNombres=${(x) => cambia("canal.personajes", x)} />`} />`;
   } else if (c.tipo === "estilo") {
     ctl = html`<div class="conf-estilo" id=${id}><div class="segm acento" role="radiogroup" aria-label=${c.titulo}>${opciones.map(([k, o]) => html`
-      <button type="button" role="radio" aria-checked=${v === k} class=${v === k ? "si" : ""} disabled=${!o.disponible} title=${o.lema}
-        onClick=${() => cambia(c.ruta, k)}>${o.nombre}${o.disponible ? "" : html`<small>Pronto</small>`}</button>`)}</div>
+      <button type="button" role="radio" aria-checked=${v === k} class=${v === k ? "si" : ""} disabled=${!o.disponible} title=${o.falta ? `${o.lema}. ${o.falta}` : o.lema}
+        onClick=${() => cambia(c.ruta, k)}>${o.nombre}${o.disponible ? "" : html`<small>${o.falta ? "Aquí no" : "Pronto"}</small>`}</button>`)}</div>
       <small class="faint">${(esq.catalogos.estilos?.[v] || {}).lema || ""}${(ctx?.estado().ini?.estilos?.[v]?.medido) ? ` · de media, ${Math.round(ctx.estado().ini.estilos[v].medido.minutos)} min por vídeo` : ""}</small></div>`;
+  } else if (c.tipo === "principales") {
+    const lista = v || [];
+    ctl = html`<div class="conf-estilo"><div class="pj-lista" role="group" aria-label=${c.titulo}>${opciones.map(([k, o]) => html`<button type="button" class=${"pj-op" + (lista.includes(k) ? " si" : "")} aria-pressed=${lista.includes(k)} title=${o.lema || ""}
+        onClick=${() => cambia(c.ruta, (l = []) => (l.includes(k) ? l.filter((x) => x !== k) : [...l, k]))}>
+        <span class="pj-cara" dangerouslySetInnerHTML=${{ __html: ctx.retrato({ ...o, id: k }) }}></span><b>${o.nombre}</b>${lista.includes(k) ? html`<span class="pj-ok" aria-hidden="true">✓</span>` : ""}</button>`)}
+      ${opciones.length ? "" : html`<p class="muted">No hay ninguno: <a href="#/personajes">crea uno en Personajes</a>.</p>`}</div>
+      ${opciones.length && !lista.length ? html`<small class="faint">Ninguno: la gente de cada vídeo sale de su idea</small>` : ""}</div>`;
   } else if (c.tipo === "varios" || c.tipo === "dias") {
     const ops = c.tipo === "dias" ? Object.entries(esq.catalogos.dias) : opciones, lista = v || [];
     ctl = html`<div class="conf-varios" role="group" aria-labelledby=${id}>${ops.map(([k, o]) => html`<label class=${"chip-elige" + (lista.includes(k) ? " si" : "")} title=${o.lema || ""}>
@@ -321,7 +334,7 @@ function Campo({ c, p, esq, ctx, cambia, error }) {
   else if (c.tipo === "hora") ctl = html`<input id=${id} class="entrada" type="time" value=${v} onInput=${(e) => e.target.value && cambia(c.ruta, e.target.value)} style="width:auto" />`;
   else if (c.tipo === "etiquetas") ctl = html`<${Etiquetas} id=${id} v=${v || []} max=${c.max} cambia=${(x) => cambia(c.ruta, x)} />`;
   else ctl = html`<span class="muted">(${c.tipo})</span>`;
-  const ancho = ["largo", "varios", "dias", "etiquetas", "texto"].includes(c.tipo);
+  const ancho = ["largo", "varios", "dias", "etiquetas", "texto", "principales"].includes(c.tipo);
   return html`<div class=${"conf-campo" + (ancho ? " ancho" : "") + (error ? " mal" : "")} data-ruta=${c.ruta}>
     <div class="txt"><label for=${id} id=${c.tipo === "varios" || c.tipo === "dias" ? id : undefined}><b>${c.titulo}</b></label>
       <button class="conf-ayuda" aria-expanded=${ayuda} aria-label=${"Qué es: " + c.titulo} onClick=${() => ponAyuda(!ayuda)}>?</button>

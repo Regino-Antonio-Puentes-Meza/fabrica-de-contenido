@@ -100,6 +100,8 @@ IDIOMAS = {k: {"idioma": i, "nativo": n, "acento": a, "bandera": b, "locale": lo
 # es-MX se llama México, como su bandera y como el resto de la lista, que va por países (el dueño, 20-11-2026); el guion
 # sigue siendo el español neutro de Latinoamérica con voz mexicana (formato/BIBLIA.md § 3.6)
 
+API = os.environ.get("FABRICA_CARTESIA_API") or "https://api.cartesia.ai"       # la variable, para las pruebas: un Cartesia de mentira
+VERSION = "2026-08-14"
 CACHE = Path(os.environ.get("FABRICA_CACHE") or Path.home() / ".cache" / "fabrica-shorts")
 CATALOGO = CACHE / "voces-cartesia.json"
 UNA_SEMANA = 7 * 86400
@@ -121,10 +123,10 @@ def catalogo(forzar: bool = False) -> list[dict]:
     ULTIMO_ERROR = ""
     try:
         from claves import clave
-        cab = {"X-Api-Key": clave("CARTESIA_API_KEY"), "Cartesia-Version": "2026-08-14", "User-Agent": "fabrica-shorts/0.1"}
+        cab = {"X-Api-Key": clave("CARTESIA_API_KEY"), "Cartesia-Version": VERSION, "User-Agent": "fabrica-shorts/0.1"}
         todas, cursor = [], None
         for _ in range(60):
-            url = "https://api.cartesia.ai/voices?limit=100" + (f"&starting_after={cursor}" if cursor else "")
+            url = f"{API}/voices?limit=100" + (f"&starting_after={cursor}" if cursor else "")
             with urllib.request.urlopen(urllib.request.Request(url, headers=cab), timeout=40) as r:
                 d = json.loads(r.read())
             lote = d.get("data") if isinstance(d, dict) else d

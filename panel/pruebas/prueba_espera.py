@@ -130,6 +130,16 @@ try:
     p = lanza(v, "limite,ok", vuelve=600)
     e = espera_fichero(v)
     comprueba("espera diez minutos", bool(e) and e["hasta"] - time.time() > 500, e)
+    comprueba("el panel encuentra su proceso, y no lo confunde con el de un nombre que empieza igual", trabajos._busca_pid(v.name) == p.pid
+              and trabajos._busca_pid(v.name[:-1]) is None and trabajos._busca_pid(v.name + "-2") is None, (p.pid, trabajos._busca_pid(v.name), trabajos._busca_pid(v.name[:-1])))
+    otra = Path(CUENTA) / "otra" / "fabrica.py"                      # otra instalación en la misma máquina, con un vídeo que se llama igual
+    otra.parent.mkdir()
+    otra.write_text("import time; time.sleep(60)", encoding="utf-8")
+    q = subprocess.Popen([sys.executable, "fabrica.py", "producir", "el-de-otra"], cwd=otra.parent)
+    time.sleep(0.5)
+    comprueba("ni toca el de otra instalación", trabajos._busca_pid("el-de-otra") is None)
+    q.kill()
+    q.wait()
     t1 = time.time()
     (v / "espera.json").unlink()
     salida, _ = p.communicate(timeout=60)

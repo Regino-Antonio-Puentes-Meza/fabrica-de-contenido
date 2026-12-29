@@ -386,6 +386,16 @@ server {
         proxy_set_header X-Forwarded-For \$remote_addr;
         proxy_set_header X-Forwarded-Proto \$scheme;
     }
+    # las fotos para crear un personaje pasan de largo: ni aquí se apuntan en el disco mientras llegan
+    location = /api/principales/desde-foto {
+        proxy_pass http://127.0.0.1:$PUERTO;
+        proxy_http_version 1.1;
+        proxy_request_buffering off;
+        proxy_set_header Host \$host;
+        proxy_set_header X-Forwarded-For \$remote_addr;
+        proxy_set_header X-Forwarded-Proto \$scheme;
+        proxy_read_timeout 300s;
+    }
     location / {
         proxy_pass http://127.0.0.1:$PUERTO;
         proxy_http_version 1.1;

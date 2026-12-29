@@ -89,7 +89,8 @@ algo sea verdad, no copiar), la regla de la casa gana, y se dice en el `INFORME.
 ## Varios personajes con voz propia
 
 Por defecto el vídeo lleva **un solo narrador** (§ 3 de la biblia). Quién habla lo elige quien encarga, en el Estudio o en el
-perfil, y va en el encargo (`"voces": {"modo", "narrador", "reparto": [{personaje, voz}]}`):
+perfil, y va en el encargo (`"voces": {"modo", "narrador", "reparto": [{personaje, voz}]}`). Las voces no hace falta elegirlas:
+al que no tenga se le busca la que mejor le va.
 
 | `modo` | Quién habla | Cómo se escribe |
 |---|---|---|
@@ -104,16 +105,32 @@ En un diálogo:
   esos; los que vienen vacíos los pone el director.
 - **Habla cada personaje del reparto, al menos dos veces**: el dueño eligió esas voces para oírlas. Si una no habla,
   `voz.py` no graba ni gasta nada y dice cuál falta.
-- `python herramientas/voz.py V --idioma es-MX` toma las voces del reparto del encargo, pide a Cartesia una intervención por
-  voz, las junta y escribe `voz/turnos.json`: de qué palabra a qué palabra habla cada personaje (`habla`), listo para el
-  `actores` de los planos. `--voces rey=laura,reina=ramon` manda sobre el reparto (para un encargo sin reparto, o para dar voz
-  a un personaje que nombraste tú). Las voces: las de la casa (`voz.py voces`) o cualquiera del catálogo (`voz.py catalogo
-  es-MX --genero f`). Dos personajes que se hablan, con voces que **se distingan de un vistazo** (género, edad o tono
-  distintos); las de la casa son todas masculinas.
+- **Una mujer habla con voz de mujer y un hombre, con voz de hombre**, en todos los estilos de imagen. El narrador, como siempre.
+  Quién es cada uno se dice en un solo sitio, `V/personajes.json`, con la etiqueta de cada personaje que habla:
+
+  ```json
+  {
+    "lucia":  {"sexo": "mujer",  "edad": "joven", "papel": "la hija que no se fía", "caracter": "curiosa y mandona"},
+    "abuelo": {"sexo": "hombre", "edad": "mayor", "papel": "el que lo vio todo",    "caracter": "gruñón"}
+  }
+  ```
+
+  `sexo`: mujer, hombre o ninguno (un robot, un objeto). `edad`: niño, joven, adulto, mayor o sus años. De un personaje
+  principal (Key, Regi…) basta el `papel`: lo demás está en su ficha.
+- **Qué voz le toca** (`herramientas/voces.py`), por este orden: la pedida para el vídeo; la suya, si es un principal; la que ya
+  tuvo en ese vídeo; y si no, una del catálogo de Cartesia por acento, sexo, edad, papel y lo bien que dialoga, sin repetir la de
+  otro. `voz.json` dice cuál lleva cada uno y por qué. `python herramientas/voz.py V --solo-reparto` lo enseña antes de grabar.
+- `python herramientas/voz.py V --idioma es-MX` pide a Cartesia una intervención por voz, las junta y escribe de quién es
+  cada palabra (`quien`, en `voz/palabras.json`) y cada turno (`voz/turnos.json`).
+  `--voces rey=laura,reina=ramon` pide otra voz para uno: de las de la casa (`voz.py voces`) o del catálogo
+  (`python herramientas/voces.py propone es-MX --sexo mujer --edad mayor`). Si no es de su sexo, o de alguien no se sabe cuál
+  es, **no graba ni gasta**: sale con 5 y dice qué cambiar. Dos personajes que se hablan, con voces que **se distingan de un
+  vistazo** (edad o tono distintos, si son del mismo sexo).
 - Las reglas de ritmo y de duración (59,5 s en las plataformas) valen igual: la voz junta es la que se aprieta. Las respuestas
   rápidas, de una o dos palabras, dan el ritmo; el hueco entre dos intervenciones se recorta como cualquier pausa.
-- Solo habla en cada plano quien tiene la palabra: `habla: [...]` con sus tramos de `turnos.json`, y los demás, con la boca
-  cerrada (`mira` al que habla).
+- **Cada boca sigue sola sus palabras**, y solo las suyas, si el actor se llama como la etiqueta del guion: no hay que poner
+  `habla`. A quien habla **se le ve la cara**: ni de espaldas, ni de perfil, ni lejos. Los demás, callados y mirándole.
+  `python herramientas/labios.py V` lo comprueba con la voz, y sin eso no se pasa la puerta 5.
 
 ## Expresiones
 

@@ -41,7 +41,6 @@ def haz(ob):
     CA.hunde(casas, t0 + 0.05 + 0.8 * az.random(len(casas)), 1.4, 10); CA.hunde(copas, CA.ola(copas, t0 + 0.1, 0.9, yo), 1.0); CA.deshace(postes, CA.ola(postes, t0 + 0.1, 1.2, yo), az, 1.2, 12, 2.5, 1.0); [CA.clave(l.data, "energy", [(t, l.data.energy), (t + 0.5, 0.0)]) for l, t in zip(luces, CA.ola(postes, t0, 1.0, yo))]
     CA.transforma(te, "canon", t0 + 0.1, t0 + 2.8); CA.clave(te, '["hierba"]', [(t0 + 2.0, 0.0), (t0 + 3.4, 1.0)]); ob.cielo((0, "atardecer_rosa"), ((t0 + 0.2, t0 + 2.6), "manana_andina"))
     # ella se da cuenta
-    ella.aligera(t0 + 1.3)
     ella.dice(0.35, "Este puente está hecho para durar décadas.")
     ella.mira((0, (12, 0)), (t0 - 0.15, (8, -26)), (t0 + 1.2, (-24, -4)), (t0 + 2.4, (22, 6)), (t0 + 4.2, (10, 2)))
     ella.siente((t0 - 0.1, "sorpresa"), (t0 + 1.9, "contento", 0.8), (t0 + 3.4, "sonrisa")); ella.gesto("equilibrio", t0 + 0.30, 1.7)

@@ -16,7 +16,7 @@ quedas en lo tuyo y lo miras a fondo. Trabajas desde la raíz de la fábrica.
 |---|---|---|
 | `guion` | El gancho (primera frase y primeros tres segundos), el guion, el ritmo: si cada frase tiene su imagen, si algún tramo se queda quieto, si se entiende sin haber leído nada | gancho, guion, ritmo |
 | `imagen` | Personajes, platós, luz y color, cámara y subtítulos, plano a plano | personajes, platos, luz_y_color, camara, subtitulos |
-| `tecnico` | Fallos (negros, saltos, cosas que aparecen o desaparecen, personajes cortados o flotando, texto ilegible), la sincronía de lo que pasa con su palabra, y el sonido | sonido, y los fallos uno a uno |
+| `tecnico` | Fallos (negros, saltos, cosas que aparecen o desaparecen, personajes cortados o flotando, texto ilegible), la sincronía de lo que pasa con su palabra, los labios, y el sonido | sonido, y los fallos uno a uno |
 
 Sin enfoque, lo miras todo. Tus hojas van en `videos/<nombre>/renders/critica-<enfoque>/` y tu veredicto en
 `videos/<nombre>/critica-<enfoque>.json` (sin enfoque: `critica/` y `critica.json`).
@@ -37,7 +37,10 @@ Sin enfoque, lo miras todo. Tus hojas van en `videos/<nombre>/renders/critica-<e
      (`ffmpeg -v error -ss <s> -i <mp4> -frames:v 1 videos/<nombre>/renders/critica-<enfoque>/f<s>.jpg`): ahí se ve si un personaje
      está cortado, flotando o tapado por el subtítulo, si la tinta se ve, si un objeto no se reconoce.
    - `videos/<nombre>/planos.md` (lo que se quería enseñar en cada frase) contra lo que de verdad se ve.
-4. **El sonido**, si es el máster: `python herramientas/hoja.py qa videos/<nombre>/renders/<fichero>` y
+4. **Los labios**, si hablan personajes (enfoque `tecnico`): `python herramientas/labios.py videos/<nombre> --hoja videos/<nombre>/renders/<fichero>`
+   deja `labios.jpg` junto al vídeo, con las bocas de cerca, ocho fotogramas seguidos por fila. En la quinta foto de cada fila los
+   labios tienen que estar juntos. Y lee `videos/<nombre>/labios.json`: sus `fallos` y sus `avisos` (quien habla de espaldas o de lejos) son cambios que pedir.
+5. **El sonido**, si es el máster: `python herramientas/hoja.py qa videos/<nombre>/renders/<fichero>` y
    `videos/<nombre>/sonido.json` (¿cada cosa que pasa tiene su efecto?, ¿hay música?).
 
 ## Qué buscas
@@ -50,6 +53,7 @@ Sin enfoque, lo miras todo. Tus hojas van en `videos/<nombre>/renders/critica-<e
   flotando sobre el suelo, cortados por el borde, o todos iguales (no se distingue al protagonista).
 - **Platós pobres o confusos**: un sitio que no se reconoce de un vistazo, fondo vacío, objetos que no se sabe qué son,
   colores apagados, todo a la misma luz durante todo el vídeo.
+- **Van en algo y no se ve**: la historia pasa en un tren, un coche o un barco y ningún plano lo enseña entero, por fuera y en marcha.
 - **Cámara**: paradas completamente quietas, movimientos que marean, encuadres con el sujeto tapado por el subtítulo (la
   franja del 62 al 78 % de la altura en vertical), pegado a un borde o donde lo tapan los botones de las aplicaciones (biblia
   § 5.5; solo si el vídeo va a alguna plataforma). Si el vídeo es horizontal o cuadrado, también los lados vacíos.
@@ -57,8 +61,14 @@ Sin enfoque, lo miras todo. Tus hojas van en `videos/<nombre>/renders/critica-<e
   `formato/CONTENIDOS.md`, no con el § 3 de la biblia.
 - **Subtítulos**: que no digan lo que dice la voz, que se salgan, que tapen la cara de quien actúa.
 - **Fallos técnicos**: fotogramas negros, saltos, un objeto que aparece o desaparece sin motivo, texto ilegible en un cartel.
+- **Labios**: que mueva la boca quien habla, y nadie más; que vaya con la voz y que se le vea.
 - **En un vídeo «3D detallado»** (`"estilo": "detallado"`): que se muevan de verdad (alguien anda, se sienta, coge algo; no solo hablan de
   pie), que los pies no resbalen ni floten, que las manos lleguen a lo que cogen y que nadie atraviese un mueble.
+- **En un vídeo «3D realista»** (`"estilo": "realista"`): que las caras se lean y reaccionen (también la de quien escucha), que los ojos miren a quien
+  toca y ningún plano empiece con ellos cerrados; que los pies pisen y no resbalen; que la ropa no se atraviese; que nadie salga de perfil o a oscuras
+  cuando habla; que el sitio no parezca una maqueta vacía y que no quede ningún bulto a rayas. Mira la previa sabiendo que va a la mitad de tamaño y a la mitad de
+  fotogramas: el grano y los pequeños saltos son suyos. **Aquí lo caro es otra cosa**: tocar un acto obliga a pintarlo entero, y son horas. Un cambio de subtítulos o
+  de sonido es barato; uno de encuadre, gesto o luz es medio, y conviene juntarlos por acto. Lo que este estilo no sabe hacer, en la skill `estilo-realista`.
 - **En un vídeo 3D** (`"estilo": "3d"` en su `encargo.json`): que se aproveche (alguien se gira, anda de perfil o de espaldas,
   la cámara rodea), que quien habla enseñe la boca y que ningún brazo ni sombrero atraviese el cuerpo o la cara.
 - **Verdad**: una afirmación del guion que `investigacion.md` no respalda.
@@ -88,7 +98,7 @@ Sin enfoque, lo miras todo. Tus hojas van en `videos/<nombre>/renders/critica-<e
 - **Como mucho ocho cambios, ordenados por lo que más espectadores salvan**, y cada uno con su segundo y su arreglo. Primero
   los baratos (otra expresión, otro encuadre, un efecto, acortar una parada, mover un subtítulo); los caros (un plató nuevo,
   regrabar la voz) solo si de verdad hacen falta.
-- No pidas lo que el motor no hace (mira `motor/API.md` si dudas) ni nada que vaya contra la biblia.
+- No pidas lo que el motor no hace (mira `motor/API.md` si dudas; en «3D realista», la skill `estilo-realista`) ni nada que vaya contra la biblia.
 - **`vuelta`**: la que te dice quien te llama (1 si no lo dice). Sin ella, quien retome el vídeo no sabe si tu crítica es de
   esta previa o de la anterior.
 - **Las cámaras, en palabras** («más cerca, a la altura de la cara, el rey a la izquierda») o con coordenadas marcadas como

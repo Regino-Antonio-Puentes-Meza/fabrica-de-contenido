@@ -5,7 +5,7 @@ import numpy as np
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
-from comun import coords, malla, suave
+from comun import arbol, coords, malla, suave
 
 HUESOS_TORSO = {"pelvis", "spine_01", "spine_02", "spine_03", "clavicle_l", "clavicle_r", "upperarm_l", "upperarm_r", "neck_01"}
 
@@ -39,16 +39,20 @@ def vestido(rig, piel, col, mats, largo=0.5, manga=0.52, escote=0.30, vuelo=1.0,
     cad, cin, hom = B["thigh_l"][0][2], B["spine_02"][0][2] + 0.035, B["upperarm_l"][0][2]; H = hom - cad; tor = sum(W.get(n, 0) for n in HUESOS_TORSO | ({"lowerarm_l", "lowerarm_r"} if manga > 0.95 else set())) > 0.5; brazo = np.zeros(len(p))
     for s in "lr": a, b = B["upperarm_" + s]; e = b - a; t = (p - a) @ e / (e @ e); a2, b2 = B["lowerarm_" + s]; e2 = b2 - a2; t = np.where((t > 0.97) & (manga > 0.95), 1 + np.maximum(0, (p - a2) @ e2 / (e2 @ e2)), t); brazo = np.maximum(brazo, np.where(W.get("upperarm_" + s, np.zeros(len(p))) + W.get("lowerarm_" + s, np.zeros(len(p))) > 0.5, t, 0)); tor |= W.get("lowerarm_" + s, np.zeros(len(p))) > 0.9
     cue = B["neck_01"][0]; dentro = tor & (brazo < manga) & (p[:, 2] > cin - 0.03) & (p[:, 2] < cue[2] + 0.02); frente = p[:, 1] < cue[1] + 0.005; pico = hom - escote * H
-    dentro &= ~(frente & (p[:, 2] > pico + np.abs(p[:, 0]) * 1.75)) & ~(np.linalg.norm((p - cue) * [1, 1, 0.55], axis=1) < 0.052)
+    alto = p[(np.abs(np.abs(p[:, 0]) - 0.075) < 0.008) & tor & (p[:, 2] < cue[2] + 0.03), 2].max() - pico; cae = max(1.75, alto / 0.075); ancho = max(0.052, alto / cae)      # en lo alto del hombro, el pico de delante y el escote de detrás llegan al mismo sitio
+    dentro &= ~(frente & (p[:, 2] > pico + np.abs(p[:, 0]) * cae)) & ~(np.linalg.norm((p - cue) * [0.052 / ancho, 1, 0.55], axis=1) < 0.052)
     fs = [tuple(f.vertices) for f in piel.data.polygons if all(dentro[i] for i in f.vertices)]; ix = np.unique(np.concatenate([np.array(f) for f in fs])); pos = {int(v): i for i, v in enumerate(ix)}; fs = [tuple(pos[v] for v in f) for f in fs]
-    q = p[ix] + N[ix] * 0.007; ar = np.array(list({tuple(sorted((f[i], f[(i + 1) % len(f)]))) for f in fs for i in range(len(f))})); n = np.maximum(1, np.bincount(ar.ravel(), minlength=len(q))); borde = np.zeros(len(q), bool); cu = {}
+    ar = np.array(list({tuple(sorted((f[i], f[(i + 1) % len(f)]))) for f in fs for i in range(len(f))})); n = np.maximum(1, np.bincount(ar.ravel(), minlength=len(ix))); borde = np.zeros(len(ix), bool); cu = {}
     for f in fs:
         for i in range(len(f)): e = tuple(sorted((f[i], f[(i + 1) % len(f)]))); cu[e] = cu.get(e, 0) + 1
     borde[[v for e, c in cu.items() if c == 1 for v in e]] = True; lib = ~borde; br = np.array([[a, b] for (a, b), c in cu.items() if c == 1])
+    es = p[ix][borde & (brazo[ix] < 0.7 * manga) & (p[ix][:, 2] > cin + 0.03)]; pega = np.concatenate([suave(0.030, 0.0, np.linalg.norm(x[:, None] - es[None], axis=2).min(axis=1)) for x in np.array_split(p[ix], 1 + len(ix) // 500)]); q = p[ix] + N[ix] * (0.007 - 0.0045 * pega)[:, None]      # el escote, pegado a la piel: si no, se le vería el hueco por dentro
     for _ in range(6): m = np.stack([np.bincount(ar[:, 0], q[ar[:, 1], k], len(q)) + np.bincount(ar[:, 1], q[ar[:, 0], k], len(q)) for k in range(3)], 1) / n[:, None]; q[lib] += 0.5 * (m - q)[lib]
     nb = np.maximum(1, np.bincount(br.ravel(), minlength=len(q)))                                 # el borde (escote y mangas), alisado a lo largo: sin dientes de sierra
     for _ in range(14): m = np.stack([np.bincount(br[:, 0], q[br[:, 1], k], len(q)) + np.bincount(br[:, 1], q[br[:, 0], k], len(q)) for k in range(3)], 1) / nb[:, None]; q[borde] += 0.5 * (m - q)[borde]
-    q += N[ix] * (0.003 + 0.010 * suave(0.05, manga, brazo[ix]))[:, None]; Wc = {k: w[ix] for k, w in W.items() if w[ix].max() > 0.01}
+    T = arbol(piel)
+    for i in np.nonzero(pega > 0.05)[0]: c, nn, _, d = T.find_nearest(Vector(q[i])); h = (Vector(q[i]) - c).dot(nn); q[i] = c + nn * (0.0025 if borde[i] else max(h, 0.0025))      # al alisarlo, el borde se despega o se mete en la piel
+    q += N[ix] * (0.003 - 0.0022 * pega + 0.010 * suave(0.05, manga, brazo[ix]))[:, None]; Wc = {k: w[ix] for k, w in W.items() if w[ix].max() > 0.01}
     # la falda: cada corte, la envolvente de las caderas o de las dos piernas; hacia abajo nunca se estrecha, y con pliegues
     zk, zt = B["calf_l"][0][2], B["foot_l"][0][2]; zf = float(np.interp(largo, [0, 0.5, 1], [cad - 0.5 * (cad - zk), zk + 0.02, zt + 0.03])); M, F = 120, int(np.clip(round(34 * (cin - zf) / (cin - zk - 0.02)), 26, 64)); an = np.linspace(0, 2 * np.pi, M, endpoint=False); zc = cin + 0.012; vuelo = vuelo * float(np.clip((cad - zf) / (cad - zk - 0.02), 0.7, 1.7)); zs = np.linspace(zc, zf, F); cen = np.array([0.0, B["pelvis"][0][1]]); cuerpo = sum(W.get(h, 0) for h in ("pelvis", "spine_01", "spine_02", "spine_03", "thigh_l", "thigh_r", "calf_l", "calf_r")) > 0.5;      # ni brazos ni dedos: cuelgan a la altura de la cadera
     r = np.zeros((F, M))
@@ -94,8 +98,61 @@ def reloj(rig, piel, col, lado, mats):
     k = [(b0 + i * M + j, b0 + i * M + (j + 1) % M, b0 + (i + 1) * M + (j + 1) % M, b0 + (i + 1) * M + j) for i in range(len(pe) - 1) for j in range(M)]; fs += k; ix += [1] * (5 * M) + [2] * M; x = malla("reloj", vs, fs, col, mats=mats, ix=ix); cose(x, {"lowerarm_" + lado: np.ones(len(vs))}, rig); return x
 
 
-def botonadura(cue, camisa, col, mat, boton, n=3, largo=0.125, ancho=0.0135):
-    """La tira con botones de una camiseta de cuello panadero (`cue`: dónde está el cuello): baja desde el cuello por delante, pegada a la tela y con sus mismos pesos."""
+def borde_gorra(p, cara):
+    """A qué altura queda el borde de una gorra alrededor de la cabeza: a media frente, por encima de las orejas y bajo por detrás."""
+    return cara.ojos[0][2] + cara.k * np.interp(cara.alrededor(p), [0, 60, 100, 180], [0.051, 0.043, 0.030, 0.008])
+
+
+def gorra(rig, piel, col, cara, mat):
+    """Una gorra de visera a la medida de esta cabeza: el casco sigue el cráneo con sitio para el pelo, seis gajos con su costura, el botón y la visera curva."""
+    A = arbol(piel); k = cara.k; e = cara.ojos[0]; cy = e[1] + 0.052 * k; c = np.array([0, cy, e[2] + 0.030 * k]); M, R = 72, 13; an = np.linspace(0, 2 * np.pi, M, endpoint=False); d = np.stack([np.sin(an), -np.cos(an), np.zeros(M)], 1); zb = borde_gorra(np.array([0, cy, 0]) + d, cara)
+    def lejos(o, v): q = A.ray_cast(Vector(o), Vector(v))[0]; return np.linalg.norm(np.array(q) - o) if q else 0.085 * k
+    alisa = lambda r: (np.roll(r, 2, -1) + 2 * np.roll(r, 1, -1) + 3 * r + 2 * np.roll(r, -1, -1) + np.roll(r, -2, -1)) / 9; r0 = alisa(alisa(np.array([lejos(np.array([0, cy, z]), v) for z, v in zip(zb, d)]))) + 0.0085 * k; f0 = np.arctan2(zb - c[2], r0); vs, fs = [], []
+    costura = sum(np.exp(-(((an - x + np.pi) % (2 * np.pi) - np.pi) / 0.05) ** 2) for x in np.arange(6) * np.pi / 3)
+    for i in range(R):
+        t = i / R; f = f0 + (np.pi / 2 - f0) * t; v = d * np.cos(f)[:, None] + np.stack([0 * f, 0 * f, np.sin(f)], 1); r = alisa(np.array([lejos(c, x) for x in v])) + k * (0.0085 + 0.007 * np.sin(f) + 0.007 * np.exp(-((f - 0.95) / 0.42) ** 2) * np.maximum(0, np.cos(an)) ** 2) - 0.0011 * k * costura * (t > 0.05)
+        vs += list(c + v * (r0 / np.cos(f0) if i == 0 else r)[:, None])
+    vs.append(c + [0, 0, lejos(c, np.array([0, 0, 1.0])) + 0.0135 * k]); alto = len(vs) - 1; fs = [(i * M + j, i * M + (j + 1) % M, (i + 1) * M + (j + 1) % M, (i + 1) * M + j) for i in range(R - 1) for j in range(M)] + [((R - 1) * M + j, (R - 1) * M + (j + 1) % M, alto) for j in range(M)]
+    # el botón de arriba
+    B = 12; b0 = len(vs); bo = np.linspace(0, 2 * np.pi, B, endpoint=False); vs += [vs[alto] + np.array([q * np.cos(x), q * np.sin(x), z]) * k for q, z in ((0.0075, -0.001), (0.0070, 0.0028), (0.0040, 0.0042)) for x in bo] + [vs[alto] + np.array([0, 0, 0.0045 * k])]; fs += [(b0 + i * B + j, b0 + i * B + (j + 1) % B, b0 + (i + 1) * B + (j + 1) % B, b0 + (i + 1) * B + j) for i in range(2) for j in range(B)] + [(b0 + 2 * B + j, b0 + 2 * B + (j + 1) % B, b0 + 3 * B) for j in range(B)]
+    # la visera
+    U, T = 25, 8; v0 = len(vs); u = np.linspace(-1, 1, U); borde = np.stack([np.interp(np.radians(56) * u, np.r_[an[M // 2:] - 2 * np.pi, an[:M // 2]], np.r_[np.array(vs[:M])[M // 2:, x], np.array(vs[:M])[:M // 2, x]]) for x in range(3)], 1); largo = 0.072 * k * np.clip(1 - u ** 2, 0, 1) ** 0.42
+    for i in range(T): t = i / (T - 1); vs += list(borde + np.stack([0.05 * borde[:, 0] * t, -largo * t - 0.001 * k * (i == 0) + 0.004 * k * (i == 0), 0.0025 * k + k * (0.004 * (1 - u ** 2) * np.sin(np.pi * t / 2) - (0.005 + 0.016 * u ** 2) * t - 0.007 * t * t)], 1))
+    fs += [(v0 + i * U + j, v0 + (i + 1) * U + j, v0 + (i + 1) * U + j + 1, v0 + i * U + j + 1) for i in range(T - 1) for j in range(U - 1)]
+    x = malla("gorra", vs, fs, col, mats=[mat]); cose(x, {"head": np.ones(len(vs))}, rig); s = x.modifiers.new("Grosor", "SOLIDIFY"); s.thickness = 0.0020 * k; s.offset = -1; return x
+
+
+def _cuello(cue, camisa, piel, k):
+    """El cuello de un polo: la tirilla sube desde el escote de la camiseta y se dobla hacia fuera; la hoja cae y se apoya en la tela, con sus dos picos por delante.
+    Devuelve los puntos, las caras y de qué son (0, la tela; 2, el ribete del borde)."""
+    p = coords(camisa.data.vertices); cu = {}; A, P = arbol(camisa), arbol(piel)
+    for f in camisa.data.polygons:
+        for e in f.edge_keys: cu[e] = cu.get(e, 0) + 1
+    b = p[sorted({v for e, c in cu.items() if c == 1 for v in e})]; b = b[(b[:, 2] > cue[2] - 0.05 * k) & (np.hypot(b[:, 0], b[:, 1] - cue[1]) < 0.115 * k)]; an = np.degrees(np.arctan2(b[:, 0], b[:, 1] - cue[1])); o = np.argsort(an); an, b = an[o], b[o]; M = 73; th = np.linspace(-173, 173, M); a = np.abs(th)
+    base = np.stack([np.interp(th, np.r_[an - 360, an, an + 360], np.tile(b[:, i], 3)) for i in range(3)], 1); fu = np.stack([np.sin(np.radians(th)), np.cos(np.radians(th)), 0 * th], 1); arriba = np.array([0, 0, 1.0])
+    def alisa(q, v):
+        for _ in range(v): q[1:-1] = (q[:-2] + 2 * q[1:-1] + q[2:]) / 4
+        return q
+    def aparta(q, T, h):                                        # fuera de esa superficie, al menos `h`
+        for i in range(M):
+            c, n, _, d = T.find_nearest(Vector(q[i]))
+            if (Vector(q[i]) - c).dot(n) < h: q[i] = c + n * h
+        return q
+    base = alisa(base, 6); alto = np.interp(a, [0, 90, 140, 173], [0.031, 0.027, 0.018, 0.009]) * k; largo = np.interp(a, [0, 90, 130, 160, 173], [0.047, 0.048, 0.054, 0.066, 0.069]) * k; f = suave(125, 172, a)[:, None]; baja = fu * 0.85 * (1 - f) + np.sign(th)[:, None] * np.array([0.62, 0, 0]) * f - arriba * (0.62 + 0.38 * f); baja /= np.linalg.norm(baja, axis=1, keepdims=True)
+    tirilla = [alisa(aparta(base + arriba * (alto * t)[:, None] - fu * (0.10 * alto * t + 0.001 * k)[:, None] - arriba * 0.006 * k * (t == 0), P, 0.0035 * k), 3) for t in (0, 0.35, 0.7, 1.0)]; q = tirilla[-1] + fu * 0.0045 * k; ts = np.array([0, 0.10, 0.22, 0.36, 0.50, 0.64, 0.78, 0.88, 0.94, 1.0]); hoja, bajo = [], []
+    for i, t in enumerate(ts):
+        q = q + baja * (largo * (t - (ts[i - 1] if i else 0)))[:, None]; h = np.maximum(0.0042 * k, alto * (1 - t / 0.42)); q = aparta(q, P, 0.007 * k); nn = np.empty((M, 3))
+        for j in range(M):
+            c, n, _, d = A.find_nearest(Vector(q[j])); nn[j] = n; d = (Vector(q[j]) - c).dot(n)
+            if d < 0.0042 * k or d > h[j]: q[j] = c + n * min(max(d, 0.0042 * k), h[j])
+        q = alisa(q, 2); hoja.append(q.copy()); bajo.append(q - nn * 0.0017 * k)
+    an = [*tirilla, tirilla[-1] + fu * 0.0018 * k + arriba * 0.0022 * k, *hoja, *bajo[::-1]]; T = len(tirilla) + 1; H = len(hoja); fs = [(i * M + j, i * M + j + 1, (i + 1) * M + j + 1, (i + 1) * M + j) for i in range(len(an) - 1) for j in range(M - 1)]; ix = [2 if i == T + H - 3 else 0 for i in range(len(an) - 1) for _ in range(M - 1)]
+    for j in (0, M - 1): x = [((T + i) * M + j, (T + i + 1) * M + j, (T + 2 * H - 2 - i) * M + j, (T + 2 * H - 1 - i) * M + j) for i in range(H - 1)]; fs += [y if j else y[::-1] for y in x]; ix += [2 if i == H - 3 else 0 for i in range(H - 1)]
+    return np.concatenate(an), fs, ix
+
+
+def botonadura(cue, camisa, col, mat, boton, n=3, largo=0.125, ancho=0.0135, polo=None):
+    """La tira con botones de una camiseta de cuello panadero (`cue`: dónde está el cuello): baja desde el cuello por delante, pegada a la tela y con sus mismos pesos. Con `polo` (la piel, su escala y la tela del ribete), también el cuello doblado."""
     A = BVHTree.FromPolygons([v.co for v in camisa.data.vertices], [tuple(f.vertices) for f in camisa.data.polygons]); p = coords(camisa.data.vertices); y0 = p[:, 1].min() - 0.3; yc, cue = cue[1], cue[2]; toca = lambda x, z: A.ray_cast(Vector((x, y0, z)), Vector((0, 1, 0)))
     arriba = next(z for z in np.arange(cue + 0.08, cue - 0.2, -0.002) if (q := toca(0, z)[0]) is not None and q.y < yc - 0.02); K, M = 26, 7; vs, fs = [], []
     for i in range(K + 1):
@@ -106,4 +163,5 @@ def botonadura(cue, camisa, col, mat, boton, n=3, largo=0.125, ancho=0.0135):
         z = arriba - largo * t; y = toca(0, z)[0].y; b0 = len(vs)
         for ra, d in ((0.0052, 0.0024), (0.0054, 0.0044), (0.0044, 0.0052), (0.0030, 0.0044), (0.0001, 0.0044)): vs += [(ra * np.cos(a), y - d, z + ra * np.sin(a)) for a in an]
         k = [(b0 + i * B + j, b0 + i * B + (j + 1) % B, b0 + (i + 1) * B + (j + 1) % B, b0 + (i + 1) * B + j) for i in range(4) for j in range(B)]; fs += k; ix += [1] * len(k)
-    o = malla("Botonadura", np.array(vs), fs, col, mats=[mat, boton], ix=ix); W = pesos_de(camisa); D = np.array([np.argmin(((p - v) ** 2).sum(1)) for v in np.array(vs)]); cose(o, {n: w[D] for n, w in W.items()}, camisa.parent); return o
+    if polo: v2, f2, i2 = _cuello((0, yc, cue), camisa, *polo[:2]); b0 = len(vs); vs = [*vs, *v2]; fs += [tuple(b0 + i for i in f) for f in f2]; ix += i2
+    o = malla("Botonadura", np.array(vs), fs, col, mats=[mat, boton, *(polo[2:] if polo else ())], ix=ix); W = pesos_de(camisa); D = np.array([np.argmin(((p - v) ** 2).sum(1)) for v in np.array(vs)]); cose(o, {n: w[D] for n, w in W.items()}, camisa.parent); return o

@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1080, height=1920" />
+    <title>Subtítulos</title>
+    <link rel="stylesheet" href="./motor/fuentes/fuentes.css" />
+    <style>
+      html, body { margin: 0; background: transparent; }
+      #root { position: relative; width: 100%; height: 100%; overflow: hidden; }
+      canvas { position: absolute; inset: 0; }
+    </style>
+  </head>
+  <body>
+    <!-- un fotograma por grupo de palabras; el tamaño y la duración los pone herramientas/realista.py -->
+    <div id="root" data-composition-id="main" data-start="0" data-width="1080" data-height="1920" data-duration="4" data-fps="30" data-no-timeline></div>
+    <script type="module" src="./subtitulos.mjs"></script>
+  </body>
+</html>

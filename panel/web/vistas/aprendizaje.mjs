@@ -1,7 +1,8 @@
 // Aprendizaje (plan de trabajo, F3): lo que la fábrica aprende de cada vídeo para que el siguiente cueste menos y tarde
 // menos. Las lecciones (aprobar, retirar, volver a proponer), si de verdad ahorra (los primeros vídeos medidos contra los
 // últimos), la biblioteca de piezas que pasaron la crítica, lo que los vídeos piden al motor, y los vídeos terminados que
-// aún no ha mirado el analista. Todo sale de /api/aprendizaje (herramientas/aprendizaje.py).
+// aún no ha mirado el analista. Todo sale de /api/aprendizaje (herramientas/aprendizaje.py). Abajo, la memoria de las escenas
+// de «3D realista»: qué se reutiliza, qué salió bien y qué falta por modelar (/api/generaciones, herramientas/memoria.py).
 import { html, vista, useState, useEffect, useDatos } from "./base.mjs";
 
 const ESTADO = {
@@ -10,7 +11,7 @@ const ESTADO = {
   retirada: ["Retiradas", "Las retiraste tú, o sus vídeos salieron peor en la crítica"],
   caducada: ["Caducadas", "Nadie las confirmó en 10 vídeos"],
 };
-const CUANDO = { puerta: (v) => `puerta ${v}`, estilo: (v) => v.toUpperCase(), nicho: (v) => v, idioma: (v) => v,
+const CUANDO = { puerta: (v) => `puerta ${v}`, estilo: (v) => ({ detallado: "3D detallado", realista: "3D realista" }[v] || v.toUpperCase()), nicho: (v) => v, idioma: (v) => v,
   modo_voces: (v) => ({ narrador: "narrador", dialogo: "diálogo", dialogo_narrador: "diálogo con narrador" }[v] || v), contenido: (v) => v };
 const min = (x) => (x == null ? "—" : x >= 60 ? `${Math.floor(x / 60)} h ${Math.round(x % 60)} min` : `${Math.round(x)} min`);
 const usd = (x) => (x == null ? "—" : `${Number(x).toFixed(2).replace(".", ",")} $`);
@@ -64,6 +65,111 @@ function Tendencia({ t, modelos }) {
         ${c.cambio != null ? html`<em class=${c.cambio <= 0 ? "baja" : "sube"}>${c.cambio <= 0 ? "▼" : "▲"} ${Math.abs(c.cambio)} %</em>` : ""}</div>`)}
       </div><small class="faint">Mediana de los 5 primeros vídeos medidos contra la de los 5 últimos.</small>`
       : html`<small class="faint">Faltan ${6 - x.videos} para comparar (la línea base son los 5 primeros).</small>`}</div>`)}</div>`;
+}
+
+const NOTA = { aprobada: "Aprobada", rechazada: "Rechazada", bien: "Medidas bien", mal: "Medidas mal", "en duda": "En duda", "sin medir": "Sin medir" };
+const seg = (s) => (s == null ? "—" : s < 90 ? `${Math.round(s)} s` : min(s / 60));
+
+function Escena({ x, opina }) {
+  return html`<li class=${"ap-escena " + x.estado}>
+    ${x.foto ? html`<img src=${`/api/generaciones/foto/${x.id}?v=${x.foto}`} alt=${"Un fotograma de " + x.nombre} loading="lazy" />` : html`<div class="ap-sinfoto">Sin fotograma todavía</div>`}
+    <b>${x.nombre.replace(/_/g, " ")}</b><small class="muted">${x.dice}</small>
+    <small class="faint">${NOTA[x.estado] || x.estado} · montada en ${seg(x.segundos)}${x.reutiliza + x.genera ? ` · ${Math.round((100 * x.reutiliza) / (x.reutiliza + x.genera))} % ya estaba hecho` : ""}</small>
+    ${x.fallos.length ? html`<small class="err">${x.fallos.join("; ")}</small>` : ""}${x.nota ? html`<small class="muted">«${x.nota}»</small>` : ""}
+    <div class="ap-acciones">${x.opinion !== "aprobada" ? html`<button class="btn peq prim" onClick=${() => opina({ accion: "aprobar", id: x.id }, "Aprobada: su gente y su clima se pueden repetir")}>Aprobar</button>` : ""}
+      ${x.opinion !== "rechazada" ? html`<button class="btn peq fant" onClick=${() => opina({ accion: "rechazar", id: x.id }, "Rechazada: no se repite igual")}>Rechazar</button>` : ""}</div></li>`;
+}
+
+// ---- los objetos que piden las escenas y no existen: los modela Claude cuando alguien lo pide, y entran cuando alguien los aprueba (panel/modelos.py)
+const VISTAS = [["frente", "Delante"], ["lado", "Lado"], ["detras", "Detrás"], ["tamano", "Tamaño"]];
+const objeto = (x) => x.replace(/_/g, " ");
+const metros = (t) => `${t.map((v) => v.toFixed(2).replace(".", ",")).join(" × ")} m`;
+
+/** Uno que falta. Al pulsar «Modelar» se dice lo que gasta y se puede decir cómo se quiere: de ahí sale ya encargado. */
+function Falta({ x, no, haz, copia }) {
+  const [abierto, ponAbierto] = useState(false);
+  const [texto, ponTexto] = useState("");
+  const va = (e) => { e.preventDefault(); haz({ accion: "modelar", objeto: x.objeto, texto }); };
+  return html`<li><div class="ap-falta"><span><b>${objeto(x.objeto)}</b> <span class="faint">${x.veces} ${x.veces === 1 ? "escena" : "escenas"}</span></span>
+      ${x.toca && !abierto ? html`<button class="btn peq prim" disabled=${!!no} title=${no || ""} onClick=${() => ponAbierto(true)}>Modelar</button>` : ""}
+      ${x.toca && !no ? "" : html`<button class="btn peq fant" onClick=${() => copia(x)}>Copiar encargo</button>`}</div>
+    ${abierto ? html`<form class="ap-pide" onSubmit=${va}>
+      <input class="entrada" value=${texto} maxlength="400" placeholder="Cómo lo quieres, si importa: de metal, con asa" aria-label=${`Cómo quieres ${objeto(x.objeto)}`} autocomplete="off" onInput=${(e) => ponTexto(e.target.value)} />
+      <button type="submit" class="btn peq prim">Empezar</button>
+      <small class="muted">Claude lo modela y repasa sus fotos: de 2 a 6 consultas, que gastan de tu cupo. No entra en la librería hasta que lo apruebes.</small>
+      <button type="button" class="btn peq fant" onClick=${() => ponAbierto(false)}>Cancelar</button><button type="button" class="btn peq fant" onClick=${() => copia(x)}>Copiar encargo, para hacerlo a mano</button></form>` : ""}</li>`;
+}
+
+/** Uno que se está haciendo, que espera el visto bueno o que no ha salido. */
+function Modelo({ x, haz }) {
+  const [cual, ponCual] = useState("frente");
+  const [texto, ponTexto] = useState("");
+  const [ocupado, ponOcupado] = useState(false);
+  const va = async (d, dice) => { ponOcupado(true); const ok = await haz({ objeto: x.objeto, ...d }, dice); ponOcupado(false); return ok; };
+  const corrige = async (e) => { e.preventDefault(); if (await va({ accion: "corregir", texto })) ponTexto(""); };
+  const foto = (f) => `/api/objetos/${x.objeto}/${f}?v=${x.version}`, trabaja = x.estado === "trabajando";
+  return html`<li class="ap-modelo">
+    <div class="ap-falta"><span><b>${objeto(x.objeto)}</b> ${x.tamano ? html`<span class="faint">${metros(x.tamano)} · ${x.piezas} ${x.piezas === 1 ? "pieza" : "piezas"}</span>` : ""}</span>
+      <span class=${"chip peq" + (x.estado === "espera" ? " si" : "")} role="status">${x.estado === "fallo" ? "No ha salido" : x.dice}${trabaja ? "…" : ""}</span></div>
+    ${x.version ? html`<img class="ap-vista" src=${foto(cual)} alt=${`${objeto(x.objeto)}, ${VISTAS.find(([k]) => k === cual)[1].toLowerCase()}`} />
+      <div class="ap-minis">${VISTAS.map(([k, t]) => html`<button type="button" class=${k === cual ? "si" : ""} aria-pressed=${k === cual} onClick=${() => ponCual(k)}><img src=${foto(k)} alt="" loading="lazy" /><span>${t}</span></button>`)}</div>
+      ${cual === "tamano" ? html`<small class="faint">Al lado de ${x.junto_a === "lata" ? "una lata de refresco" : "un maniquí de 1,70 m"}.</small>` : ""}` : ""}
+    ${x.estado === "fallo" ? html`<small class="err">${x.dice}</small>` : x.nota && !trabaja ? html`<small class="muted">${x.nota}</small>` : ""}
+    ${!trabaja && x.avisos?.length ? html`<small class="err">${x.avisos.join(". ")}</small>` : ""}
+    ${trabaja ? "" : x.estado === "espera" ? html`<form class="ap-pide" onSubmit=${corrige}>
+        <input class="entrada" value=${texto} maxlength="400" placeholder="Más ancho por arriba; el asa, de alambre" aria-label="Qué cambiarle" autocomplete="off" onInput=${(e) => ponTexto(e.target.value)} />
+        <button type="submit" class="btn peq" disabled=${ocupado || !texto.trim()}>Corregir</button></form>
+      <div class="ap-acciones"><button class="btn peq prim" disabled=${ocupado} onClick=${() => va({ accion: "aprobar" }, "En la librería: las escenas nuevas ya lo encuentran")}>Aprobar</button>
+        <button class="btn peq fant" disabled=${ocupado} onClick=${() => va({ accion: "descartar" }, "Descartado")}>Descartar</button>
+        <span class="faint">${x.consultas} ${x.consultas === 1 ? "consulta" : "consultas"} a Claude</span></div>`
+      : html`<div class="ap-acciones"><button class="btn peq prim" disabled=${ocupado} onClick=${() => va({ accion: "modelar" })}>Volver a intentarlo</button>
+        <button class="btn peq fant" disabled=${ocupado} onClick=${() => va({ accion: "descartar" }, "Descartado")}>Descartar</button></div>`}</li>`;
+}
+
+/** Lo que recuerda el 3D realista. Mientras no se haya montado ninguna escena, no ocupa sitio. */
+function Realista({ ctx }) {
+  const { datos } = useDatos(ctx, "/api/generaciones");
+  const [propio, ponD] = useState(null);
+  const [todas, ponTodas] = useState(false);
+  const d = propio || datos;
+  useEffect(() => {                                    // mientras se modela algo, se mira cada 4 s
+    if (!d?.modelos?.some((x) => x.estado === "trabajando")) return;
+    const t = setTimeout(() => ctx.api("/api/generaciones").then(ponD, () => ponD({ ...d })), 4000);
+    return () => clearTimeout(t);
+  }, [d]);
+  if (!d || !d.resumen.generaciones) return "";
+  const r = d.resumen, t = r.tendencia, enTaller = d.modelos.filter((x) => x.estado !== "aprobado"), hechos = d.modelos.filter((x) => x.estado === "aprobado");
+  const faltan = d.por_modelar.filter((x) => !enTaller.some((m) => m.objeto === x.objeto));
+  const modela = async (cuerpo, dice) => { try { ponD(await ctx.api("/api/objetos", cuerpo)); if (dice) ctx.aviso(dice, "done"); return true; } catch (e) { ctx.aviso(e.message, "err"); return false; } };
+  const saca = async (x) => { if (await ctx.pregunta(`¿Quitar «${objeto(x.objeto)}» de la librería?`, "Las escenas nuevas que lo pidan volverán a poner un bulto.", "Quitar", true)) modela({ accion: "quitar", objeto: x.objeto }, "Quitado"); };
+  const opina = async (cuerpo, dice) => { try { ponD(await ctx.api("/api/generaciones", cuerpo)); ctx.aviso(dice, "done"); } catch (e) { ctx.aviso(e.message, "err"); } };
+  const copia = async (x) => { try { await navigator.clipboard.writeText(x.encargo); ctx.aviso("Encargo copiado", "done"); } catch { ctx.aviso("No se pudo copiar: `python herramientas/memoria.py encargo " + x.objeto + "`", "err"); } };
+  return html`<div class="tarjeta pad">
+      <div class="titulo-sec"><h2>Escenas de 3D realista</h2><span class="chip peq">${r.tipos.escena.veces} ${r.tipos.escena.veces === 1 ? "escena" : "escenas"}</span></div>
+      <p class="muted">Lo que apruebas se vuelve a usar en las escenas que pidan algo parecido; lo que rechazas no se repite.</p>
+      <div class="ap-cuentas">
+        ${r.reutilizado != null ? html`<div><b>${r.reutilizado} %</b>de lo que piden ya estaba hecho</div>` : ""}
+        ${r.ahorrado_s >= 60 ? html`<div><b>${seg(r.ahorrado_s)}</b>de render y montaje ahorrados</div>` : ""}
+        ${t.antes_s != null ? html`<div><b>${String(t.antes_s).replace(".", ",")} s → ${String(t.ahora_s).replace(".", ",")} s</b>por cada cosa que pide una escena, al principio y ahora</div>` : ""}
+      </div>
+      ${d.escenas.length ? html`<ul class="ap-escenas ap-lista">${d.escenas.slice(0, todas ? 24 : 6).map((x) => html`<${Escena} key=${x.id} x=${x} opina=${opina} />`)}</ul>
+        ${d.escenas.length > 6 && !todas ? html`<p><button class="btn peq fant" onClick=${() => ponTodas(true)}>Ver ${d.escenas.length - 6} más</button></p>` : ""}` : html`<p class="muted">Aún no hay escenas.</p>`}
+    </div>
+    <div class="ap-rejilla">
+      <div class="tarjeta pad"><div class="titulo-sec"><h2>Objetos por modelar</h2></div>
+        ${faltan.length + enTaller.length ? html`<p class="muted">Las escenas los piden y no existen: salen como un bulto. Con ${r.umbral} escenas o más se puede modelar${d.no_modela ? html`. <span class="err">${d.no_modela}</span>` : "."}</p>
+          <ul class="ap-lista">${enTaller.map((x) => html`<${Modelo} key=${x.objeto} x=${x} haz=${modela} />`)}
+            ${faltan.map((x) => html`<${Falta} key=${"f-" + x.objeto} x=${x} no=${d.no_modela} haz=${modela} copia=${copia} />`)}</ul>`
+          : html`<p class="muted">No falta ninguno: todo lo que han pedido las escenas está modelado.</p>`}
+        ${hechos.length ? html`<p class="ap-hechos"><span class="faint">Modelados aquí:</span> ${hechos.map((x) => html`<span class="chip peq">${objeto(x.objeto)}<button type="button" aria-label=${`Quitar ${objeto(x.objeto)} de la librería`} onClick=${() => saca(x)}>×</button></span>`)}</p>` : ""}
+        ${d.por_aprender?.length ? html`<h3 class="ap-sub">Lo que aún no sabe hacer</h3>
+          <p class="muted">Lo piden las indicaciones y sale lo más parecido.</p>
+          <ul class="ap-lista">${d.por_aprender.map((x) => html`<li class="ap-falta"><span><b>${x.dice}</b> <span class="faint">${x.que} · ${x.veces} ${x.veces === 1 ? "escena" : "escenas"}</span></span></li>`)}</ul>` : ""}</div>
+      <div class="tarjeta pad"><div class="titulo-sec"><h2>Climas y trabajos validados</h2></div>
+        ${d.plantillas.length ? html`<ul class="ap-lista">${d.plantillas.map((x) => html`<li class="ap-falta"><span><b>${x.nombre.replace(/_/g, " ")}</b> <span class="faint">${x.escenas} ${x.escenas === 1 ? "escena aprobada" : "escenas aprobadas"} · usado ${x.usada || 0} ${x.usada === 1 ? "vez" : "veces"}</span></span>
+            <button class="btn peq fant" onClick=${() => opina({ accion: "olvidar", nombre: x.nombre }, "Olvidado")}>Olvidar</button></li>`)}</ul>`
+          : html`<p class="muted">Salen de las escenas que apruebas: su lluvia, su barro y su luz completan las que pidan un clima parecido, y un hoyo o una zanja se repiten con las mismas medidas y el mismo ritmo.</p>`}</div>
+    </div>`;
 }
 
 function Aprendizaje({ ctx }) {
@@ -134,6 +240,7 @@ function Aprendizaje({ ctx }) {
           : html`<p class="muted">Lo que los vídeos necesitan del motor y no sabe hacer: la lista de mejoras para quien lo cambia.</p>`}
       </div>
     </div>
+    <${Realista} ctx=${ctx} />
   </section>`;
 }
 

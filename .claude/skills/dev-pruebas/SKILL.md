@@ -14,16 +14,22 @@ la tuya: usa `short-animado`.
   las máquinas, la publicación, la sintaxis de las escenas, los formatos, los perfiles, la ayuda, las librerías de
   JavaScript, las integraciones…). Cada una es un script suelto, **sin framework**: Python estándar, una función
   `comprueba(que, ok, detalle)` que pinta ✓ o ✗, y al final «TODO BIEN» o «N FALLOS» y sale con 1 si algo falló.
-- `panel/pruebas/todas.py`: las corre todas a la vez, cada una con su propia copia de la fábrica y su propio HOME.
+- `panel/pruebas/todas.py`: las corre todas a la vez, cada una con su propia copia de la fábrica y su propio HOME, en una
+  ruta con espacio y tilde: así salta lo que solo falla en la carpeta de quien los tiene.
 - `panel/pruebas/claude-falso*` y `claude-limite*`: un CLI de Claude de mentira (contesta como el de verdad, o con un aviso
   de límite) para probar el orquestador sin gastar cupo.
 - Ninguna prueba gasta dinero ni usa la red de verdad: `FABRICA_SIN_MAQUINAS=1` impide alquilar máquinas; la voz, Vast.ai y
-  Cartesia se prueban con servidores de mentira en `127.0.0.1` o con sus respuestas guardadas.
+  Cartesia se prueban con servidores de mentira en `127.0.0.1` o con sus respuestas guardadas. El de Cartesia (catálogo, muestras
+  y locución) es `cartesia_falso.py`: su entorno se pone **antes** de importar nada de `herramientas/`, y `solo_yo(idiomas)` corta
+  la prueba si aun así fuera a llamar al de verdad.
+- Para el «3D realista» hay tres más. `vast_falso.py` hace de vast.ai y de sus máquinas (se alquilan, arrancan, se apagan a mitad);
+  `blender_falso.py` hace de Blender, y cada fotograma suyo es de un color que dice de qué acto es y cuál; `director_falso.py` hace del
+  agente: ejecuta las órdenes que se le dejan escritas. Lo que saben fingir (que tarde, que se caiga, que pinte mal) está arriba en cada uno.
 
 ## Correrlas
 
 ```bash
-python panel/pruebas/todas.py                       # todas (unos 20-30 s): «14 de 14 bien»
+python panel/pruebas/todas.py                       # todas (un par de minutos): «N de N bien»
 python panel/pruebas/todas.py prueba_perfiles -v    # una (o varias), con su salida entera
 python panel/pruebas/prueba_formatos.py             # una suelta, en primer plano (también se aísla sola)
 ```
@@ -47,11 +53,22 @@ python panel/pruebas/prueba_formatos.py             # una suelta, en primer plan
 | `panel/esquema.py`, `panel/perfiles.py`, `panel/trabajos.py` | `prueba_perfiles` (y `prueba_ayuda`: cada campo tiene su sitio en la ayuda) |
 | `herramientas/formatos.py`, `fabrica.py nuevo` o la carta | `prueba_formatos` |
 | `herramientas/plataformas/`, `publicacion.py` | `prueba_publicacion`, `prueba_formatos` |
-| `herramientas/manos.py` | `prueba_manos`, `prueba_formatos` (el tope por vídeo) |
+| `herramientas/principales.py`, `panel/personajes.py` | `prueba_principales`, `prueba_foto`, `prueba_perfiles`, `prueba_estudio_escena` |
+| `panel/desde_foto.py` (lo que se le pide a Claude y lo que se acepta de vuelta) | `prueba_foto`: nunca con la foto de nadie, y tiene que seguir pasando que no quede en ningún fichero |
+| `herramientas/voces.py`, `voz.py`, `idiomas.py` | `prueba_voces`, `prueba_dialogo`, `prueba_expresiones`, `prueba_reparto_voces` |
+| `herramientas/labios.py`, `motor/src/boca.js`, quién habla en `motor.js` | `prueba_labios` (las voces, en `labios_voces.json`, sin su audio) |
+| `herramientas/memoria.py` | `prueba_memoria`, `prueba_modelar` |
+| `herramientas/modelar.py`, `panel/modelos.py`, `motor/taller/estudio/` (`formas.py`, `objetos.py`, `libreria.py`, `modela.py`) | `prueba_modelar` |
+| `herramientas/consulta.py` (una pregunta a Claude) | `prueba_foto`, `prueba_modelar` |
+| `herramientas/despierto.py` | `prueba_despierto` |
+| `motor/taller/estudio/` (`trabajos.py`, `tierra.py`, `faena.py`: cavar a partir de una frase) | `prueba_trabajos`, `prueba_memoria`. En Blender, montar una frase y leer sus `MEDIDAS`: la mano en el mango, el mango por fuera del cuerpo, el hoyo a su hora y la tierra que cuadra |
+| `motor/taller/estudio/` (`facciones.py`, `variacion.py` y `reparto.py`, que leen cómo es alguien, también sin Blender) | `prueba_estudio_escena`, `prueba_estudio_movimiento`, `prueba_labios`, `prueba_foto` (y en Blender, `comprueba_escena.py` y `comprueba_movimiento.py`) |
+| `herramientas/manos.py` | `prueba_manos`, `prueba_realista`, `prueba_formatos` (el tope por vídeo) |
+| `herramientas/realista.py`, `cuadrilla.py`, `taller.py`, `recetas/blender.sh`, `estudio/rueda.py`, `estudio/viaje.py`, o dónde se pinta en el panel | `prueba_realista` (y en Blender de verdad, montar y pintar unos fotogramas) |
 | `fabrica.py producir`, las esperas | `prueba_espera`, `prueba_entrada_claude` |
 | `panel/ayuda.py`, `panel/ayuda/*.md`, o **cualquier título** de `formato/*.md` o `motor/API.md` | `prueba_ayuda` (las marcas citan secciones por su título) |
 | `panel/web/vendor/` o `panel/librerias.py` | `prueba_librerias` |
-| `integraciones/` | `prueba_integraciones` |
+| `integraciones/` | `prueba_integraciones` (y `prueba_realista`, si es el proveedor de Blender) |
 | `panel/web/` (pantallas) | todas, **y el navegador** (abajo) |
 
 ## Escribir una prueba nueva

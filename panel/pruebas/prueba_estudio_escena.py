@@ -5,17 +5,24 @@ y otra da otro, que piel, pelo, ropa y altura no piden un cuerpo nuevo, que un p
 o en una frase, que los recurrentes no cambian si no se pide, que cada objeto del JSON se resuelve al que es (o queda pendiente, nunca a otro
 parecido), y que los JSON de ejemplo piden cosas que existen o las dejan anotadas."""
 import ast
+import atexit
 import json
+import os
 import re
+import shutil
 import sys
 import tempfile
 from pathlib import Path
+
+import numpy as np
 
 RAIZ = Path(__file__).resolve().parents[2]
 EST = RAIZ / "motor" / "taller" / "estudio"
 sys.path.insert(0, str(EST))
 sys.stdout.reconfigure(encoding="utf-8")
 
+os.environ["NOCTURNO_DATOS"] = tempfile.mkdtemp(prefix="fabrica-estudio-")      # la galería y la memoria, vacías y aparte
+atexit.register(shutil.rmtree, os.environ["NOCTURNO_DATOS"], ignore_errors=True)
 import libreria as LB  # noqa: E402
 import reparto as RP  # noqa: E402
 import variacion as V  # noqa: E402
@@ -88,7 +95,7 @@ for q, sale in FRASES.items():
     s = RP.frase(q, av)
     comprueba(f"«{q[:44]}…»", s == sale and not av, (s, av))
 av = []
-RP.frase("hombre con barba y sombrero", av)
+RP.frase("hombre con bufanda y sombrero", av)
 comprueba("lo que no va con la persona en 3D realista se avisa", len(av) == 2, av)
 av = []
 RP.frase("camarero gordo con pajarita", av)
@@ -98,12 +105,57 @@ for q, x in (("ejecutiva de 40 años", "mujer"), ("una policía rubia", "mujer")
 s = RP.frase("niña con trenzas negras y camiseta a rayas rojas y blancas")
 comprueba("trenzas, y rayas de dos colores", s["rasgos"]["cabello_estilo"] == "trenzas" and s["rasgos"]["cabello_color"] == "negras" and s["ropa"]["color"] == "rojas" and s["ropa"]["color2"] == "blancas", s)
 
+# la barba, el bigote y el moño: qué piezas salen de lo que se dice
+def pelos(p, quien=None):
+    av: list[str] = []
+    q = RP.Reparto(RP.ficha, None, "1").quien({"descripcion": p} if isinstance(p, str) else p, av, quien or "x")
+    v = q["capa"].get("vello") or {}
+    return [x.split("|sobre")[0] for x in V.piezas(q["capa"]) if x.startswith(("barba|", "bigote|", "pelo|mono", "pelo|coleta"))], q["capa"]["barba"], v.get("color"), v.get("canas"), len(av)
+
+
+NEGRO, BLANCO = V.PELO["negro"], V.PELO["blanco"]
+PELOS = {
+    "hombre con barba": (["barba|completa|0.5", "bigote|corriente|0.5"], 0.8, None, None, 0),
+    "hombre de 60 años con barba larga y canosa, camisa blanca": (["barba|completa|0.75", "bigote|poblado|0.6"], 0.8, None, 0.75, 0),
+    "hombre con barba de 3 cm, negra y muy cuidada": (["barba|completa|0.65", "bigote|poblado|0.6"], 0.8, NEGRO, None, 0),
+    "anciano de larga barba blanca, túnica marrón": (["barba|completa|0.75", "bigote|poblado|0.6"], 0.8, BLANCO, None, 0),
+    "hombre con barba sin bigote": (["barba|completa|0.5"], 0.8, None, None, 0),
+    "hombre con barba de candado muy corta": (["barba|candado|0.1", "bigote|corriente|0.25"], 0.0, None, None, 0),
+    "hombre con perilla, moreno": (["barba|perilla|0.4"], 0.0, None, None, 0),
+    "hombre con poblado bigote gris y barba de tres días": (["bigote|poblado|0.6"], 0.6, V.PELO["gris"], None, 0),
+    "hombre con bigote de manillar": (["bigote|manillar|0.9"], 0.0, None, None, 0),
+    "un niño con barba": ([], 0.0, None, None, 1),
+    "mujer de pelo liso con moño alto, vestido rojo": (["pelo|mono_alto"], 0.0, None, None, 0),
+    "mujer de pelo rizado recogido en un moño": (["pelo|mono_bajo_rizado"], 0.0, None, None, 0),
+    "mujer con pelo rizado recogido en una coleta": (["pelo|coleta_rizada"], 0.0, None, None, 0),
+}
+mal = {f: pelos(f) for f, x in PELOS.items() if pelos(f) != x}
+comprueba("barba, bigote y moño: las piezas, la sombra y el color que se dicen", not mal, mal)
+comprueba("con campos dan lo mismo", pelos({"sexo": "hombre", "rasgos": {"barba": {"forma": "candado", "largo": 0.1}}}) == pelos("hombre con barba de candado muy corta") and pelos({"sexo": "mujer", "rasgos": {"cabello_estilo": "liso"}, "cabello": {"recogido": "moño alto"}})[0] == ["pelo|mono_alto"]
+          and pelos({"sexo": "mujer", "rasgos": {"cabello_estilo": "moño bajo rizado"}})[0] == ["pelo|mono_bajo_rizado"] and pelos({"sexo": "hombre", "rasgos": {"barba": 0.5}}) == ([], 0.5, None, None, 0))
+comprueba("y con la forma del 2D", pelos({"cuerpo": "tubo", "sexo": "hombre", "barba": "larga", "bigote": "grande", "colorBarba": "#e6dfd2"})[:3] == (["barba|completa|0.8", "bigote|poblado|0.6"], 0.8, "#e6dfd2") and pelos({"cuerpo": "tubo", "sexo": "mujer", "pelo": "mono"})[0][0].startswith("pelo|mono_bajo"))
+comprueba("a Key el moño le sale rizado, como su pelo, y a Regi no se le pone barba", pelos({"cabello": "moño alto"}, "Key")[0] == ["pelo|mono_alto_rizado"] and pelos({"descripcion": "Regi con barba"}, "Regi")[0] == [])
+cu, ka = V.separa(RP.ficha("base_hombre", [], "")[0])
+sigue = []
+for dice in ("más barba", "más barba", "más barba", "barba larga", "la barba un poco más corta", "la barba más canosa", "sin bigote", "sin barba", "barba de tres días", "sin barba ni bigote"):
+    ka = V.retoca({"personaje_id": "x", "rasgos": RP.campos({"descripcion": dice}, [], "x")["rasgos"]}, cu, ka, [])[1]
+    v = ka.get("vello") or {}
+    sigue.append((v.get("barba"), v.get("bigote"), ka["barba"], v.get("canas")))
+comprueba("corregida con palabras: de la sombra a la barba, y vuelta", sigue == [(None, None, 0.375, None), (None, None, 0.75, None), (["completa", 0.1], ["corriente", 0.25], 0.8, None), (["completa", 0.75], ["poblado", 0.6], 0.8, None),
+          (["completa", 0.65], ["poblado", 0.6], 0.8, None), (["completa", 0.65], ["poblado", 0.6], 0.8, 0.25), (["completa", 0.65], None, 0.8, 0.25), (None, None, 0.0, None), (None, None, 0.6, None), (None, None, 0.0, None)], sigue)
+formas = {t.id: [k.value for k in n.value.keys] for n in ast.parse((EST / "barba.py").read_text(encoding="utf-8")).body if isinstance(n, ast.Assign) for t in n.targets if getattr(t, "id", "") in ("BARBAS", "BIGOTES")}
+comprueba("cada forma que se puede pedir está hecha", formas == {"BARBAS": list(V.BARBA), "BIGOTES": list(V.BIGOTE)}, formas)
+comprueba("sin barba, la capa es la de siempre: la huella de Key y de Regi no cambia", all("vello" not in V.separa(RP.ficha(n, [], "")[0])[1] for n in ("key", "regi", "ref_hombre", "base_hombre")))
+
 # lo que no se dice, creíble: ni pelo naranja con piel morena, ni una rubia sin decir la piel de las oscuras
 def sale(f, n): return RP.Reparto(RP.ficha, None, str(n)).quien({"personaje_id": "x", "descripcion": f}, [])
 
 
 oscuros = {V.PELO[x] for x in ("negro", "oscuro", "castano_oscuro")}
 comprueba("con la piel oscura, pelo y ojos oscuros si no se dicen otros", all(sale("mujer de piel oscura", n)["capa"]["pelo"]["color"] in oscuros for n in range(12)) and sale("mujer de piel oscura, pelo rubio", 1)["capa"]["pelo"]["color"] == V.PELO["rubio"])
+ninas = [sale(f, n) for f in ("una niña", "niña con camiseta y pantalón corto", "niña con camisa y vaqueros") for n in range(6)]
+comprueba("una niña tiene cuerpo de niña, y su ropa no es la entallada de mujer", all(x["cuerpo"]["cuerpo"]["cupsize"] == 0 and x["cuerpo"]["cuerpo"]["proportions"] == 0.5 and not any(str(v).startswith(("female_casualsuit", "female_sportsuit")) for v in x["capa"]["ropa"].values()) for x in ninas), [x["capa"]["ropa"] for x in ninas[:2]])
+comprueba("    y a una mujer no le cambia nada", sale("mujer de 30 años con camiseta", 3)["cuerpo"]["cuerpo"]["cupsize"] > 0 and sale("mujer de 30 años con camiseta", 3)["capa"]["ropa"]["arriba"] == V.ARRIBA["camiseta"][1])
 comprueba("rubia, sin decir la piel: de las claras", all(sale("niña rubia", n)["capa"]["piel"] in list(V.PIEL.values())[:3] for n in range(12)))
 gordo, normal = sale("hombre gordo", 1), sale("hombre", 1)
 comprueba("un gordo lo es de cuerpo y de cara", gordo["cuerpo"]["rasgos"].get("stomach/stomach-pregnant-incr", 0) > 0.3 and "stomach/stomach-pregnant-incr" not in normal["cuerpo"]["rasgos"] and gordo["capa"]["rasgos"]["rasgo_carrillos"] >= 0.7, gordo["cuerpo"]["rasgos"])
@@ -168,17 +220,88 @@ for f in sorted((EST / "ejemplos").glob("*.json")):
         RP.Reparto(RP.ficha, None, f.stem).quien(p, av)
         comprueba(f"{f.stem}: {p['personaje_id']} se entiende entero", not av, av)
 
+# lo que sigue a la coma o a la «y» también es del pelo, si concuerda; y la ropa que viene detrás, no
+def frase(t: str) -> tuple[dict, dict, list]:
+    av: list[str] = []
+    q = RP.campos({"descripcion": t}, av, "x")
+    return q["rasgos"], q["ropa"], av
+
+
+for t, pelo in (("mujer, pelo largo y rizado", {"cabello_estilo": "largo_rizado"}), ("mujer, pelo corto y liso", {"cabello_largo": "corto", "cabello_estilo": "liso"}),
+                ("hombre con el pelo negro, corto y ondulado", {"cabello_color": "negro", "cabello_estilo": "corto_ondulado"}),
+                ("mujer de pelo castaño, largo, liso", {"cabello_color": "castano", "cabello_estilo": "largo_liso"})):
+    ra, ro, av = frase(t)
+    comprueba(f"«{t}» se entiende entero", ra == pelo and not ro and not av, (ra, ro, av))
+ra, ro, av = frase("mujer mayor, pelo rizado y blanco, abrigo negro")
+comprueba("el color del pelo no se confunde con el de la ropa", ra.get("cabello_color") == "blanco" and ro == {"prenda": "chaqueta", "color": "negro"} and not av, (ra, ro, av))
+
+# los principales, dentro de una escena
+def quien(p: dict) -> tuple[dict, list]:
+    av: list[str] = []
+    return RP.Reparto(RP.ficha, None, "prueba").quien(p, av), av
+
+
+key, av = quien({"personaje_id": "Key", "tipo_personaje": "fijo"})
+comprueba("un fijo sale de la galería y sin avisos", key["tipo"] == "fijo" and key["principal"] == "key" and not av, av)
+sol, av = quien({"personaje_id": "Key", "tipo_personaje": "fijo", "seed": 99, "rasgos": {"tono_piel": "muy_claro", "cabello_color": "rubio", "altura": 1.9}, "ropa": {"prenda": "camisa", "color": "azul"}, "cabello": "con gorra"})
+comprueba("…el JSON no le cambia la piel, el pelo ni la malla", (sol["cuerpo"], sol["capa"]["piel"], sol["capa"]["pelo"]["color"], sol["capa"]["altura"]) == (key["cuerpo"], key["capa"]["piel"], key["capa"]["pelo"]["color"], key["capa"]["altura"]))
+comprueba("…y lo dice", any("no se le cambia" in x for x in av), av)
+comprueba("…pero la ropa y la gorra, sí", sol["capa"]["ropa"] != key["capa"]["ropa"] and bool(sol["capa"]["gorra"]))
+otra, _ = quien({"personaje_id": "Key", "tipo_personaje": "dinamico", "descripcion": "mujer rubia"})
+comprueba("«dinamico» manda aunque se llame como un principal", otra["tipo"] == "dinamico")
+nadie, av = quien({"personaje_id": "Fulana", "tipo_personaje": "fijo"})
+comprueba("un fijo que no existe sale como dinámico y se avisa", nadie["tipo"] == "dinamico" and any("no hay ningún personaje principal" in x for x in av), av)
+
+
+def sin_principales(p: dict) -> dict:
+    return RP.Reparto(RP.ficha, None, "prueba", None, []).quien(p, [])
+
+
+nueva = sin_principales({"personaje_id": "Key", "descripcion": "mujer de 40 años, pelo corto gris"})
+comprueba("en un vídeo que no lleva principales, llamarse como uno no lo trae: sale alguien nuevo", nueva["tipo"] == "dinamico" and nueva["cuerpo"] != key["cuerpo"], nueva["tipo"])
+try:
+    dicho = str(sin_principales({"personaje_id": "vecina", "principal": "key"}))
+except ValueError as e:
+    dicho = str(e)
+comprueba("…y pedirlo por su nombre se para, diciendo qué hacer", "este vídeo no lo lleva" in dicho and "Descríbelo" in dicho, dicho)
+rosa, _ = quien({"personaje_id": "tendera", "descripcion": "mujer mayor, pelo blanco", "guardar_como_principal": "Rosa"})
+vuelve, _ = quien({"personaje_id": "Rosa", "tipo_personaje": "fijo"})
+comprueba("quien se guarda como principal vuelve con la misma cara", rosa["tipo"] == "fijo" and (vuelve["cuerpo"], vuelve["capa"]["rasgos"]) == (rosa["cuerpo"], rosa["capa"]["rasgos"]), rosa["tipo"])
+
 # los guiones de las obras: todo lo que llaman existe en los generadores, los cambios o la obra
 def nombres(fichero: str) -> set[str]:
     return {n.name for n in ast.walk(ast.parse((EST / fichero).read_text(encoding="utf-8"))) if isinstance(n, ast.FunctionDef)}
 
 
-hay = {"GE": nombres("generadores.py") | {"caja", "material", "bulto", "tubo"}, "CA": nombres("cambios.py"), "ob": nombres("obra.py") | {"az", "esc", "total"}}
+def traidos(fichero: str) -> set[str]:
+    return {a.asname or a.name for n in ast.walk(ast.parse((EST / fichero).read_text(encoding="utf-8"))) if isinstance(n, ast.ImportFrom) for a in n.names}
+
+
+hay = {"GE": nombres("generadores.py") | traidos("generadores.py"), "CA": nombres("cambios.py"), "ob": nombres("obra.py") | {"az", "esc", "total"}}
+for f in (EST / "OBRAS.md", EST / "ESCENAS.md", RAIZ / ".claude" / "skills" / "estilo-realista" / "SKILL.md"):
+    faltan = {f"{a}.{b}" for a, b in re.findall(r"\b(GE|CA|ob)\.([a-z_]\w*)\(", f.read_text(encoding="utf-8")) if b not in hay[a]}
+    comprueba(f"lo que enseña {f.name} existe", not faltan, faltan)
 for f in sorted((EST / "ejemplos").glob("*.py")):
     arbol = ast.parse(f.read_text(encoding="utf-8"))
     faltan = {f"{n.value.id}.{n.attr}" for n in ast.walk(arbol) if isinstance(n, ast.Attribute) and isinstance(n.value, ast.Name) and n.value.id in hay and n.attr not in hay[n.value.id]}
     comprueba(f"{f.stem}: todo lo que llama existe", not faltan, faltan)
     comprueba(f"{f.stem}: tiene SEGUNDOS y haz", {"SEGUNDOS", "haz"} <= {t.id for n in ast.walk(arbol) if isinstance(n, ast.Assign) for q in n.targets for t in ast.walk(q) if isinstance(t, ast.Name)} | {n.name for n in arbol.body if isinstance(n, ast.FunctionDef)})
+
+# la cámara por encima del hombro: cuándo tapa la cara quien está de espaldas. Las cuentas de encuadre.py, sin su Blender
+arbol, cuentas = ast.parse((EST / "encuadre.py").read_text(encoding="utf-8")), {"np": np}
+exec(compile(ast.Module([n for n in arbol.body if isinstance(n, ast.FunctionDef) and n.name == "_espalda"], []), "encuadre.py", "exec"), cuentas)      # noqa: S102
+al_lado, de_frente = np.array([1.0, 0, 0]), np.array([0.90, 0.10, 1.72])
+
+
+def tapa(sus_ojos: float, camara: float, cara) -> bool:
+    return bool(cuentas["_espalda"](np.array([-0.70, -0.34, camara]), np.array(cara), np.array([0, 0, sus_ojos]), al_lado))
+
+
+comprueba("por el hombro de uno de su altura se ve la cara", not tapa(1.70, 1.70, de_frente))
+comprueba("…y del más alto, también: por encima del hombro está el cuello", not tapa(1.72, 1.53, (0.90, 0.10, 1.54)))
+comprueba("si el otro aún viene por detrás de su cabeza, no se ve, y se avisa", tapa(1.54, 1.52, (0.55, 0.62, 1.70)))
+comprueba("a un niño, detrás de un adulto, lo tapan los hombros", tapa(1.70, 1.05, (0.90, 0.10, 1.05)))
+comprueba("y por encima de un niño se ve todo", not tapa(1.05, 1.60, (0.55, 0.62, 1.70)))
 
 print("\nTODO BIEN" if not fallos else f"\nFALLAN {len(fallos)}: {fallos}")
 sys.exit(1 if fallos else 0)

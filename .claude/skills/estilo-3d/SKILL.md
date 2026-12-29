@@ -48,7 +48,8 @@ principio, en medio y al final (que no atraviese una pared ni enseñe un plató 
 
 ## Trampas
 
-- **De espaldas o de perfil no se le ve la boca**: quien habla, de frente o en tres cuartos (con `miraA` ya sale bien).
+- **De espaldas o de perfil no se le ve la boca**: quien habla, de frente o en tres cuartos (con `miraA` ya sale bien). En su plano, la
+  cámara va hacia el lado al que mira: `lado` de 30 a 40 si mira a la derecha, y con signo menos si mira a la izquierda.
 - La cara está pintada: en un picado muy fuerte (`altura` de más de 45) se deforma. Para eso, un plano general.
 - `cara: [x, y]`: en 3D solo cuenta `y` (arriba o abajo); a los lados se mira girándose.
 - Los objetos de la mano y las multitudes siguen siendo láminas planas que miran a la cámara: la multitud, al fondo.

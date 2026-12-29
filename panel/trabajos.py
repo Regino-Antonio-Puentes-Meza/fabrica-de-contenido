@@ -10,6 +10,7 @@ hasta el tope, con margen.
 """
 from __future__ import annotations
 
+import json
 import os
 import re
 import secrets
@@ -22,6 +23,9 @@ from pathlib import Path
 from nucleo import (modelo_en_plan, AJUSTES, DATOS, ESFUERZOS, HERRAMIENTAS, MODELOS, PYTHON, RAIZ, VIDEOS, WINDOWS, corre, escribe_json, lee_json, lineas_json,
                     mata_arbol, slug, vivo)
 import formatos  # noqa: E402   (de herramientas/, que nucleo pone en la ruta)
+import personajes  # noqa: E402
+import voces  # noqa: E402
+from voz import turnos_de  # noqa: E402
 
 def limpia_ideas(ideas: list) -> list[dict]:
     """Lo que llega del Estudio, con solo lo que puede elegir quien encarga (lo demás, como `programado`, lo pone el panel).
@@ -36,6 +40,12 @@ def limpia_ideas(ideas: list) -> list[dict]:
         p = i.get("personajes")
         if isinstance(p, list) and len(p) <= formatos.MAX_PERSONAJES and all(isinstance(n, str) and len(n) <= 24 for n in p):
             x["personajes"] = [n.strip() for n in p]
+        q = i.get("principales")                   # personajes de la galería, o nuevos sin decidir, por su id
+        if isinstance(q, list):
+            x["principales"] = list(dict.fromkeys(n for n in q if isinstance(n, str) and re.fullmatch(r"[a-z0-9_]{1,80}", n)))[:personajes.MAX_POR_VIDEO]
+        g = i.get("guardar")                       # los nuevos marcados «¿Guardar como personaje principal?»: {id: nombre}
+        if isinstance(g, dict):
+            x["guardar"] = {str(k): " ".join(str(v or "").split())[:60] for k, v in list(g.items())[:personajes.MAX_POR_VIDEO]}
         salida.append(x)
     return salida
 
@@ -153,11 +163,15 @@ class Trabajos:
 
     # -- crear --
     def crea(self, ideas: list[dict]) -> list[str]:
-        """Una idea: {texto (la idea o un enlace), perfil, idioma, modelo, voz, nicho, modo}. Lo que no traiga lo pone su perfil
+        """Una idea: {texto (la idea o un enlace), perfil, idioma, modelo, voz, nicho, modo, principales}. Lo que no traiga lo pone su perfil
         (perfiles.py; sin perfil, el principal). Una idea sin texto vale si hay nicho (en la idea o en el perfil): el agente
         busca la historia dentro de él (así encarga la programación)."""
         import perfiles as _perfiles
         nombres = []
+        try:
+            ideas, sueltos = personajes.prepara(ideas)
+        except ValueError as e:
+            raise ErrorTrabajo(str(e)) from None
         for idea in ideas:
             texto = (idea.get("texto") or "").strip()
             perfil = None
@@ -183,12 +197,13 @@ class Trabajos:
             if "personajes" in idea and not idea.get("modo_voces"):
                 idea = {**idea, "modo_voces": "dialogo" if "," in str(idea.get("voz") or "") else "narrador"}
             if "voz" in idea and idea.get("modo_voces"):
-                voces = [x for x in str(idea.get("voz") or "").split(",") if x.strip()]
-                if (fallo := formatos.valida_reparto(idea["modo_voces"], voces, idea.get("personajes") or [])):
+                pedidas = [x for x in str(idea.get("voz") or "").split(",") if x.strip()]
+                if (fallo := formatos.valida_reparto(idea["modo_voces"], pedidas, idea.get("personajes") or [])):
                     raise ErrorTrabajo(fallo)
             estilo = idea.get("estilo") or (perfil["contenido"].get("estilo") if perfil else "2d") or "2d"
-            if not formatos.ESTILOS.get(estilo, {}).get("disponible"):
-                raise ErrorTrabajo(f"El estilo {formatos.ESTILOS.get(estilo, {}).get('nombre', estilo)} llega más adelante: de momento, 2D")
+            if not (este := formatos.estilos().get(estilo) or {}).get("disponible"):
+                raise ErrorTrabajo(f"{este['nombre']}: {este['falta'][0].lower() + este['falta'][1:]}. Elige otro estilo" if este.get("falta")
+                                   else f"El estilo {este.get('nombre', estilo)} llega más adelante: de momento, elige otro")
             url = URL.search(texto)
             fuente = url.group(0).rstrip(".,);") if url else ""
             if fuente and REDES.search(fuente):
@@ -214,6 +229,8 @@ class Trabajos:
                     args += ["--modo-voces", idea["modo_voces"]]
                     if any(str(x).strip() for x in idea.get("personajes") or []):
                         args += ["--personajes", ",".join(str(x).strip() for x in idea["personajes"])]
+                if idea.get("principales"):
+                    args += ["--principales", ",".join(idea["principales"])]
             if idea_txt:
                 args += ["--idea", idea_txt[:1500]]
             if fuente:
@@ -231,6 +248,8 @@ class Trabajos:
             if modo in ("guion", "todo"):
                 self.encola(nombre, 3 if modo == "guion" else 8)
             nombres.append(nombre)
+        if nombres:
+            personajes.descarta(sueltos)
         return nombres
 
     # -- la cola --
@@ -347,7 +366,7 @@ class Trabajos:
         if retomar:
             args += ["--retomar", retomar]
         pedido = (self.d.get(n) or {}).get("feedback")
-        if pedido and not retomar:                       # un cambio pedido sobre un vídeo terminado: su propia carta
+        if pedido:                                       # un cambio pedido sobre un vídeo terminado: su propia carta
             args += ["--cambio", str(VIDEOS / n / "feedback-actual.txt")]
         # las fotos de comprobación van siempre a la GPU alquilada en una máquina sin tarjeta (ya no se elige en Ajustes;
         # FOTOS_EN_GPU=0 en el entorno del panel lo sigue apagando, para pruebas)
@@ -536,19 +555,18 @@ class Trabajos:
                   feedback={"ts": ahora, "texto": texto}, feedbacks=hist[-20:])
 
     def _al_acabar(self, n: str, t: dict) -> None:
-        aplicado = self._cierra_feedback(n, t)
+        try:
+            e = self.estados.resumen(VIDEOS / n).get("estado") if self.estados else None
+        except Exception:
+            e = None
+        # (esperando a que dejen alquilar, un cambio pedido sigue abierto: aún no se ha pintado)
+        aplicado = self._cierra_feedback(n, t) if e != "permiso" else None
         if aplicado is not None:
             self._aviso(n, "Cambio aplicado: mira el vídeo nuevo" if aplicado else "No se pudo aplicar el cambio: el vídeo sigue como estaba",
                         "done" if aplicado else "err", movil=True)
             return
-        if not self.estados:
-            return
-        try:
-            v = self.estados.resumen(VIDEOS / n)
-        except Exception:
-            return
-        e = v.get("estado")
         textos = {"revision": ("Guion listo para revisar", "review"), "terminado": ("¡Vídeo terminado!", "done"),
+                  "permiso": ("Te pide permiso para alquilar máquinas", "review"),
                   "sin_cupo": ("Parado: sin cupo de Claude", "warn"),
                   "error": ("Ha fallado", "err")}
         if e in textos:
@@ -574,6 +592,35 @@ class Trabajos:
             self.accion(n, "reanudar")
         return {"ok": True, "tope_vast": e["tope_vast"]}
 
+    def pinta_en(self, n: str, donde, hasta=None) -> dict:
+        """Dónde se pinta un vídeo en «3D realista»: «aqui», o «maquinas», con permiso para gastar en alquilarlas hasta `hasta` dólares en todo
+        el vídeo. Vale también con el render en marcha: realista.py lo mira mientras pinta, y lo ya pintado sirve. Si el vídeo estaba parado
+        esperando la respuesta, sigue."""
+        ruta = VIDEOS / n / "encargo.json"
+        e = lee_json(ruta)
+        if not isinstance(e, dict):
+            raise ErrorTrabajo("Ese vídeo no existe")
+        if e.get("estilo") != "realista":
+            raise ErrorTrabajo("Eso solo se elige en los vídeos en 3D realista")
+        if donde not in ("aqui", "maquinas"):
+            raise ErrorTrabajo("Se pinta aquí o en máquinas alquiladas")
+        if donde == "maquinas":
+            if isinstance(hasta, bool) or not isinstance(hasta, (int, float)) or not 0 < hasta <= 50:
+                raise ErrorTrabajo("El permiso va de 0 a 50 $")
+            e["permiso_vast"] = round(float(hasta), 2)
+            if 0 < float(e.get("tope_vast") or 0) < e["permiso_vast"]:       # quien da permiso para más sube también su tope: si no, se pararía ahí
+                e["tope_vast"] = e["permiso_vast"]
+                (VIDEOS / n / "tope-vast.json").unlink(missing_ok=True)
+        espera = self.estados and self.estados.resumen(VIDEOS / n).get("estado") == "permiso"
+        e["pintar"] = donde
+        escribe_json(ruta, e)
+        if espera:                                       # (antes de darlo por contestado: por estar esperando, retoma la misma conversación)
+            self.accion(n, "reanudar")
+        f = VIDEOS / n / "renders" / "realista" / "presupuesto.json"
+        if (p := lee_json(f, None)) and p.get("pide"):
+            escribe_json(f, {**p, "pide": False})
+        return {"ok": True, "pintar": donde, "permiso_vast": e.get("permiso_vast") or 0}
+
     def accion(self, n: str, que: str) -> dict:
         if not (VIDEOS / n / "encargo.json").is_file():
             raise ErrorTrabajo("Ese vídeo no existe")
@@ -593,7 +640,7 @@ class Trabajos:
                 return {"ok": True}
             hasta = int(t.get("hasta") or (3 if 4 not in (v.get("hitos") or []) and t.get("modo") == "guion" else 8))
             sid = None
-            if estado in ("interrumpido", "detenido", "atascado") and self.estados:
+            if estado in ("interrumpido", "detenido", "atascado", "permiso") and self.estados:
                 sid = self.estados.sesiones(VIDEOS / n).get("sesion_id") or (t.get("guardado") or {}).get("sesion_id")
             if estado == "atascado":
                 self.detener(n, silencioso=True)
@@ -659,7 +706,29 @@ class Trabajos:
             self._aviso(n, "Detenido: lo hecho está guardado", "idle")
 
     # -- el guion y la voz --
-    def guarda_guion(self, n: str, texto: str, voz: str | None = None) -> None:
+    def _reparto_a_mano(self, v: Path, texto: str, quienes: dict[str, str]) -> None:
+        """Un guion con personajes cambiado desde el panel. La voz que alguien elige ahí para uno es la pedida para este vídeo: queda en su encargo, de
+        donde la toma voz.py (que respeta lo que elige una persona, y avisa si no es de su género). Y de quien ya no tiene líneas no se espera que hable."""
+        hablan = {t["personaje"] for t in turnos_de(texto)}
+        if not hablan:
+            return
+        e, antes = lee_json(v / "encargo.json", {}) or {}, (lee_json(v / "voz" / "voz.json", {}) or {}).get("reparto") or {}
+        r = formatos.voces_de(e)
+        lleva = lambda x: voces.clave(x.get("personaje")) or next((p for p, a in antes.items() if a.get("voz") == x.get("voz")), "")      # noqa: E731
+        filas = [dict(x) for x in r.get("reparto") or [] if lleva(x) in hablan | {""}]
+        for p, voz in quienes.items():
+            if p == "narrador" or p not in hablan:
+                continue
+            if (fila := next((x for x in filas if lleva(x) == p), None)) is None:
+                filas.append(fila := {"personaje": ""})
+            fila.update(personaje=fila["personaje"] or p.replace("_", " ").title(), voz=voz)
+        nuevo = {"modo": r["modo"], "narrador": quienes.get("narrador") or r.get("narrador") or "", "reparto": filas}
+        if nuevo != {k: r.get(k) for k in nuevo}:
+            e["voces"] = nuevo
+            (v / "encargo.json").write_text(json.dumps(e, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+
+    def guarda_guion(self, n: str, texto: str, voz: str | None = None, quienes: dict[str, str] | None = None) -> None:
+        """El guion corregido a mano y su voz otra vez. `voz`: la del narrador; `quienes`: en un guion con personajes, la voz nueva de cada uno."""
         v = VIDEOS / n
         if not (v / "encargo.json").is_file():
             raise ErrorTrabajo("Ese vídeo no existe")
@@ -671,6 +740,8 @@ class Trabajos:
         texto = re.sub(r"[ \t]+", " ", (texto or "").strip())
         if len(texto.split()) < 40:
             raise ErrorTrabajo("El guion es demasiado corto")
+        if any(not re.fullmatch(r"[a-z0-9_]{1,40}", p) or not re.fullmatch(r"[\w-]{1,80}", x) for p, x in (quienes or {}).items()):
+            raise ErrorTrabajo("Esa voz no vale")
         viejo = (v / "guion.txt").read_text(encoding="utf-8") if (v / "guion.txt").exists() else ""
         cambiado = viejo.strip() != texto
         if cambiado:
@@ -681,6 +752,7 @@ class Trabajos:
                 f.write(f"\n\n## Cambio del dueño ({time.strftime('%d-%m-%Y %H:%M')})\n\nEl guion se cambió a mano desde el panel: "
                         "manda `guion.txt`. Antes de seguir, comprueba que lo nuevo que afirma tiene fuente en "
                         "`investigacion.md` (si no la tiene, búscala o quítalo) y que la voz está regrabada con él.\n")
+        self._reparto_a_mano(v, texto, quienes or {})
         self._pon(n, estado="voz", voz_inicio=time.time(), voz_msg=None)
         threading.Thread(target=self._graba_voz, args=(n, voz), daemon=True).start()
 
@@ -697,8 +769,13 @@ class Trabajos:
                 tomas = lee_json(DATOS / "voz-tomas.json", {}) or {}
                 tomas[n] = int(tomas.get(n, 0)) + 1
                 escribe_json(DATOS / "voz-tomas.json", tomas)
+            lineas = salida.strip().splitlines()
             if r.returncode == 0:
-                msg, tono = salida.strip().splitlines()[0][:300] if salida.strip() else "Voz grabada", "done"
+                msg, tono = next((x for x in lineas if x.startswith(f"{n}: ")), lineas[0] if lineas else "Voz grabada")[:300], "done"
+            elif r.returncode in (4, 5):               # el guion no cumple el reparto, o una voz no va con quien la lleva: no se ha gastado nada
+                que = [x.strip(" ·") for x in lineas if x.startswith("  · ")] or re.findall(r"no lo cumple: (.+?)\. No se ha", salida)
+                que = [re.sub(r"Dilo en personajes\.json: .*, o elige su voz$", "Elígele una voz en la lista de abajo", x) for x in que]
+                msg, tono = ("No se ha grabado, ni gastado, nada: " + "; ".join(que))[:400], "warn"
             elif r.returncode == 3:
                 m = re.search(r"quita unas (\d+) palabras", salida)
                 msg = (f"El guion es largo para menos de 60 s: quita unas {m.group(1)} palabras y vuelve a grabar." if m
@@ -713,24 +790,27 @@ class Trabajos:
 
 
 def _busca_pid(n: str) -> int | None:
-    """El orquestador de un vídeo lanzado desde fuera del panel (una consola), por su línea de órdenes."""
-    patron = f"producir {n}"
+    """El orquestador de un vídeo lanzado desde fuera del panel (una consola), por su línea de órdenes. El de esta fábrica y de ese vídeo: hasta el
+    28-12-2026 bastaba con que dijera «producir gato», y detener «gato» podía cortar «gato-2», o el de otra instalación en la misma máquina."""
+    mia = (RAIZ / "fabrica.py").resolve()
     try:
         if WINDOWS:
             r = subprocess.run(["powershell", "-NoProfile", "-Command",
                                 "Get-CimInstance Win32_Process -Filter \"Name='python.exe' or Name='cmd.exe'\" | "
                                 "Select-Object ProcessId,CommandLine | ConvertTo-Json -Compress"],
                                capture_output=True, text=True, timeout=30, creationflags=0x08000000)
-            import json
             filas = json.loads(r.stdout or "[]")
             filas = filas if isinstance(filas, list) else [filas]
-            pids = [f["ProcessId"] for f in filas if patron in str(f.get("CommandLine") or "")]
+            orden = re.compile(rf'(?:"([^"]*fabrica\.py)"|(\S*fabrica\.py))\s+producir\s+"?{re.escape(n)}(?![\w-])')
+            guion = lambda f: next((Path(m.group(1) or m.group(2)) for m in [orden.search(str(f.get("CommandLine") or ""))] if m), None)      # noqa: E731
+            pids = [f["ProcessId"] for f in filas if (g := guion(f)) and (not g.is_absolute() or g.resolve() == mia)]
         else:
             pids = []
             for p in Path("/proc").iterdir():
                 if p.name.isdigit():
                     try:
-                        if patron in (p / "cmdline").read_bytes().replace(b"\0", b" ").decode(errors="ignore"):
+                        a = (p / "cmdline").read_bytes().decode(errors="ignore").split("\0")
+                        if any(a[i:i + 2] == ["producir", n] and a[i - 1].endswith("fabrica.py") and ((p / "cwd").resolve() / a[i - 1]).resolve() == mia for i in range(1, len(a) - 1)):
                             pids.append(int(p.name))
                     except OSError:
                         pass

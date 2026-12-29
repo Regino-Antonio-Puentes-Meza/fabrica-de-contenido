@@ -3,14 +3,22 @@
     expresiones = [(0, "neutro"), (2.9, "sorpresa"), (5, "contento", 0.7)]        # segundo, expresión, cuánta (1 si no se dice)
     dichos      = [(1.0, "Este puente está hecho para durar décadas.")]              # o (segundo, [{"texto", "ini", "fin"}…]) de la voz
 
-Las expresiones llevan los nombres de las del 2D (motor/API.md). Los labios siguen las letras de cada palabra: con la voz hecha, a los
-tiempos de `palabras.json`; sin ella, a un ritmo calculado. Todo acaba en los mandos de `Cara_mandos`, una clave por fotograma."""
+Las expresiones llevan los nombres de las del 2D (motor/API.md). Los labios siguen las letras de cada palabra, en cualquier idioma, con la
+tabla y el cálculo de toda la fábrica (herramientas/labios.py): con la voz hecha, a los tiempos de `palabras.json`; sin ella, a un ritmo
+calculado. Todo acaba en los mandos de `Cara_mandos`, una clave por fotograma; y las palabras, en la escena (`dichos`), para que `medidas.py`
+compruebe que la boca va con ellas."""
+import json
 import re
+import sys
 import unicodedata
+from pathlib import Path
 
 import numpy as np
 
 from movimiento import FPS, alisa, curva, suave
+
+if (_h := str(Path(__file__).resolve().parents[3] / "herramientas")) not in sys.path: sys.path.append(_h)      # al final: aquí mandan los módulos del taller
+import labios as LB      # noqa: E402
 
 
 def dos(n, v, w=None): return {n + "Left": v, n + "Right": v if w is None else w}
@@ -37,13 +45,13 @@ EXPRESIONES = {
     "grito": {"jawOpen": 0.85, **dos("browDown", 0.6), **dos("noseSneer", 0.45), **dos("mouthUpperUp", 0.4), **dos("mouthLowerDown", 0.45), **dos("eyeSquint", 0.3)},
     "asco": {**dos("noseSneer", 0.8), **dos("mouthUpperUp", 0.4), **dos("browDown", 0.45), **dos("mouthFrown", 0.35), **dos("eyeSquint", 0.4)},
     "dolor": {**dos("eyeBlink", 0.7), **dos("eyeSquint", 0.7), **dos("mouthStretch", 0.6), **dos("browDown", 0.5), "jawOpen": 0.08, **dos("mouthUpperUp", 0.3)},
+    "esfuerzo": {**dos("browDown", 0.60), **dos("eyeSquint", 0.55), **dos("cheekSquint", 0.30), **dos("noseSneer", 0.22), **dos("mouthPress", 0.45), **dos("mouthStretch", 0.25), **dos("mouthFrown", 0.15)},
+    "cansado": {"browInnerUp": 0.40, **dos("eyeBlink", 0.24), "jawOpen": 0.11, **dos("mouthLowerDown", 0.16), **dos("mouthFrown", 0.14), **dos("mouthStretch", 0.10)},
     "aburrido": {**dos("eyeBlink", 0.4), **dos("mouthFrown", 0.18), "mouthLeft": 0.12},
     "orgulloso": {**dos("mouthSmile", 0.42, 0.36), **dos("eyeBlink", 0.18), **dos("browOuterUp", 0.3)},
     "nervioso": {**dos("mouthStretch", 0.42), "browInnerUp": 0.6, **dos("mouthSmile", 0.2), **dos("eyeWide", 0.25)},
 }
-IGUALES = {"neutra": "neutro", "normal": "neutro", "contenta": "contento", "feliz": "sonrisa", "sonrie": "sonrisa", "sonriendo": "sonrisa", "rie": "risa", "riendo": "risa", "sorprendida": "sorpresa", "sorprendido": "sorpresa", "asustada": "miedo", "asustado": "miedo", "preocupada": "preocupado", "enfadada": "enfado", "enfadado": "enfado", "enojada": "enfado", "enojado": "enfado", "seria": "serio", "pensativa": "pensativo", "orgullosa": "orgulloso", "nerviosa": "nervioso", "aburrida": "aburrido", "dormida": "dormido", "guiño": "guino"}
-VISEMA = dict(a="aa", e="E", i="I", y="I", o="O", u="U", w="U", m="PP", b="PP", p="PP", f="FF", v="PP", t="DD", d="DD", n="nn", l="nn", ñ="nn", s="SS", z="SS", c="SS", x="SS", j="kk", r="RR", k="kk", g="kk", q="kk", C="CH")
-ABRE = {"aa": 1.0, "E": 0.92, "O": 1.0, "I": 0.85, "U": 0.95, "PP": 1.0, "FF": 0.95}      # cuánto de cada forma: hablando no se llega al extremo; al cerrar los labios, sí
+IGUALES = {"neutra": "neutro", "normal": "neutro", "contenta": "contento", "feliz": "sonrisa", "sonrie": "sonrisa", "sonriendo": "sonrisa", "rie": "risa", "riendo": "risa", "sorprendida": "sorpresa", "sorprendido": "sorpresa", "asustada": "miedo", "asustado": "miedo", "preocupada": "preocupado", "enfadada": "enfado", "enfadado": "enfado", "enojada": "enfado", "enojado": "enfado", "seria": "serio", "pensativa": "pensativo", "orgullosa": "orgulloso", "nerviosa": "nervioso", "aburrida": "aburrido", "cansada": "cansado", "agotado": "cansado", "agotada": "cansado", "dormida": "dormido", "guiño": "guino"}
 BOCA = ("mouth", "jaw", "tongue")
 # la cara de quien actúa así, si nadie pide otra: acompaña, sin llegar al extremo
 CARA_DE = {"alegre": ("contento", 0.7), "cansado": ("aburrido", 0.7), "triste": ("triste", 0.7), "orgulloso": ("orgulloso", 0.8), "miedo": ("miedo", 0.75), "sigiloso": ("serio", 0.6), "nervioso": ("nervioso", 0.75), "confiado": ("orgulloso", 0.55), "enfadado": ("enfado", 0.75), "timido": ("preocupado", 0.5)}
@@ -65,12 +73,16 @@ def cara_de(estilos, n):
     return r
 
 
-def letras(palabra):
-    """Las formas de boca de una palabra, en orden y sin repetir seguidas; las vocales duran más."""
-    s = unicodedata.normalize("NFD", str(palabra).lower()).replace("n\u0303", "ñ"); s = re.sub(r"[\u0300-\u036f]", "", s); s = s.replace("ch", "C").replace("qu", "q").replace("ll", "i").replace("h", ""); s = re.sub(r"c(?=[aou]|[^eiaou]|$)", "k", s); s = re.sub(r"g(?=[ei])", "j", s); r = []
-    for x in s:
-        v = VISEMA.get(x)
-        if v and (not r or r[-1][0] != v): r.append((v, 1.5 if x in "aeiou" else 0.8))
+def se_miran(yo, turnos, gente):
+    """A quién mira cada uno en una charla: quien escucha, a quien habla; quien habla, a quien acaba de hablarle o al que tiene más cerca. `turnos`: [(segundo,
+    quién)…]; `gente`: {quién: (x, y)}. Devuelve [(segundo, quién, cuánto pone la cabeza)…]: la mitad, y el resto los ojos, que si no queda de perfil. Si habla
+    alguien que no está (el narrador), nadie se mueve."""
+    cerca = lambda: min((o for o in gente if o != yo), key=lambda o: (gente[o][0] - gente[yo][0]) ** 2 + (gente[o][1] - gente[yo][1]) ** 2, default=None); r, antes = [], None
+    for t, k in turnos:
+        if k not in gente: continue
+        a = k if k != yo else antes if antes and antes != yo else cerca()
+        if a and (not r or r[-1][1] != a): r.append((max(0.0, t + (0.12 if k != yo else -0.15)) if r else 0.0, a, 0.55))      # quien habla mira un poco antes; quien escucha, al oírlo
+        antes = k
     return r
 
 
@@ -78,35 +90,36 @@ def ritmo(texto, desde):
     """Cuándo sonaría cada palabra si todavía no hay voz: unas 3,3 por segundo, y las pausas de los signos."""
     t, r = desde, []
     for w in str(texto).split():
-        n = len(re.sub(r"[^a-záéíóúüñ]", "", w.lower())); d = 0.10 + 0.052 * n
+        n = sum(3 if LB._ideograma(ord(c)) else 2 if "\u3040" <= c <= "\u30ff" or "\uac00" <= c <= "\ud7a3" else 1 for c in w if unicodedata.category(c)[0] in "LN"); d = 0.10 + 0.052 * n      # un ideograma o una sílaba escrita de una vez duran más que una letra
         if n: r.append({"texto": w, "ini": t, "fin": t + d}); t += d + 0.02
-        t += 0.32 if re.search(r"[.!?…]$", w) else 0.16 if re.search(r"[,;:]$", w) else 0
+        t += 0.32 if re.search(r"[.!?…。！？؟।]$", w) else 0.16 if re.search(r"[,;:、，،]$", w) else 0
     return r
 
 
 def palabras_de(dichos):
     r = []
-    for t, q in dichos: r += ritmo(q, t) if isinstance(q, str) else [{**w, "ini": w["ini"] + t, "fin": w["fin"] + t} for w in q]
+    for t, q in dichos: r += ritmo(q, t) if isinstance(q, str) else [mueve(w, t) for w in q]
     return sorted(r, key=lambda w: w["ini"])
 
 
-def labios(palabras, n):
-    """{viseme_X: peso por fotograma} y cuánto está hablando (0..1). Se calcula a 120 por segundo, para que una «p» cierre de verdad."""
-    X = 4; m = n * X; t = np.arange(m) / (FPS * X); W = {}; habla = np.zeros(m)
-    for w in palabras:
-        l = letras(w["texto"]); a, b = w["ini"], max(w["fin"], w["ini"] + 0.06)
-        if not l: continue
-        q = np.array([x[1] for x in l]); c = np.r_[0, np.cumsum(q)] / q.sum() * (b - a) + a; habla = np.maximum(habla, suave(a - 0.10, a, t) * suave(b + 0.14, b + 0.02, t)); fuerza = 0.92 + 0.16 * ((len(w["texto"]) * 7) % 5) / 4
-        for (v, _), x, y in zip(l, c[:-1], c[1:]): an = max(0.035, (y - x) * 0.62); e = np.exp(-0.5 * np.abs((t - (x + y) / 2 + 0.02) / an) ** 2.4) * ABRE.get(v, 0.7) * (1 if v == "PP" else fuerza); W[v] = np.maximum(W.get(v, 0), e)
-    tot = sum(W.values()) if W else np.zeros(m); cierre = W.get("PP", np.zeros(m))
-    for v in W:
-        if v != "PP": W[v] = W[v] * (1 - 0.92 * np.clip(cierre, 0, 1)) / np.maximum(1, tot)
-    baja = lambda x: alisa(x, X * 0.45).reshape(n, X).mean(1); return {"viseme_" + v: baja(x) for v, x in W.items()}, baja(habla)
+def mueve(w, t):
+    """Una palabra de la voz, `t` segundos más tarde: con lo que se haya medido de ella (`suena`, `fonemas`)."""
+    w = {**w, "ini": w["ini"] + t, "fin": w["fin"] + t}
+    if w.get("suena"): w["suena"] = [x + t for x in w["suena"]]
+    if w.get("fonemas"): w["fonemas"] = [[s, a + t, b + t] for s, a, b in w["fonemas"]]
+    return w
 
 
-def actua(mandos, n, expresiones=(), dichos=(), ojos=None, propia=None, semilla=5, sueltos=None):
+def labios(palabras, n, idioma=""):
+    """{viseme_X: peso por fotograma} y cuánto está hablando (0..1): la boca de herramientas/labios.py, la misma que en los demás estilos. Se calcula a
+    120 por segundo, para que una «p» cierre de verdad."""
+    X = 4; b = LB.boca(palabras, np.arange(n * X) / (FPS * X), idioma); baja = lambda x: alisa(x, X * 0.45).reshape(n, X).mean(1); return {"viseme_" + v: baja(x) for v, x in b["pesos"].items()}, baja(b["habla"])
+
+
+def actua(mandos, n, expresiones=(), dichos=(), ojos=None, propia=None, semilla=5, sueltos=None, idioma="", cortes=()):
     """Los mandos de la cara por fotograma ({mando: valores}) y el cabeceo de quien habla (segundos, grados). `ojos`: hacia dónde miran, en grados,
-    respecto a la cabeza. `propia`: cómo sonríe esta persona. `sueltos`: {mando: valores} que se suman a mano."""
+    respecto a la cabeza. `propia`: cómo sonríe esta persona. `sueltos`: {mando: valores} que se suman a mano. `cortes`: los segundos en que cambia el plano; ninguno
+    empieza en mitad de un parpadeo."""
     az = np.random.default_rng(semilla); t = np.arange(n) / FPS; EX = dict(EXPRESIONES)
     if propia: EX["sonrisa"] = propia
     pide = sorted([(float(q[0]), expresion(q[1]), float(q[2]) if len(q) > 2 else 1.0) for q in expresiones], key=lambda q: q[0])
@@ -118,7 +131,7 @@ def actua(mandos, n, expresiones=(), dichos=(), ojos=None, propia=None, semilla=
         p = suave(t0, t0 + 0.15, t)[:, None]; mi = mi * (1 - p) + np.array(EX[e].get("mira", (0, 0))) * p
     pal = palabras_de(dichos); cab = (t, np.zeros(n))
     if pal:
-        L, hab = labios(pal, n)
+        L, hab = labios(pal, n, idioma)
         for k in W:                                            # hablando, la boca es de las letras; de la expresión queda el gesto de las comisuras
             if k.startswith(BOCA): W[k] = W[k] * (1 - hab * (0.90 if k in ("jawOpen", "mouthFunnel", "mouthPucker") or "Press" in k or "Upper" in k or "Lower" in k else 0.0 if "Smile" in k and pide[0][1] == "neutro" and len(pide) == 1 else 0.30))
         W |= L; W["jawOpen"] = W.get("jawOpen", np.zeros(n)) + 0.20 * L.get("viseme_aa", 0) + 0.12 * L.get("viseme_O", 0) + 0.10 * L.get("viseme_E", 0); [W.__setitem__(k, W.get(k, np.zeros(n)) + 0.16 * (L.get("viseme_aa", 0) + L.get("viseme_E", 0) + 0.6 * L.get("viseme_I", 0))) for k in ("mouthUpperUpLeft", "mouthUpperUpRight")]; fuertes = [w for w in pal if len(w["texto"]) > 5][::2]; g = np.zeros(n); ce = np.zeros(n)
@@ -133,6 +146,7 @@ def actua(mandos, n, expresiones=(), dichos=(), ojos=None, propia=None, semilla=
     v = np.abs(np.gradient(o[:, 0])) + np.abs(np.gradient(o[:, 1])); salta = [i / FPS for i in range(2, n - 2) if v[i] > 0.10 and v[i] == v[max(0, i - 8):i + 9].max()]; pa = []; x = az.uniform(0.8, 2.4)
     while x < n / FPS: pa.append(x); x += az.uniform(1.8, 4.6) if az.random() > 0.12 else 0.32
     pa = sorted([*[q for q in pa if all(abs(q - s) > 0.7 for s in salta)], *salta]); bl = np.zeros(n)
+    for c in cortes: caen = [q for q in pa if c - 0.19 < q < c + 0.33]; pa = sorted([*(q for q in pa if q not in caen), *([c + 0.45] if caen and all(abs(q - c - 0.45) > 0.5 for q in pa if q not in caen) else [])])
     for q in pa: bl = np.maximum(bl, np.where(t < q, suave(q - 0.075, q, t), suave(q + 0.19, q + 0.035, t)))
     for k in ("eyeBlinkLeft", "eyeBlinkRight"): W[k] = np.maximum(np.maximum(W.get(k, np.zeros(n)), baja), bl)
     for k in ("eyeWideLeft", "eyeWideRight"):
@@ -144,16 +158,18 @@ def actua(mandos, n, expresiones=(), dichos=(), ojos=None, propia=None, semilla=
 def escribe(bolsa, W): [curva(bolsa, f'["{k}"]', 0, x, "Cara") for k, x in sorted(W.items())]
 
 
-def interpreta(nombre, rig, mandos, n, plan=None, cuerpo=None, suelo=lambda t, x, y: 0.0, miradas=(), gestos=(), caras=(), dichos=(), sueltos=None, lleva=()):
-    """Todas las indicaciones de una persona, a claves en su esqueleto y en su cara. Sin `plan`, solo la cara. `lleva`: las manos ocupadas. Devuelve lo que hizo el cuerpo."""
-    import json
-
+def interpreta(nombre, rig, mandos, n, plan=None, cuerpo=None, suelo=lambda t, x, y: 0.0, miradas=(), gestos=(), caras=(), dichos=(), sueltos=None, lleva=(), idioma="", cortes=(), faena=None):
+    """Todas las indicaciones de una persona, a claves en su esqueleto y en su cara. Sin `plan`, solo la cara. `lleva`: las manos ocupadas. `faena`: el trabajo que hace (faena.py), que manda sobre el cuerpo.
+    Devuelve lo que hizo el cuerpo."""
     import bpy
     import movimiento as MV
     propia = json.loads(mandos.get("sonrisa", "null")); semilla = MV.semilla_de(nombre); info = None
     if plan is not None:
         if not caras and plan["estilos"]: caras = cara_de({e: w[plan["n0"]:] for e, w in plan["estilos"].items()}, n)
-        _, cab = actua(mandos, n, caras, dichos, None, propia, semilla); base, capas, info = MV.por_capas(plan, cuerpo, suelo=suelo, mira=miradas, gestos=gestos, cabeceo=cab, lleva=lleva); info["bolsa"] = MV.escribe(rig, base, capas, info, nombre)
-    W, _ = actua(mandos, n, caras, dichos, info and info["ojos"], propia, semilla, sueltos); ac = bpy.data.actions.new(f"obra · {nombre} · {mandos.name}"); ra, bolsa = MV.canal(ac, mandos); escribe(bolsa, W); ad = mandos.animation_data or mandos.animation_data_create(); ad.action = ac; ad.action_slot = ra
+        _, cab = actua(mandos, n, caras, dichos, None, propia, semilla, idioma=idioma); base, capas, info = MV.por_capas(plan, cuerpo, suelo=suelo, mira=miradas, gestos=gestos, cabeceo=cab, lleva=lleva)
+        if faena is not None: import faena as FA; base = FA.capas(faena, *base, cuerpo.rodilla, {l: np.array(rig.data.bones["upper_arm_ik_target." + l].head_local) * rig.scale[0] for l in "LR"}); capas, info = {}, {**info, **base[1]}      # el tronco, los brazos y los pies los lleva el trabajo
+        info["bolsa"] = MV.escribe(rig, base, capas, info, nombre)
+    W, _ = actua(mandos, n, caras, dichos, info and info["ojos"], propia, semilla, sueltos, idioma, cortes); ac = bpy.data.actions.new(f"obra · {nombre} · {mandos.name}"); ra, bolsa = MV.canal(ac, mandos); escribe(bolsa, W); ad = mandos.animation_data or mandos.animation_data_create(); ad.action = ac; ad.action_slot = ra
+    if dichos: esc = bpy.context.scene; esc["dichos"] = json.dumps({**json.loads(esc.get("dichos", "{}")), nombre: {"mandos": mandos.name, "idioma": idioma, "palabras": palabras_de(dichos)}}, ensure_ascii=False)      # en la escena: lo enlazado no guarda propiedades nuevas
     if info: print(f"ACTÚA {nombre}: {info['fase'][-1] - info['fase'][0]:.1f} ciclos, hasta {info['v'].max():.1f} m/s, piernas al {100 * info['estira'].max():.0f} %")
     return info

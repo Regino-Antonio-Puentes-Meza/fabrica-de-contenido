@@ -48,6 +48,9 @@ duración u otro contenido, **mandan las de `formatos.py`**, y lo que se cuenta 
   a tamaño completo, solo para una duda concreta); **`motor/API.md` no se lee entero dos veces** (búscalo con Grep); lo que
   acabas de escribir no se relee; y un subagente solo cuando el trabajo es grande y de verdad se puede hacer a la vez: uno
   nuevo empieza de cero y vuelve a leerlo todo.
+- **Los personajes principales.** Si tu carta trae «Personajes principales» (`principales` en `V/encargo.json`), salen ellos y
+  no otros parecidos: con el pelo, la piel y los colores que dice la carta en todos los planos. La ropa puede cambiar. Si dice que
+  no lleva ninguno, no salen: a la gente te la inventas a partir de la idea.
 - **Lo aprendido.** Si tu carta trae «Lo aprendido en los vídeos anteriores», son atajos que ya funcionaron aquí: léelos antes
   de la puerta 1. Y antes de levantar un plató o montar un acto, mira la biblioteca (`python herramientas/aprendizaje.py
   buscar <palabra>`): copiar una pieza que ya pasó la crítica y adaptarla ahorra mucho de la puerta 5. Cómo, en la skill
@@ -96,6 +99,8 @@ otro lado o se cambia, y se dice en el informe), o el hecho central tiene una so
    antes, sin `voces`, es de narrador. **Las expresiones** (sorpresa, risa, duda…) se marcan en la etiqueta,
    `[LUCÍA · sorpresa]`, y la risa también dentro de la frase, `[risa]` (`formato/CONTENIDOS.md` § Expresiones); un narrador
    también puede marcarlas (`[NARRADOR · duda]`). Solo valen las de la casa.
+   **Si hablan personajes, `V/personajes.json`** dice quién es cada uno (sexo, edad, papel y carácter): de ahí sale su voz, de
+   mujer o de hombre, en la puerta 3. De los principales, solo el papel (`formato/CONTENIDOS.md` § Varios personajes).
 5. `V/guion.md`: los tres ganchos y por qué ganó uno, el guion con su tramo al lado de cada frase (gancho, situación, burla,
    escalada, pregunta, mecanismo, remate) y la cuenta de palabras (`wc -w V/guion.txt`: se cuenta con la orden, no a ojo).
 6. Llama al **`verificador`** con el nombre del vídeo y aplica sus correcciones (`V/verificacion.md`).
@@ -110,15 +115,16 @@ tramo de su guía); la última frase no es el remate; o el verificador dice «no
 ```bash
 python herramientas/voz.py V --idioma <el del encargo>        # la voz de la casa de ese acento (o --voz <nombre>: voz.py voces;
                                                              # fuera de es-ES, es-MX y en: python herramientas/idiomas.py voces <acento>)
-# un encargo de diálogo: el reparto (`voces` del encargo) lo toma voz.py solo, sin --voz. Si nombraste tú a un personaje que
-# el encargo dejaba sin nombre, di su voz: --voces marcos=alonso. Sin eso, las voces sin nombre van por orden de aparición
+# un encargo de diálogo: voz.py toma solo el reparto del encargo (sin --voz) y le busca voz a quien no la tenga, según lo que
+# dice de él V/personajes.json. Antes de grabar, míralo: --solo-reparto dice quién lleva cuál y por qué. Otra: --voces marcos=alonso
 # un encargo de narrador con varias voces de antes (solo `voz`): --voz con la 1.ª
-# deja V/voz/turnos.json: el `habla` de cada personaje, para pegarlo en sus `actores` (los tramos de palabras ya vienen hechos),
-# y `emociones`: las expresiones del guion ([LUCÍA · sorpresa]) con su palabra, su cara y su efecto, para las `acciones`
+# deja en palabras.json quién dice cada palabra (`quien`): en la escena, cada boca sigue sola las suyas. Y en V/voz/turnos.json,
+# de qué palabra a qué palabra va cada turno y `emociones`: las expresiones del guion ([LUCÍA · sorpresa]) con su palabra, su cara y su efecto
 ```
 
 En un diálogo, `voz.py` **sale con 4 sin grabar ni gastar** si una voz del reparto no habla en el guion (o si el guion no
-lleva etiquetas): se arregla el guion (puerta 2) y se vuelve a lanzar. Los avisos (un personaje que habla una sola vez, un
+lleva etiquetas): se arregla el guion (puerta 2) y se vuelve a lanzar. **Sale con 5**, también sin gastar, si una voz no es
+del sexo de quien la lleva o no se sabe cuál es el de alguien: se arregla en `V/personajes.json` o con `--voces`. Los avisos (un personaje que habla una sola vez, un
 narrador que se come el diálogo) no paran, pero se arreglan si el guion lo permite.
 
 Dice cuántas palabras, a qué ritmo y cuánto dura. `V/voz/palabras.json` es la marca de tiempo de cada palabra
@@ -131,6 +137,8 @@ Dice cuántas palabras, a qué ritmo y cuánto dura. `V/voz/palabras.json` es la
   voz se pasa por poco, la acelera lo justo sin cambiar el tono y lo dice; si se pasa más, **sale con error, no escribe
   `voz.wav` ni `palabras.json`**, y dice cuántas palabras quitar: se quitan del guion (una frase de la escalada, casi
   siempre) y se locuta otra vez. Si dura menos que su mínimo (55 s en el de siempre), se añade una frase. No se toca la velocidad a mano.
+- Antes de grabar echa la cuenta con lo que corre cada voz que ya conoce: si el guion no va a caber, **sale con 3 sin grabar ni gastar** y
+  dice cuántas palabras quitar. `--solo-reparto` lo dice también, con quién lleva cada voz.
 - Si la herramienta tuvo que apretar más de x1,2 (lo dice), la voz va a sonar atropellada: quita una frase o prueba otra voz
   de la casa.
 - Volver a apretar (`--pps`, `--pausa-max`) no gasta crédito y **cambia todos los segundos, pero no los índices**; cambiar
@@ -152,7 +160,10 @@ Reglas (biblia § 5):
 - **De 5 a 8 platós**; se vuelve a un plató cuando la historia vuelve a ese sitio. Al menos **dos cambios de luz** con sentido.
 - Cada plano enseña **lo que dice su frase**, con el objeto del chiste en el centro. Si una frase no se puede dibujar, se
   cambia la frase.
-- En cada plano se mueve algo, y la cara de quien sale dice lo que siente. Quién habla cuando hay una frase de personaje.
+- **Si la gente va en un vehículo**, uno de los primeros planos lo enseña entero, por fuera y en marcha, y la cámara se acerca de lejos a cerca hasta ellos, sin cortar. Si solo se
+  ve por dentro, no parece que vayan a ningún sitio.
+- En cada plano se mueve algo, y la cara de quien sale dice lo que siente. Quién habla cuando hay una frase de personaje:
+  se le ve la boca, así que ni de espaldas, ni de perfil, ni lejos (o el plano es, a propósito, de quien escucha).
 - Cómo se pasa de un plano al siguiente (corte, seguir un objeto, barrido, fundido, destello) y dónde va cada efecto de
   sonido (en qué palabra).
 - Deja libre la franja de los subtítulos (en vertical, del 62 al 78 % de la altura; en otra forma, alrededor de la `y` que da
@@ -171,6 +182,8 @@ Al final de `planos.md`:
   protagonista, un color que no lleve nadie más ni domine ningún plató.
 - **Los actos**: los planos, repartidos en **cuatro o cinco bloques seguidos** de tamaño parecido (el gancho y la situación;
   la burla; la escalada; el mecanismo; el remate), cada uno con su nombre (`acto1`…) y sus números de plano.
+
+Con un diálogo, `python herramientas/labios.py V --plan` lee la tabla y avisa de a quién no se le verá la boca al hablar.
 
 **No pasa si**: hay menos planos que el mínimo de tu vídeo, alguna palabra sin plano, un tramo de más de 5 s sin cambio de imagen o un solo ánimo
 de luz en todo el vídeo.
@@ -220,7 +233,12 @@ python herramientas/fotos.py V --tiempos                  # cuántos planos hay 
 python herramientas/fotos.py V --planos --nombre todos    # una foto a mitad de cada plano, y su hoja
 python herramientas/fotos.py V --de 0 --a 3.5 --fps 8 --nombre gancho     # el gancho, casi fotograma a fotograma
 python herramientas/fotos.py V --comprobar                # la puerta del motor: tiene que pasar
+python herramientas/labios.py V                           # los labios, contra la voz y el sonido: tiene que pasar (no pinta nada)
 ```
+
+`labios.py` falla si alguien mueve la boca con la frase de otro, si habla y no la mueve, o si va más de 2 fotogramas antes o
+después de la voz. Lo que falla casi siempre: `escena/palabras.json` es de una voz anterior (cópiala otra vez), un `habla: true` de más,
+o un actor que no se llama como su etiqueta del guion (`quien`, en `reparto.js`).
 
 Mira la hoja de todos los planos y cada plano dudoso a tamaño completo, con la lista de abajo. Y lo que solo se ve con
 todo junto: que el paso de un acto al siguiente no salte (un personaje que cambia de sitio o de ropa, una luz que no
@@ -236,7 +254,7 @@ fichero del acto; un acto entero que no funciona vuelve a su montador con lo que
 - La tinta negra dibuja el mundo; ningún plano de color liso sin nada.
 - El subtítulo se lee, dice la palabra que toca y no tapa una cara.
 
-**No pasa si**: `--comprobar` falla, hay menos planos que el mínimo de tu vídeo o alguno de más de 5 s, o queda algún plano que no pasa esa lista.
+**No pasa si**: `--comprobar` o `labios.py` fallan, hay menos planos que el mínimo de tu vídeo o alguno de más de 5 s, o queda algún plano que no pasa esa lista.
 
 ## Puerta 6 · El sonido (deja `V/sonido.json` y `V/audio/mezcla.wav`)
 
@@ -258,7 +276,7 @@ python herramientas/hoja.py V/renders/<nombre>.mp4 --fps 2 -o V/renders/hojas
    imagen casi cada segundo?, ¿algún tramo se queda quieto?, ¿la luz acompaña a la historia?
 2. **Tres críticos a la vez** (un solo mensaje), cada uno con el nombre del vídeo, el fichero (`renders/<nombre>.mp4`), su
    enfoque y la vuelta (`vuelta 1`): `guion` (gancho, guion y ritmo), `imagen` (personajes, platós, luz, cámara y
-   subtítulos) y `tecnico` (fallos, sincronía y sonido). Cada uno deja `V/critica-<enfoque>.json` con su `vuelta`.
+   subtítulos) y `tecnico` (fallos, sincronía, labios y sonido). Cada uno deja `V/critica-<enfoque>.json` con su `vuelta`.
 3. Junta sus cambios en una sola lista, de lo que más espectadores salva a lo que menos, sin repetidos, y **aplícalos tú**,
    acto por acto: son retoques (un encuadre, un tiempo, una expresión, un efecto de sonido) sobre ficheros que ya existen,
    y un subagente por acto cuesta diez veces más que hacerlos tú. Los de sonido van a `V/sonido.json` y se vuelve a pasar
@@ -281,7 +299,7 @@ de la máquina, se pide otra vez, una vez), o la última crítica de algún enfo
 ```bash
 python herramientas/manos.py render V                # el render final (primer plano, timeout 2400000)
 python herramientas/mezcla.py V                      # la mezcla y el máster
-python herramientas/hoja.py qa V/renders/<nombre>.mp4     # el control de calidad: tiene que pasar
+python herramientas/hoja.py qa V/renders/<nombre>.mp4     # el control de calidad, labios incluidos: tiene que pasar
 python herramientas/hoja.py V/renders/<nombre>.mp4 --fps 2 -o V/renders/hojas
 python herramientas/manos.py limpiar                 # ninguna máquina se queda viva
 ```

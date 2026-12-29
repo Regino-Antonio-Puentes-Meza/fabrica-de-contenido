@@ -18,8 +18,8 @@ def modulo(nombre, *palabras):
 
 # de cada tipo de escenario, los módulos que lo forman si el JSON no dice otros; y si es bajo techo (la lluvia se queda fuera)
 TIPOS.update({"tunel_construccion": (["tunel_base", "terreno_obra"], "tierra"), "obra": (["terreno_obra", "edificio_obra", "andamios"], "tierra"), "via": (["urbano"], "asfalto"), "urbano": (["urbano"], "asfalto"), "interior": (["interior"], "interior"),
-              "bosque": (["bosque"], "hierba"), "naturaleza": (["bosque"], "hierba"), "industrial": (["industrial", "tubos_industriales"], "hormigon"), "vacio": ([], "hormigon")})
-SINONIMOS = {"tunel": "tunel_construccion", "calle": "via", "ciudad": "via", "carretera": "via", "casa": "interior", "habitacion": "interior", "oficina": "interior", "selva": "bosque", "campo": "bosque", "fabrica": "industrial", "nave": "industrial", "zona_industrial": "industrial", "construccion": "obra", "zona_de_construccion": "obra", "zona_construccion": "obra"}
+              "bosque": (["bosque"], "hierba"), "huerto": (["huerto"], "tierra"), "naturaleza": (["bosque"], "hierba"), "industrial": (["industrial", "tubos_industriales"], "hormigon"), "vacio": ([], "hormigon")})
+SINONIMOS = {"huerta": "huerto", "parcela": "huerto", "tunel": "tunel_construccion", "calle": "via", "ciudad": "via", "carretera": "via", "casa": "interior", "habitacion": "interior", "oficina": "interior", "selva": "bosque", "campo": "bosque", "fabrica": "industrial", "nave": "industrial", "zona_industrial": "industrial", "construccion": "obra", "zona_de_construccion": "obra", "zona_construccion": "obra"}
 
 
 def _hormigon(): return material("Hormigón", "#9b9890", 0.88, relieve=0.35, escala=5, desgaste=0.35)
@@ -112,6 +112,18 @@ def vehiculos_aparcados(c, S):
 
 @modulo("bosque", "naturaleza", "selva", "arboles")
 def bosque(c, S): campo(c, S.az); S.suelo_propio = True; [S.pon(n, p, g, e) for n, p, g, e in (("pino", (-4.2, 5.0), 0, 1.1), ("arbol", (4.4, 4.6), 40, 1), ("roca", (2.6, 1.6), 30, 0.7), ("pino", (6.6, 3.0), 80, 0.9))]
+
+
+@modulo("huerto", "huerta", "parcela")
+def huerto(c, S):
+    """Un trozo de tierra sin sembrar: una cerca de madera al fondo, con hierba alta al pie, árboles detrás y alguna piedra. El suelo es el que diga `superficie`."""
+    import generadores as GE
+    M = material("Madera de cerca", "#8a6a48", 0.85, relieve=0.5, escala=14, desgaste=0.3); y = 5.2; x = np.arange(-9.0, 9.1, 1.8); h = S.az.normal(0, 0.03, len(x)); g = S.az.normal(0, 1.6, (len(x), 2))
+    for i, a in enumerate(x): cilindro("Poste de cerca", c, 0.055, 1.35, (a, y + 0.25 * np.sin(a * 0.35), 0.50 + h[i]), M, (g[i, 0], g[i, 1], 0), 10)
+    for z in (0.42, 0.82): tubo("Larguero", c, [(a, y - 0.06 + 0.25 * np.sin(a * 0.35), z + 1.5 * h[i] + 0.02 * np.sin(3 * a)) for i, a in enumerate(x)], 0.034, M, 8)
+    S.llano += [(a, y, 1.0) for a in x]; b = np.linspace(-9.4, 9.4, 60); o = malla("Al pie de la cerca", [(a, y + 0.25 * np.sin(a * 0.35) + s * (0.22 + 0.10 * np.sin(2.3 * a)), -0.012) for s in (-1, 1) for a in b], [(i, i + 1, 61 + i, 60 + i) for i in range(59)], c, mats=[material("Hierba seca", "#7d8a48", 0.9)]); GE.reparte(o, GE.mata(c, "Mata de la cerca", 0.42, 20, ("#7f9a45", "#a39a55"), S.az), 26.0, (0.5, 1.25), junto=False)
+    for p, h, k in (((-4.8, 8.4), 5.2, "#5d7f34"), ((3.4, 7.8), 6.0, "#6b8a3a"), ((-9.0, 10.5), 6.6, "#4d7030"), ((8.4, 9.6), 5.6, "#587a35"), ((-0.6, 12.0), 7.0, "#4f7332")): S.sitios.c.append((*p, 1.2)); S.llano.append((*p, 0.8)); GE.arbol(c, (*p, 0.0), h, np.random.default_rng(int(1000 + 10 * p[0])), k)
+    for n, p, g, e in (("roca", (-3.6, 3.4), 30, 0.55), ("roca", (4.4, 3.0), 110, 0.7)): S.pon(n, p, g, e)
 
 
 @modulo("interior", "casa", "habitacion", "oficina")

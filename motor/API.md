@@ -56,6 +56,7 @@ crearCorto({
   calidad: 'alta',              // 'baja' se elige sola en un Chrome sin tarjeta (mismo encuadre y colores)
   acabado: 'pulido',            // el de por defecto; 'clasico' es el de antes del 27-12-2026, píxel a píxel (ver § 11)
   estilo: '2d',                 // '3d': personajes 3D (§ 5b); 'detallado': personas y animales modelados (§ 5c); por defecto, las tarjetas de siempre
+  labios: 'letras',             // la boca sigue las letras de cada palabra (§ 5); 'antes', se abre y se cierra sin más, como antes del 28-12-2026
 });
 ```
 
@@ -169,8 +170,13 @@ actores: {
   `espaldas`, `agachado`, `escala`, `visible`, `inclinacion` (grados), `cara: [x, y]` (−1..1: hacia dónde mira dentro de la
   cabeza; **relativa a hacia dónde mira el personaje**: `x` positivo es hacia delante, hacia su `mira`, y `y` positivo es
   arriba), `miraA: 'otroActor'` (se vuelve y mira hacia él).
-- `habla`: `true` (todo el plano), `['p3', 'p9f']` o varios tramos `[['p3', 'p5f'], ['p8', 'p9f']]`. La boca se mueve solo
-  mientras suena una palabra.
+- **Quién mueve la boca.** En un diálogo, nadie tiene que decirlo: `palabras.json` trae de quién es cada palabra (`quien`) y el actor que
+  se llama así sigue las suyas, y solo las suyas. Si se llama de otra manera (la misma persona de niña), `quien: 'lucia'` en su ficha del
+  reparto. Con un solo narrador, el que le imita lleva `habla`: `true` (todo el plano), `['p3', 'p9f']` o varios tramos `[['p3', 'p5f'],
+  ['p8', 'p9f']]`. `habla: false`, callado a propósito (se oye lo que piensa).
+- **Qué hace la boca**: la forma de cada letra, en cualquier alfabeto (`src/boca.js`, la única tabla de la fábrica; el idioma sale del `data-idioma` de
+  `index.html`). La «p», la «b» y la «m» juntan los labios, y donde la voz calla la boca se queda quieta. `python herramientas/labios.py <vídeo>` comprueba
+  que va con la voz.
 - `acciones` (cada una con su `t`): `expresion`, `pose`, `mira`, `gira: true` (media vuelta), `objeto`, `mano`, `espaldas`,
   `visible`, `cara`, `miraA`, `escala`, `inclinacion`, `en` (lo coloca de golpe), `anda` (+ `dur` o `vel`; corre si va rápido),
   `salta: altura` (+ `dur`), `agacha: true | false`, `cae: true | 'atras'`, `levanta: true`, `tiembla: true` (+ `dur`), `bote: true`.
@@ -208,7 +214,7 @@ con las mismas fichas de actor; cómo se planifica un vídeo así, en la skill `
 
 - **Reparto**: `{ modelo: 'lola' | 'mateo' | 'amara' | 'bruno' | 'rosa' | 'ramon' | 'lucia' | 'leo' }` o `{ animal: 'perro' | 'gato' | 'pajaro' }`, obligatorio.
   Colores: `piel`, `colorPelo`, `colorCejas`, `ojos`, `labios`, `ropa: { color }` (arriba) y `piernas` (abajo). `altura`, en metros, si no es la suya.
-- **Todo lo de § 5b sobre `mira` en grados, `miraA` y andar** vale igual. `habla` mueve la boca con las letras de la palabra.
+- **Todo lo de § 5b sobre `mira` en grados, `miraA` y andar** vale igual. Al hablar, los labios, la mandíbula y la lengua hacen cada letra. Un animal sin voz ladra con `habla`.
 - **Estado inicial**: `postura` (`pie`, `cuclillas`, `sentado`, `suelo`, `rodillas`, `tumbado`, `bocabajo`) y `asiento` (metros).
 - **Acciones de cuerpo**, solo aquí:
 

@@ -21,13 +21,16 @@ Te dicen: el vídeo (`videos/<nombre>/`, `V`), el nombre de tu acto y sus planos
 
 **`V/escena/actos/<acto>.js`**: `export default [ {plano}, {plano}, … ];`, los planos de tu acto por orden.
 
-- **Los tiempos, siempre por palabra** (`de: 'p46'`, `t: 'p50'`, `habla: ['p65', 'p76f']`), los del plan. Nunca segundos a
+- **Los tiempos, siempre por palabra** (`de: 'p46'`, `t: 'p50'`), los del plan. Nunca segundos a
   mano, salvo desfases (`'p50+0.2'`). Tu primer plano empieza en la palabra que dice el plan; tu último plano acaba donde
   empieza el acto siguiente.
 - Cada plano enseña **lo que dice su frase**, con el objeto del chiste a la vista. Los «golpes» del plan (un cambio de
   imagen dentro del plano) son una clave de cámara nueva o una acción de un actor en su palabra.
 - **Nada quieto**: toda parada lleva su `empuje`, y en cada plano alguien reacciona (una expresión que cambia, un efecto, un
-  gesto) en la palabra que toca. Quien dice una frase, con `habla`.
+  gesto) en la palabra que toca.
+- **Las bocas.** Si las palabras de `V/escena/palabras.json` llevan `quien` (un diálogo), cada actor que se llame así mueve la boca
+  solo con las suyas: no pongas `habla` a nadie. Con un solo narrador, `habla` lo lleva quien le imita en esa frase, y nadie más. A quien
+  habla se le ve la cara. Al acabar, `python herramientas/labios.py videos/<nombre>`: lo que diga de tus planos, lo arreglas tú.
 - **Las expresiones del guion**: si `V/voz/turnos.json` trae `emociones`, cada una que caiga en tu acto va en el actor que
   habla, en su palabra: `acciones: [{ t: 'p31', expresion: 'sorpresa' }]` (su `cara`) y, si trae `efecto`, ese efecto junto
   a su cabeza en la misma palabra (`efectos: [{ tipo: 'exclamacion', … t: 'p31' }]`). Quien escucha reacciona con una cara
@@ -70,6 +73,20 @@ arreglando); si a la tercera sigue igual, dilo en tu mensaje final y sigue con l
 Nunca `cat > fichero` sin su `<<'EOF'` (para crear o vaciar uno, `: > fichero`). Nunca `while pgrep -f …` para esperar
 a algo que lanzaste en esa misma orden (la orden se encuentra a sí misma y no acaba nunca): lo que va por detrás con `&`
 se espera con `wait`, o se lanza en primer plano.
+
+## En un vídeo «3D realista»
+
+Si `V/encargo.json` dice `"estilo": "realista"`, tu acto lo pinta Blender y no hay `reparto.js` ni motor de dibujos. Lee la skill `estilo-realista`
+y, de `motor/taller/estudio/`, `OBRAS.md` (o `ESCENAS.md`, si el plan pide un JSON) y la cabecera de `encuadre.py`; no `motor/API.md`. Dejas
+**`V/escena/actos/<acto>.py`** (o `.json`). El reparto (`reparto.json`), los actos (`historia.json`) y los platós de `platos/` no los cambias.
+
+- Los tiempos, por palabra: `"p14"`, `"p14f"`, `"p14+0.2"`. Lo que dice cada uno, su boca y su expresión llegan solos: tú pones qué se ve, quién hace qué
+  con el cuerpo y las reacciones de quien escucha.
+- Los cortes del plan van en `ob.planos` (o `camara.planos`), cada uno en su palabra.
+- Se comprueba con `python herramientas/realista.py monta videos/<nombre> <acto>` (lee sus avisos: pies, choques, bocas que no se ven) y
+  `python herramientas/realista.py fotos videos/<nombre> <acto> --nombre <acto>`; un movimiento, con `--de`, `--a` y `--fps 6`. Después,
+  `python herramientas/labios.py videos/<nombre>`. Solo hay un Blender a la vez: si otro está montando, el tuyo espera su turno.
+- Tres vueltas de fotos como mucho. No pidas el render: lo pide el director con todos los actos juntos.
 
 ## Tu mensaje final (menos de 200 palabras)
 

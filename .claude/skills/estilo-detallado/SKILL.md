@@ -70,7 +70,8 @@ El pájaro **vuela** si `anda` sale de lo alto o llega a lo alto (`anda: [1, 0.7
 ## La cara
 
 Las expresiones son las mismas y se leen de lejos y de cerca; al hablar, la boca hace las letras de cada palabra. Aprovéchalo: al
-menos un **primer plano** (`plano: 'cara'`) por escena, en la frase que importa. A los niños, la cámara a su altura.
+menos un **primer plano** (`plano: 'cara'`) por escena, en la frase que importa. Las cabezas son de tamaño natural, más pequeñas que las
+del dibujo: desde un plano `conjunto`, a quien habla ya no se le ve la boca. A los niños, la cámara a su altura.
 
 ## Las fotos (puerta 5)
 

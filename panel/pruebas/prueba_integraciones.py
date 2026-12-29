@@ -1,7 +1,7 @@
 """    python panel/pruebas/prueba_integraciones.py
 
-Los contratos de integraciones/ (sobre una copia de la fábrica): que el registro encuentra los proveedores de render (hoy,
-HyperFrames) y ningún publicador todavía; que lo que una integración dice que admite se cumple; que la estimación crece
+Los contratos de integraciones/ (sobre una copia de la fábrica): que el registro encuentra los proveedores de render
+(HyperFrames y Blender; el render de Blender, en prueba_realista) y ningún publicador todavía; que lo que una integración dice que admite se cumple; que la estimación crece
 con la duración y los píxeles; que una integración mal hecha no se carga a medias; y las reglas de la cola de publicación
 (nunca se sube dos veces algo que pudo publicarse). Sin red, sin máquinas."""
 import json
@@ -26,7 +26,7 @@ def comprueba(que: str, ok: bool, detalle: object = "") -> None:
 T = Path(tempfile.mkdtemp(prefix="fabrica-integraciones-"))
 R = T / "fabrica"
 shutil.copytree(ORIGEN, R, ignore=shutil.ignore_patterns(".git", "videos", "node_modules", "datos", "__pycache__", "sonidos", "biblioteca"))
-ENV = {**os.environ, "HOME": str(T), "USERPROFILE": str(T), "PYTHONUTF8": "1", "FABRICA_SIN_MAQUINAS": "1"}
+ENV = {**os.environ, "HOME": str(T), "USERPROFILE": str(T), "PYTHONUTF8": "1", "FABRICA_SIN_MAQUINAS": "1", "NOCTURNO_DATOS": str(T / "datos"), "FABRICA_BLENDER": str(T / "no-hay")}
 
 
 def corre(codigo: str) -> dict:
@@ -41,9 +41,13 @@ def corre(codigo: str) -> dict:
 try:
     d = corre("""from integraciones import registro
 r, p = registro('render'), registro('publicadores')
-h = r['hyperframes']()
-print(json.dumps({'render': list(r), 'publicadores': list(p), 'admite': [h.admite(1080, 1920, 58), h.admite(3840, 2160, 30), h.admite(1080, 1080, 600)]}))""")
-    comprueba("el registro encuentra HyperFrames como proveedor de render", d.get("render") == ["hyperframes"], d)
+h, b = r['hyperframes'](), r['blender']()
+sys.path.insert(0, 'herramientas'); import formatos
+print(json.dumps({'render': sorted(r), 'publicadores': list(p), 'admite': [h.admite(1080, 1920, 58), h.admite(3840, 2160, 30), h.admite(1080, 1080, 600)],
+                  'pintan': sorted(e for x in r.values() for e in x.estilos), 'estilos': sorted(formatos.ESTILOS), 'blender': [b.admite(1080, 1920, 58), *b.listo()]}))""")
+    comprueba("el registro encuentra los dos proveedores de render, HyperFrames y Blender", d.get("render") == ["blender", "hyperframes"], d)
+    comprueba("cada estilo lo pinta uno, y solo uno", bool(d.get("estilos")) and d["pintan"] == d["estilos"], d)
+    comprueba("sin Blender en la máquina, el suyo dice que no está listo, y por qué", (d.get("blender") or [])[:2] == ["", False] and "Blender" in d["blender"][2], d)
     comprueba("y ningún publicador todavía (solo el contrato)", d.get("publicadores") == [], d)
     a = d.get("admite") or ["?", "", ""]
     comprueba("admite un short vertical, y dice por qué no un 4K ni 10 minutos", a[0] == "" and "1920" in a[1] and "180" in a[2], a)
@@ -67,6 +71,19 @@ print(json.dumps(salida))"""
         comprueba("un cuarto de píxeles, un cuarto", abs(d["pequeno"][1] * 4 - d["corto"][1]) < 0.11, d)
         comprueba("la cota sale del precio máximo de manos.py por el factor de la factura (unos 3 céntimos un short)",
                   0.02 <= d["corto"][0] <= 0.05, d["corto"])
+
+    d = corre("""import formatos
+from pathlib import Path
+from integraciones.render.blender import Blender
+b, salida = Blender(), {}
+for nombre, e in {'corto': {}, 'medio': {'duracion_objetivo': 29}, 'fuera': {'pintar': 'maquinas'}}.items():
+    v = Path('videos') / ('r-' + nombre); v.mkdir(parents=True, exist_ok=True)
+    (v / 'encargo.json').write_text(json.dumps({'estilo': 'realista', 'duracion_objetivo': 58, **e}), encoding='utf-8')
+    x = b.estima(v); salida[nombre] = [x.dolares, x.minutos, x.nota]
+print(json.dumps(salida))""".replace("import formatos", "sys.path.insert(0, 'herramientas'); import formatos", 1))
+    comprueba("pintar con Blender en este equipo no cuesta dinero, y son horas", "corto" in d and d["corto"][0] == 0 and d["corto"][1] > 300 and "a ojo" in d["corto"][2], d)
+    comprueba("la mitad de vídeo, la mitad de tiempo", "medio" in d and abs(d["medio"][1] * 2 - d["corto"][1]) < 0.3, d)
+    comprueba("en máquinas alquiladas cuesta menos de un dólar, y son minutos", "fuera" in d and 0.2 < d["fuera"][0] < 1 and 5 < d["fuera"][1] < 20 and "10 máquinas" in d["fuera"][2], d)
 
     # una integración mal hecha
     mala = R / "integraciones" / "publicadores" / "youtube.py"

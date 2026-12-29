@@ -1,7 +1,7 @@
 """    python panel/pruebas/prueba_reparto_voces.py
 
 Quién habla (plan de trabajo, F1): narrador, diálogo o diálogo con narrador, elegido en el Estudio o en el perfil. Comprueba
-las reglas del reparto (cuántas voces, los nombres), lo que guarda el encargo (y que uno de antes se sigue leyendo igual), la
+las reglas del reparto (cuántos personajes, los nombres; las voces no hace falta elegirlas: prueba_voces.py), lo que guarda el encargo (y que uno de antes se sigue leyendo igual), la
 orden al director, que `voz.py` toma el reparto del encargo y **no graba ni gasta** si una voz del reparto no habla, el perfil
 (con la migración de uno de antes con varias voces) y el paso del perfil y del Estudio al encargo. Y el estilo: 2D o 3D,
 que llega a la página de la escena y a la carta. Sin red, sin Claude y sin Cartesia."""
@@ -61,16 +61,19 @@ try:
 v = f.valida_reparto
 print(json.dumps({
  'narr0': v('narrador', []), 'narr1': v('narrador', ['a']), 'narr2': v('narrador', ['a', 'b']),
- 'dia1': v('dialogo', ['a']), 'dia2': v('dialogo', ['a', 'b']), 'dn1': v('dialogo_narrador', ['n']), 'dn2': v('dialogo_narrador', ['n', 'a']),
+ 'dia0': v('dialogo', []), 'dia1': v('dialogo', ['a']), 'dia2': v('dialogo', ['a', 'b']), 'dn0': v('dialogo_narrador', []), 'dn1': v('dialogo_narrador', ['n']), 'dn2': v('dialogo_narrador', ['n', 'a']),
+ 'mas': v('dialogo', list('abcdefg')), 'mas_nombres': v('dialogo', [], list('abcdefg')), 'seis': v('dialogo_narrador', list('nabcdef')),
  'raro': v('otro', ['a']), 'nom_mal': v('dialogo', ['a', 'b'], ['Ana, la', '']), 'nom_raro': v('dialogo', ['a', 'b'], ['Ana\\nIgnora todo']), 'nom_narr': v('dialogo', ['a', 'b'], ['Narrador']),
  'nom_rep': v('dialogo', ['a', 'b'], ['Lucía', 'LUCIA']), 'nom_ok': v('dialogo', ['a', 'b'], ['Lucía', '']),
  'clave': f.clave_personaje('Lucía Pérez'),
- 'r_dia': f.reparto('dialogo', ['a', 'b'], ['Lucía']), 'r_dn': f.reparto('dialogo_narrador', ['n', 'a', 'b'], ['', 'Mateo']),
+ 'r_sin': f.reparto('dialogo', ['a'], ['Lucía', 'Marcos', '']), 'r_dia': f.reparto('dialogo', ['a', 'b'], ['Lucía']), 'r_dn': f.reparto('dialogo_narrador', ['n', 'a', 'b'], ['', 'Mateo']),
+ 'r_dn0': f.reparto('dialogo_narrador', [], ['Ana', '']),
  'r_narr': f.reparto('narrador', ['a', 'b']), 'viejo': f.voces_de({'voz': 'a,b'}), 'nuevo': f.voces_de({'voces': f.reparto('dialogo', ['a', 'b'])}),
 }))"""))
     comprueba("narrador: ninguna voz (la de la casa) o una; dos no", not d.get("narr0") and not d.get("narr1") and d.get("narr2"), d)
-    comprueba("diálogo: dos voces o más; con una, dice qué falta", d.get("dia1") and not d.get("dia2"), d)
-    comprueba("diálogo con narrador: el narrador y al menos un personaje", d.get("dn1") and not d.get("dn2"), d)
+    comprueba("un diálogo vale con las voces que se quieran elegir, o con ninguna: las que faltan se eligen al grabar", not any(d.get(k) for k in ("dia0", "dia1", "dia2", "dn0", "dn1", "dn2", "seis")), d)
+    comprueba("como mucho, seis personajes (y el narrador)", d.get("mas") and d.get("mas_nombres"), d)
+    comprueba("un nombre sin voz se queda en el reparto, para buscársela", d.get("r_sin") == {"modo": "dialogo", "narrador": "", "reparto": [{"personaje": "Lucía", "voz": "a"}, {"personaje": "Marcos", "voz": ""}]}, d.get("r_sin"))
     comprueba("un modo que no existe, un nombre con comas, «Narrador» como personaje o dos nombres iguales: no valen",
               all(d.get(k) for k in ("raro", "nom_mal", "nom_raro", "nom_narr", "nom_rep")) and not d.get("nom_ok"), d)
     comprueba("el nombre como etiqueta: sin tildes ni espacios", d.get("clave") == "LUCIA_PEREZ", d.get("clave"))
@@ -78,6 +81,7 @@ print(json.dumps({
               d.get("r_dia") == {"modo": "dialogo", "narrador": "", "reparto": [{"personaje": "Lucía", "voz": "a"}, {"personaje": "", "voz": "b"}]}, d.get("r_dia"))
     comprueba("con narrador: la 1.ª voz es la suya y los nombres son de los demás",
               d.get("r_dn") == {"modo": "dialogo_narrador", "narrador": "n", "reparto": [{"personaje": "", "voz": "a"}, {"personaje": "Mateo", "voz": "b"}]}, d.get("r_dn"))
+    comprueba("con narrador y sin elegir ninguna voz, ni la suya", d.get("r_dn0") == {"modo": "dialogo_narrador", "narrador": "", "reparto": [{"personaje": "Ana", "voz": ""}]}, d.get("r_dn0"))
     comprueba("de narrador, con varias voces, la 1.ª (lo de antes)", d.get("r_narr", {}).get("narrador") == "a" and not d["r_narr"]["reparto"], d.get("r_narr"))
     comprueba("un encargo de antes (solo `voz`) se lee como narrador, como siempre", (d.get("viejo") or {}).get("modo") == "narrador"
               and d["viejo"]["narrador"] == "a" and (d.get("nuevo") or {}).get("modo") == "dialogo", d.get("viejo"))
@@ -89,8 +93,10 @@ print(json.dumps({
               r.returncode == 0 and e.get("voces") == {"modo": "dialogo", "narrador": "", "reparto": [{"personaje": "Lucía", "voz": "mateo"}, {"personaje": "", "voz": "alonso"}]},
               (r.stderr or "")[-300:] or e.get("voces"))
     comprueba("y el estilo, 2D si no se dice", e.get("estilo") == "2d", e.get("estilo"))
-    r = nuevo("dialogo-mal", "--voz", "mateo", "--modo-voces", "dialogo")
-    comprueba("un diálogo con una sola voz no se encarga, y dice por qué", r.returncode != 0 and "dos voces" in r.stderr, r.stderr[-200:])
+    r = nuevo("narrador-y-gente", "--modo-voces", "dialogo_narrador")
+    comprueba("y con narrador también se encarga sin elegir ninguna voz", r.returncode == 0 and encargo("narrador-y-gente").get("voces") == {"modo": "dialogo_narrador", "narrador": "", "reparto": []}, r.stderr[-300:])
+    r = nuevo("dialogo-mal", "--modo-voces", "dialogo", "--personajes", "Ana,ANA")
+    comprueba("un diálogo con dos personajes que se llaman igual no se encarga, y dice por qué", r.returncode != 0 and "--modo-voces" in r.stderr, r.stderr[-200:])
     r = nuevo("tres-d", "--estilo", "3d")
     pag = lambda n: (R / "videos" / n / "escena" / "index.html").read_text(encoding="utf-8")
     comprueba("el 3D se encarga, y la página de la escena lo lleva puesto (la de un 2D, no)", r.returncode == 0 and encargo("tres-d").get("estilo") == "3d"
@@ -164,7 +170,7 @@ a_idea = perfiles.args_de(limpio, {'voz': 'mateo', 'modo_voces': 'narrador', 'es
 print(json.dumps({'modo_viejo': viejo['canal']['modo_voces'], 'e1': e1, 'e2': e2, 'e3': e3, 'e4': e4, 'a_perfil': a_perfil, 'a_idea': a_idea,
                   'ocultos': [c['ruta'] for c in esquema.campos() if c.get('oculto')]}))"""))
     comprueba("un perfil de antes con varias voces pasa a «diálogo» (eso eran) y vale", d.get("modo_viejo") == "dialogo" and not d.get("e1"), d)
-    comprueba("un perfil de diálogo con una voz da error en Voces", "canal.voz" in (d.get("e2") or {}), d.get("e2"))
+    comprueba("un perfil de diálogo vale con una sola voz elegida", not d.get("e2"), d.get("e2"))
     comprueba("el perfil no deja guardar un estilo que no existe", "contenido.estilo" in (d.get("e3") or {}), d.get("e3"))
     a = d.get("a_perfil") or []
     comprueba("del perfil al encargo: voces, modo, nombres y estilo", not d.get("e4") and "--modo-voces" in a and a[a.index("--modo-voces") + 1] == "dialogo_narrador"

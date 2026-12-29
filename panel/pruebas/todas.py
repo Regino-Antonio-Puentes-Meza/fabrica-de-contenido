@@ -24,12 +24,15 @@ FUERA = shutil.ignore_patterns(".git", "videos", "sonidos", "biblioteca", "datos
 LIMITE = 300                                      # segundos por prueba
 
 
-def una(nombre: str, base: Path, tmp: Path) -> tuple[str, int, str, float]:
-    copia, home = tmp / nombre / "fabrica", tmp / nombre / "home"
+def una(i: int, nombre: str, base: Path, tmp: Path) -> tuple[str, int, str, float]:
+    copia, home = tmp / nombre / "la fábrica", tmp / nombre / "mi casa"      # con espacio y tilde, como puede tenerlos la carpeta de cualquiera
+    suyo = tmp / f"t{i}"                          # lo temporal que cree la prueba, aquí dentro: se borra con lo demás (corto: el socket de Chrome no admite rutas largas)
     shutil.copytree(base, copia)
     home.mkdir(parents=True)
-    env = {**os.environ, "HOME": str(home), "USERPROFILE": str(home), "PYTHONUTF8": "1", "FABRICA_SIN_MAQUINAS": "1"}
-    env.pop("NOCTURNO_DATOS", None)
+    suyo.mkdir()
+    env = {**os.environ, "HOME": str(home), "USERPROFILE": str(home), "PYTHONUTF8": "1", "FABRICA_SIN_MAQUINAS": "1", "FABRICA_DESPIERTO": "1", **dict.fromkeys(("TMPDIR", "TEMP", "TMP"), str(suyo))}
+    for k in ("NOCTURNO_DATOS", "FABRICA_CACHE", "FABRICA_BLENDER", "FABRICA_PIEZAS", "FABRICA_LIBRERIA"):      # los de verdad, si alguien los tiene puestos
+        env.pop(k, None)
     t0 = time.time()
     try:
         r = subprocess.run([sys.executable, str(copia / "panel" / "pruebas" / f"{nombre}.py")], cwd=copia, env=env,
@@ -57,7 +60,7 @@ def main(args: list[str]) -> int:
         base = tmp / "base"
         shutil.copytree(RAIZ, base, ignore=FUERA)
         with ThreadPoolExecutor(max_workers=max(1, a_la_vez)) as ex:
-            resultados = list(ex.map(lambda n: una(n, base, tmp), nombres))
+            resultados = list(ex.map(lambda x: una(*x, base, tmp), enumerate(nombres)))
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     malas = 0

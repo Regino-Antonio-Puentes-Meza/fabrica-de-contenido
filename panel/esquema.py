@@ -7,7 +7,7 @@ Cada campo:
     seccion    en qué pestaña de Configuración sale (SECCIONES)
     tipo       texto · largo (varias líneas) · elige (uno de `opciones`) · varios (algunos de `opciones`) · numero · si_no ·
                etiquetas (una lista de palabras) · hora («HH:MM») · dias (de la semana) · voz (un narrador del acento elegido:
-               el panel ofrece los de ese acento, los mismos que en el Estudio)
+               el panel ofrece los de ese acento, los mismos que en el Estudio) · principales (personajes de la galería, por su id)
     opciones   el nombre de un catálogo (CATALOGOS) para elige y varios
     titulo, ayuda    lo que lee quien configura (y la página de ayuda)
     defecto, min, max, max_largo, unidad
@@ -47,15 +47,17 @@ CAMPOS = [
     {"ruta": "canal.idioma", "seccion": "canal", "tipo": "elige", "opciones": "idiomas", "titulo": "Idioma y acento",
      "defecto": "es-ES", "ayuda": "En qué idioma y con qué acento habla el narrador, y en qué idioma se escriben los textos."},
     {"ruta": "canal.voz", "seccion": "canal", "tipo": "voz", "titulo": "Voces", "defecto": "",
-     "ayuda": "Quién habla: un narrador (una voz; sin ninguna, la de la casa), un diálogo (una voz por personaje, al menos "
-              "dos, y si quieres sus nombres) o un diálogo con narrador (la primera voz es la del narrador y las demás, de los "
-              "personajes). En un diálogo habla cada voz elegida: si el guion se deja una, el vídeo se para antes de gastar en "
-              "imagen. Son del idioma de arriba: si lo cambias, elige otra vez."},
+     "ayuda": "Quién habla: un narrador (una voz; sin ninguna, la de la casa), un diálogo entre personajes o un diálogo con "
+              "narrador (la primera voz es la del narrador y las demás, de los personajes). En un diálogo no hace falta elegir "
+              "ninguna: a cada personaje se le busca una de su sexo, su edad y su papel, y los principales llevan la suya. Las "
+              "que elijas hablan todas: si el guion se deja una, el vídeo se para antes de gastar en imagen. Son del idioma de "
+              "arriba: si lo cambias, elige otra vez."},
     # los dos van dentro del campo de las voces (el formulario no los enseña aparte)
     {"ruta": "canal.modo_voces", "seccion": "canal", "tipo": "elige", "opciones": "modos_voces", "titulo": "Quién habla",
      "defecto": "narrador", "oculto": True, "ayuda": "Narrador, diálogo o diálogo con narrador (en el campo Voces)."},
     {"ruta": "canal.personajes", "seccion": "canal", "tipo": "nombres", "titulo": "Nombres de los personajes", "defecto": [],
-     "oculto": True, "ayuda": "Opcionales, en el orden de sus voces (en el campo Voces). Sin nombre, lo pone el director."},
+     "oculto": True, "ayuda": "Opcionales, en el orden de sus voces (en el campo Voces); puede haber más nombres que voces. Sin "
+                              "nombre, lo pone el director."},
     # -- contenido y tono
     {"ruta": "contenido.tipo", "seccion": "contenido", "tipo": "elige", "opciones": "contenidos", "titulo": "Qué se cuenta",
      "defecto": "historia", "ayuda": "La historia con mecanismo es la fórmula de la casa. Los demás tienen su propia guía "
@@ -70,8 +72,15 @@ CAMPOS = [
      "ayuda": "Opcional: «nada de bromas sobre la competencia», «tutea siempre»…"},
     {"ruta": "contenido.estilo", "seccion": "contenido", "tipo": "estilo", "opciones": "estilos", "titulo": "Estilo de imagen",
      "defecto": "2d", "ayuda": "2D: personajes de dibujo, planos, en un mundo 3D (el de siempre). 3D: los mismos personajes con "
-                               "cuerpo, que se giran, andan de perfil y de espaldas y se miran al hablar. El render cuesta lo "
-                               "mismo. En el Estudio se puede cambiar para un vídeo."},
+                               "cuerpo, que se giran, andan de perfil y de espaldas y se miran al hablar. 3D detallado: personas y "
+                               "animales modelados, con dedos y gestos. Esos tres cuestan lo mismo de pintar. 3D realista: personas "
+                               "casi de verdad, hechas y pintadas en Blender; pide Blender en este servidor y horas de tarjeta. En el "
+                               "Estudio se puede cambiar para un vídeo."},
+    {"ruta": "contenido.principales", "seccion": "contenido", "tipo": "principales", "opciones": "principales",
+     "titulo": "Personajes principales", "defecto": [],
+     "ayuda": "Opcional. Los de la galería (Key, Regi y los que guardes) que salen en los vídeos de este canal, siempre con la misma "
+              "cara, la misma piel y el mismo pelo. Si no eliges a ninguno, no sale ninguno: la gente de cada vídeo se inventa a partir de su "
+              "idea. En el Estudio se puede cambiar para un vídeo."},
     # -- formato
     {"ruta": "formato.clave", "seccion": "formato", "tipo": "elige", "opciones": "formatos", "titulo": "Formato", "defecto": "vertical",
      "ayuda": "Con plataformas marcadas, solo vertical 9:16 (lo que piden Shorts, TikTok y Reels). Para otro tamaño, quita "
@@ -104,6 +113,10 @@ CAMPOS = [
      "unidad": "$", "min": 0, "max": 50, "defecto": 0, "ayuda": "Las máquinas alquiladas de vast.ai que hacen las fotos y el "
      "render. Un vídeo normal gasta céntimos. Si se llega, el vídeo se para y te avisa para que lo subas. 0: sin tope propio "
      "(queda el del día, 6 $ para toda la instalación)."},
+    {"ruta": "costes.pintar", "seccion": "costes", "tipo": "elige", "opciones": "pintar", "titulo": "Dónde se pinta el 3D realista",
+     "defecto": "aqui", "ayuda": "Solo cuenta en los vídeos en 3D realista, que pinta Blender. En este equipo es gratis y tarda horas. "
+     "En varias máquinas alquiladas a la vez tarda alrededor de media hora y cuesta dinero: antes de alquilar, el vídeo se para, te enseña "
+     "el precio y espera a que digas que sí. Se puede cambiar en cada vídeo mientras se pinta."},
     # -- programación
     {"ruta": "programacion.activa", "seccion": "programacion", "tipo": "si_no", "titulo": "Programación encendida", "defecto": False,
      "ayuda": "Encendida, el panel encarga vídeos solo, los días y a la hora que digas, con el nicho o las categorías del perfil."},
@@ -119,9 +132,14 @@ CAMPOS = [
 ]
 
 
+PINTAR = {"aqui": {"nombre": "En este equipo", "lema": "Gratis. Tarda horas"},
+          "maquinas": {"nombre": "En máquinas alquiladas", "lema": "Alrededor de media hora. Pide permiso con el precio delante"}}
+
+
 def _catalogos() -> dict[str, dict]:
     """Las opciones de cada catálogo, {clave: {nombre, lema?}}. Se piden al momento: las voces y los nichos pueden cambiar."""
     import ideas
+    import personajes
     return {
         "idiomas": {k: {"nombre": i["nombre"]} for k, i in IDIOMAS.items()},
         "modelos": {k: {"nombre": m["nombre"], "lema": m["lema"], "no_en_planes": m.get("no_en_planes") or [],
@@ -135,8 +153,11 @@ def _catalogos() -> dict[str, dict]:
                         for k, p in _plataformas.PLATAFORMAS.items()},
         "modos": MODOS,
         "dias": {k: {"nombre": v} for k, v in DIAS.items()},
-        "modos_voces": {k: {"nombre": m["nombre"], "lema": m["lema"], "minimo": m["minimo"]} for k, m in formatos.MODOS_VOCES.items()},
-        "estilos": {k: {"nombre": e["nombre"], "lema": e["lema"], "disponible": e["disponible"]} for k, e in formatos.ESTILOS.items()},
+        "modos_voces": formatos.MODOS_VOCES,
+        "estilos": formatos.estilos(),
+        "pintar": PINTAR,
+        "principales": {x["id"]: {"nombre": x["nombre"], "lema": x.get("descripcion") or "", "foto": x["foto"], "colores": x["colores"]}
+                        for x in personajes.elenco()["principales"]},
     }
 
 
@@ -219,8 +240,8 @@ def valida(perfil: dict) -> tuple[dict, dict[str, str]]:
             elif t in ("elige", "estilo"):
                 if v not in cats[c["opciones"]]:
                     raise ValueError("no es una de las opciones")
-                if t == "estilo" and not cats[c["opciones"]][v].get("disponible", True):
-                    raise ValueError(f"el estilo {cats[c['opciones']][v]['nombre']} llega más adelante: de momento, 2D")
+                if t == "estilo" and not (x := cats[c["opciones"]][v]).get("disponible", True):
+                    raise ValueError(f"{x['nombre']}: {x['falta'][0].lower() + x['falta'][1:]}" if x.get("falta") else f"el estilo {x['nombre']} llega más adelante: de momento, otro")
             elif t == "nombres":
                 if not isinstance(v, list) or not all(isinstance(x, str) for x in v):
                     raise ValueError("una lista de nombres")
@@ -229,6 +250,10 @@ def valida(perfil: dict) -> tuple[dict, dict[str, str]]:
                 if not isinstance(v, list) or any(x not in cats[c["opciones"]] for x in v):
                     raise ValueError("alguna no es de las opciones")
                 v = [k for k in cats[c["opciones"]] if k in v]          # en el orden del catálogo, sin repetir
+            elif t == "principales":
+                if not isinstance(v, list) or not all(isinstance(x, str) for x in v):
+                    raise ValueError("una lista de personajes de la galería")
+                v = [k for k in dict.fromkeys(v) if k in cats[c["opciones"]]]      # si se eliminó de la galería, deja de estar
             elif t == "numero":
                 if isinstance(v, bool) or not isinstance(v, (int, float)):
                     raise ValueError("tiene que ser un número")

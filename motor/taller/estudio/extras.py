@@ -17,16 +17,7 @@ from comun import PERSONAJE, coleccion, objeto      # noqa: E402
 POSTURAS = ("peso_izquierda", "peso_derecha", "relajado")
 
 
-def es_pelo(o): return o.get("pieza", "").startswith("pelo|")
-
-
-def aligera(geo):
-    """El pelo, con menos hebras y más gruesas: de lejos se ve igual."""
-    for o in geo.objects:
-        if o.hide_render: continue
-        for m in o.modifiers:
-            if m.type == "NODES" and m.node_group.name.startswith("Duplicate"): m["Input_2"], m["Input_4"] = 1, 1.0
-            if es_pelo(o) and m.type == "NODES" and m.node_group.name.startswith("Set Hair"): m["Input_3"] = m["Input_3"] * 2.2
+def es_pelo(o): return o.get("pieza", "").startswith(("pelo|", "barba|", "bigote|"))
 
 
 def hornea(o, dg, nombre, col, mechones=None):
@@ -44,7 +35,7 @@ def hornea(o, dg, nombre, col, mechones=None):
 
 
 if __name__ == "__main__":
-    SAL, PRE, CAPA = sys.argv[sys.argv.index("--") + 1:][:3]; bpy.context.preferences.filepaths.save_version = 0; rig = next(o for o in bpy.data.objects if o.type == "ARMATURE" and "alto" in o); geo = bpy.data.collections["Malla"]; ctrl = bpy.data.objects["Cara_mandos"]; CP.aplica(rig, list(geo.objects), json.loads(Path(CAPA).read_text(encoding="utf-8")), ctrl); aligera(geo); az = np.random.default_rng(int.from_bytes(PRE.encode()[-4:], "little"))
+    SAL, PRE, CAPA = sys.argv[sys.argv.index("--") + 1:][:3]; bpy.context.preferences.filepaths.save_version = 0; rig = next(o for o in bpy.data.objects if o.type == "ARMATURE" and "alto" in o); geo = bpy.data.collections["Malla"]; ctrl = bpy.data.objects["Cara_mandos"]; CP.aplica(rig, list(geo.objects), json.loads(Path(CAPA).read_text(encoding="utf-8")), ctrl); az = np.random.default_rng(int.from_bytes(PRE.encode()[-4:], "little"))
     for i, p in enumerate(POSTURAS):
         ctrl["mira_x"] = float(az.uniform(-0.4, 0.4)); s = float(az.uniform(0.1, 0.6)); ctrl["mouthSmileLeft"], ctrl["mouthSmileRight"] = s, s * 0.9; ctrl.update_tag(); S.cambia_postura(rig, p); bpy.context.scene.frame_set(1 + i * 30); dg = bpy.context.evaluated_depsgraph_get(); c = coleccion(f"{PRE}_{i}")
         for o in list(geo.objects):
