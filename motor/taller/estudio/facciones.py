@@ -54,6 +54,7 @@ RELLENO = {"es", "son", "sea", "sean", "esta", "estan", "queda", "quedan", "tien
 ARTICULO = {"el", "la", "los", "las", "su", "sus"}
 QUITA = {"gafas": ("gafas", False), "lentes": ("gafas", False), "anteojos": ("gafas", False), "bigote": ("bigote", False), "barba": ("barba", 0.0), "perilla": ("barba", 0.0), "candado": ("barba", 0.0), "reloj": ("reloj", False), "canas": ("canas", 0.0), "papada": ("papada", 0.0)}
 SOMBRA = r"\b(?:una? )?(?:barba|perilla) (?:de (?:un|dos|tres|pocos|unos|\d+) d[ií]as?|incipiente)|\b(?:una )?sombra de barba|\bsin afeitar|\bmal afeitad[oa]"
+AFEITADO = r"\b(?:(?:muy )?bien |reci[eé]n )?(?:afeitad[oa]|rasurad[oa])\b|\blampiñ[oa]\b"      # sin ella: a un hombre del que no se dice nada se la pone la semilla
 
 
 def _raiz(w, tabla):
@@ -147,7 +148,7 @@ def saca(texto) -> tuple[str, dict, dict]:
         if m["que"] in QUITA: sin.update([QUITA[m["que"]]])
         else: H["gorra"] = None
         return " "
-    t = re.sub(SOMBRA, lambda m: sin.update(barba=0.6) or " ", texto)
+    t = re.sub(SOMBRA, lambda m: sin.update(barba=0.6) or " ", texto); t = re.sub(AFEITADO, lambda m: sin.update(barba=0.0) or " ", t)
     t = re.sub(r"\b(?:sin|ni|(?:que )?no (?:lleva|tiene|lleve|tenga)|qu[ií]t\w*)\s+(?:(?:la|las|el|los|su|sus) )?(?P<que>gafas|lentes|anteojos|bigote|barba|perilla|candado|reloj|canas|papada|gorra)\b", quita, t)
     L = _Lee(t); i = 0
     while i < len(L.w): i = L.parte(i) if L.p(i) in SE_LLAMA else L.cuerpo(i)

@@ -73,7 +73,11 @@ Los escenarios enlazan `lola.blend` con ruta relativa: tienen que quedarse en la
 `capa.py` le pone la capa · `rasgos.py` los rasgos de la cara · `prendas.py` lo que se cose · `cara.py` ojos, pestañas y labios · `pelo.py` pelo, moños y cejas · `barba.py` barba y bigote · `materiales.py` · `arrugas.py` las de los años ·
 `esqueleto.py` Rigify y posturas · `agarre.py` · `camaras.py` · `escenarios.py` · `multitud.py` · `comprueba.py` lo que se mide ·
 `maestro.py` los principales, congelados · `movimiento.py` y `actuacion.py`, cómo se mueve y qué cara pone (`OBRAS.md`) · `comprueba_movimiento.py` ·
-`trabajos.py`, `tierra.py` y `faena.py`, cavar a partir de una frase (`ESCENAS.md`) ·
+**De una frase a la escena** (`ESCENAS.md`): `escena.py` y `obra.py` son las dos puertas · `indicacion.py` lee la frase, `pedido.py` pone lo que falta, `valida.py` dice si sale antes de montarla y `tipos.py` cuánto mide y pesa lo que se nombra ·
+`cortes.py` corta ropa a la medida de un cuerpo, `costura.py` hace que un vestido largo salga en cualquiera, y `retoques.py` retoca a cada uno al traerlo: el pelo justo, una prenda que se sale por encima de otra, la falda que se posa, el dibujo de una tela · `melena.py` mueve el pelo suelto ·
+`lugares.py`, `paisaje.py` y `arboles.py`, el sitio · `parajes.py` reparte el agua: `agua.py` y `ribera.py` la que corre, `mar.py` las olas, `superficie.py` cómo se ve · `clima.py` y `tiempo.py`, la hora y el tiempo; `gotas.py` y `nube.py`, la lluvia ·
+`trabajos.py`, `tierra.py` y `faena.py`, cavar; `golpes.py`, `escarba.py` y `cazo.py`, con el pico, con las manos y a cubos · `huellas.py` ·
+`agarres.py` por dónde se coge cada cosa · `manejo.py` cogerla, llevarla y darla · `asientos.py` en qué se sienta cada uno, y dónde · `corros.py` la gente que está junta · `gentio.py` la multitud · `equilibrio.py` de pie sobre algo que flota · `marcha.py` en un vehículo · `medidas.py` lo que se mide de todo ello ·
 `formas.py` las piezas con que se hacen los objetos · `objetos.py` los de la casa · `libreria.py` los deja en su `.blend` · `modela.py` mide y fotografía uno nuevo ·
 `encuadre.py` los planos de un vídeo, la luz de las caras y qué se ve de cada boca · `rueda.py` lo que pinta: solo pide Blender ·
 `viaje.py` deja un acto en un solo `.blend`, con todo dentro y sin rutas de nadie, para pintarlo en otra máquina; y junta varios en un paquete donde la gente va una sola vez.

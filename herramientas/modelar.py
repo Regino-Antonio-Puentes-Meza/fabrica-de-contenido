@@ -407,7 +407,7 @@ def aprueba(objeto: str) -> dict:
     (lib / "objetos").mkdir(parents=True, exist_ok=True)
     shutil.copyfile(d / f"{n}.blend", lib / "objetos" / f"{n}.tmp")
     os.replace(lib / "objetos" / f"{n}.tmp", lib / "objetos" / f"{n}.blend")
-    LB.apunta(lib, {n: e["ficha"]})
+    LB.apunta(lib, {n: {**e["ficha"], "modelado": True}})
     e.update(estado="aprobado", dice="En la librería", cuando=round(time.time()))
     memoria._escribe(d / "estado.json", e)
     memoria.modelado(n, f"{e['modelo']}, {e['consultas']} consultas", e.get("segundos"))

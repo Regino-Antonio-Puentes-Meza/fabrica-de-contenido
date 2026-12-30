@@ -45,7 +45,8 @@ Al lado del modelo está el **estilo**: **2D**
 es el de siempre; **3D** son los mismos personajes con cuerpo, que se giran, andan de perfil y se miran al hablar;
 **3D detallado** son personas y animales modelados, con dedos, gestos de cara y movimiento de verdad (andan, se sientan, cogen
 cosas), a elegir entre ocho personas, un perro, un gato y un pájaro. **3D realista** son personas casi de verdad, con telas, luz y
-clima, que se inventan a partir de una frase.
+clima, que se inventan a partir de una frase. El sitio también: una playa con palmeras, un bosque nevado o la plaza de un pueblo, con
+su agua y su mar.
 
 Si en el Estudio el 3D realista sale con «Aquí no», a este servidor le falta Blender; al pasar por encima dice qué.
 

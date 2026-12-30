@@ -8,9 +8,10 @@
 Un trabajo sale de combinar cuatro registros. Para añadir algo se añade una línea a uno de ellos; el movimiento, el hoyo y el montón no se tocan:
 
     VERBOS         qué se hace, y con qué palabras se dice
-    HERRAMIENTAS   con qué: cuánto coge cada vez, a qué ritmo, qué objeto de la librería es
+    HERRAMIENTAS   con qué: cuánto coge cada vez, a qué ritmo, qué objeto de la librería es y con qué gesto se usa
     MATERIALES     sobre qué: lo que abulta suelto, la pendiente con que se queda, si se pega, si hace polvo, de qué color es por dentro
     FORMAS         qué deja: su planta, sus medidas de serie y a cuál se refiere «de dos metros»
+    RECIPIENTES    dónde lo echa, si no es al suelo: un cubo, una carretilla
 
 Lo que falta sale de lo demás (llueve: la tierra está húmeda; en la playa: arena) y de la semilla. Lo que no se entiende se avisa. Lo que se entiende y todavía
 no se sabe hacer se cambia por lo más parecido, se avisa y queda en `pendientes`, que la escena apunta en la memoria de la fábrica."""
@@ -19,7 +20,9 @@ import unicodedata
 
 import numpy as np
 
+import agarres as AG
 import movimiento as MV
+import tipos as TP
 
 # Lo que abulta la tierra al sacarla y la pendiente con que se queda son de tablas publicadas: tierra común, 20–30 % más; arcilla, 20–40 %; arena y grava, 5–20 % (Engineering ToolBox y
 # el Servicio Geológico Británico). Pendientes: arena seca 34°, mojada 45°, nieve 38°, grava machacada 45°, arcilla mojada 15° (las mismas tablas). Lo demás se ha ajustado mirando.
@@ -27,6 +30,7 @@ import movimiento as MV
 #   esponja   cuánto más abulta suelta                                  pendiente  grados con que se queda el montón · pared  los que aguanta un corte
 #   dureza    0 a 1: lo que cuesta clavar                               pega  0 a 1: lo que se queda en la hoja y en las botas · polvo  0 a 1
 #   terrones  0 a 1: de granos sueltos a bloques                        ensucia   lo que deja en quien cava (estados.py)
+#   debajo    si está encima de otro suelo, los colores del que asoma al quitarla
 MATERIALES = {
     "tierra": dict(suelo="tierra", esponja=1.25, pendiente=36, pared=76, densidad=1250, dureza=0.62, pega=0.08, polvo=0.65, terrones=0.55, humedad=0.12, colores=("#6b4a31", "#7d5a3c"), ensucia={"polvo": 0.55, "barro": 0.12}),
     "tierra_humeda": dict(suelo="tierra", esponja=1.25, pendiente=39, pared=80, densidad=1400, dureza=0.48, pega=0.30, polvo=0.0, terrones=0.72, humedad=0.55, colores=("#4b3423", "#5d442e"), ensucia={"barro": 0.55}),
@@ -34,25 +38,29 @@ MATERIALES = {
     "arena": dict(suelo="arena", esponja=1.12, pendiente=34, pared=36, densidad=1550, dureza=0.20, pega=0.0, polvo=0.22, terrones=0.04, humedad=0.05, colores=("#c2a071", "#a98a5e"), ensucia={"polvo": 0.35}),
     "arena_humeda": dict(suelo="arena", esponja=1.15, pendiente=43, pared=68, densidad=1800, dureza=0.28, pega=0.12, polvo=0.0, terrones=0.35, humedad=0.60, colores=("#8f7350", "#7d6444"), ensucia={"barro": 0.12, "mojado": 0.15}),
     "grava": dict(suelo="tierra", esponja=1.14, pendiente=40, pared=44, densidad=1600, dureza=0.80, pega=0.0, polvo=0.30, terrones=0.25, humedad=0.05, colores=("#8b8478", "#77706a"), ensucia={"polvo": 0.45}),
-    "nieve": dict(suelo="nieve", esponja=1.15, pendiente=38, pared=84, densidad=350, dureza=0.14, pega=0.15, polvo=0.12, terrones=0.65, humedad=0.30, colores=("#eef3f8", "#dbe6f1"), ensucia={"mojado": 0.30}),
+    "nieve": dict(suelo="nieve", esponja=1.15, pendiente=38, pared=84, densidad=350, dureza=0.14, pega=0.15, polvo=0.12, terrones=0.65, humedad=0.30, colores=("#eef3f8", "#dbe6f1"), debajo=("#5a4a36", "#77704c"), ensucia={"mojado": 0.30}),
     "cesped": dict(suelo="hierba", esponja=1.25, pendiente=39, pared=82, densidad=1350, dureza=0.58, pega=0.22, polvo=0.05, terrones=0.75, humedad=0.45, colores=("#4e3724", "#60442d"), ensucia={"barro": 0.40}, tepe=0.05),
 }
 MATERIALES["roca"] = {**MATERIALES["grava"], "hecho": False, "parecido": "grava"}      # lo que no se abre con una pala
-DICEN_MATERIAL = {"tierra": ("tierra seca", "tierra dura", "tierra", "suelo seco", "terreno"), "tierra_humeda": ("tierra humeda", "tierra mojada", "tierra fresca", "tierra negra", "tierra blanda", "mantillo", "suelo humedo"),
+MATERIALES["hojas"] = {**{k: x for k, x in MATERIALES["cesped"].items() if k != "tepe"}, "suelto": True, "polvo": 0.0, "colores": ("#7a4a20", "#c08a3a"), "ensucia": {}}      # lo que está encima del suelo y no es de él: se junta, y debajo todo sigue como estaba
+DICEN_MATERIAL = {"tierra": ("tierra seca", "tierra dura", "tierra compacta", "tierra batida", "tierra apisonada", "tierra", "suelo seco", "suelo duro", "suelo", "terreno"), "tierra_humeda": ("tierra humeda", "tierra mojada", "tierra fresca", "tierra negra", "tierra blanda", "mantillo", "suelo humedo"),
                   "barro": ("barro", "lodo", "fango", "cieno", "arcilla", "tierra embarrada", "barrizal", "lodazal"), "arena": ("arena seca", "arena", "duna", "dunas"), "arena_humeda": ("arena mojada", "arena humeda"),
-                  "grava": ("grava", "gravilla", "cascajo", "piedras", "guijarros", "escombros", "escombro", "pedregal"), "nieve": ("nieve",), "cesped": ("cesped", "hierba", "prado", "pradera"),
-                  "roca": ("roca", "rocas", "piedra", "asfalto", "cemento", "hormigon", "hielo", "acera", "calle", "carretera")}
+                  "grava": ("grava", "gravilla", "cascajo", "piedras", "guijarros", "escombros", "escombro", "pedregal"), "nieve": ("nieve",), "cesped": ("cesped", "hierba", "prado", "pradera"), "hojas": ("hojas secas", "hojas caidas", "hojas muertas", "hojarasca", "hojas", "hierba cortada", "cesped cortado", "hierba seca", "heno", "paja"),
+                  "roca": ("roca", "rocas", "piedra", "asfalto", "cemento", "hormigon", "hielo", "acera", "calle", "carretera", "losas", "baldosas", "adoquines")}
 
-# ancho y clava: lo que mide el corte y lo que entra la hoja, en metros · litros: lo que sale en cada una · gesto: cómo se mueve (faena.py). Sin gesto, aún no se sabe hacer
+# ancho y clava: lo que mide el corte y lo que entra la hoja, en metros · litros: lo que sale en cada una · gesto: cómo se mueve: la palada (faena.py), el golpe y el arrastre (golpes.py), las manos (escarba.py) y el cazo (cazo.py)
+# lejos: a cuánto de los pies empieza lo que trabaja, para quien mide 1,70 · punta: dónde está el filo, en los ejes de la herramienta · puno: las dos manos aprietan el mango, sin empuñadura · talla: de lo que hacen las dos manos juntas, respecto a una pala
+# en los golpes: separa, las dos manos arriba y al dar · alza, los grados del mango arriba · sube, a qué altura del cuerpo · palanca, los grados que hace al arrancar · arrastra, si después trae la tierra
+# sobra: lo que asoma del mango por encima de la mano de arriba, cuando no lo coge por el final (5 cm)
 # largo, pisa y lado: de la punta a la empuñadura, a la pisadera, y de su centro a donde va el pie · radio: el del mango y el de la empuñadura. Son las del objeto (objetos.py); cada cual la lleva de su talla (faena.util)
 # fases: lo que dura cada parte de una palada a ritmo normal, en segundos
 HERRAMIENTAS = {
     "pala": dict(objeto="pala", gesto="palada", ancho=0.215, clava=0.24, litros=4.6, largo=1.165, pisa=0.306, lado=0.066, radio=(0.0175, 0.0155), fases=dict(apunta=0.50, clava=0.62, palanca=0.46, levanta=0.56, echa=0.52, vuelve=0.62)),
-    "manos": dict(objeto=None, gesto=None, parecido="pala", ancho=0.20, clava=0.08, litros=1.1),
-    "pico": dict(objeto="pico", gesto=None, parecido="pala", ancho=0.10, clava=0.12, litros=0.0),
-    "azada": dict(objeto="azada", gesto=None, parecido="pala", ancho=0.18, clava=0.12, litros=2.0),
-    "rastrillo": dict(objeto="rastrillo", gesto=None, parecido="pala", ancho=0.40, clava=0.04, litros=0.0),
-    "excavadora": dict(objeto="excavadora", gesto=None, parecido="pala", ancho=0.60, clava=0.45, litros=120.0),
+    "manos": dict(objeto=None, gesto="manos", talla=0.62, lejos=0.24, ancho=0.21, clava=0.125, litros=1.6, rompe=40, largo=0.30, pisa=0.0, lado=0.0, radio=(0.02, 0.02), fases=dict(apunta=0.40, clava=0.34, palanca=0.30, levanta=0.42, echa=0.40, vuelve=0.36)),
+    "pico": dict(objeto="pico", gesto="golpe", lejos=0.52, ancho=0.13, clava=0.17, litros=1.9, rompe=32, largo=0.90, pisa=0.0, lado=0.0, radio=(0.0180, 0.0185), punta=(0.0, 0.268, 0.030), puno=True, separa=(0.40, 0.19), alza=158, sube=0.72, palanca=17, arrastra=True, fases=dict(alza=0.62, golpea=0.27, palanca=0.34, arrastra=0.48, vuelve=0.20)),
+    "azada": dict(objeto="azada", gesto="golpe", lejos=0.74, ancho=0.19, clava=0.155, litros=2.9, rompe=34, largo=1.26, pisa=0.0, lado=0.0, radio=(0.0166, 0.0175), punta=(0.0, 0.232, 0.010), puno=True, separa=(0.42, 0.30), alza=126, sube=0.69, palanca=8, arrastra=True, fases=dict(alza=0.58, golpea=0.28, palanca=0.24, arrastra=0.52, vuelve=0.22)),
+    "rastrillo": dict(objeto="rastrillo", gesto="arrastre", lejos=0.98, ancho=0.38, clava=0.03, litros=3.0, largo=1.50, pisa=0.0, lado=0.0, radio=(0.0146, 0.0150), punta=(0.0, 0.074, 0.008), puno=True, puas=0.028, sobra=0.14, fases=dict(alarga=0.55, posa=0.16, tira=0.85, levanta=0.24)),
+    "excavadora": dict(objeto="excavadora", gesto="cazo", lejos=2.3, ancho=0.62, clava=0.30, litros=110.0, largo=2.0, pisa=0.0, lado=0.0, radio=(0.02, 0.02), fases=dict(apunta=1.7, clava=0.9, palanca=1.3, levanta=1.4, echa=1.0, vuelve=1.5)),
 }
 DICEN_HERRAMIENTA = {"pala": ("pala", "palas", "palin"), "manos": ("manos", "las manos", "mano", "sus manos"), "pico": ("pico", "picos", "zapapico"), "azada": ("azada", "azadon", "azadas"), "rastrillo": ("rastrillo", "rastrillos"), "excavadora": ("excavadora", "retroexcavadora")}
 
@@ -65,33 +73,51 @@ FORMAS = {
     "pozo": dict(planta="elipse", largo=1.00, ancho=1.00, hondo=1.10, medida="hondo"),
     "surco": dict(planta="rectangulo", largo=2.0, ancho=0.22, hondo=0.14, medida="largo"),
     "charca": dict(planta="elipse", largo=1.40, ancho=1.00, hondo=0.30, medida="largo"),
+    "capa": dict(planta="rectangulo", largo=1.10, ancho=0.85, hondo=0.13, medida="largo"),
+    "monton": dict(planta="elipse", largo=0.90, ancho=0.90, hondo=0.30, medida="largo"),
+    "bancal": dict(planta="rectangulo", largo=1.50, ancho=0.70, hondo=0.08, medida="largo"),
+    "trozo": dict(planta="elipse", largo=0.95, ancho=0.62, hondo=0.14, medida="largo"),
 }
+# lo que se llena. cabe: litros a rás · dentro: cómo es por dentro, (radio abajo, radio arriba, fondo, borde) si es redondo, o (medio ancho, [(y, altura del fondo)…], borde) si es una cuba
+RECIPIENTES = {"cubo": dict(objeto="cubo", dentro=(0.116, 0.140, 0.030, 0.262), cabe=11.0, aparte=0.20), "carretilla": dict(objeto="carretilla_vacia", dentro=(0.268, [(-0.42, 0.615), (-0.24, 0.335), (0.26, 0.335), (0.46, 0.595)], 0.60), cabe=88.0, aparte=0.62)}
+DICEN_RECIPIENTE = {"cubo": ("cubo", "cubos", "balde", "baldes", "cubeta", "tobo"), "carretilla": ("carretilla", "carretillas", "carreta")}
 DICEN_FORMA = {"hoyo": ("hoyo", "hoyos", "agujero", "agujeros", "hueco", "socavon", "foso", "fosa", "hoyito"), "zanja": ("zanja", "zanjas", "trinchera", "canal", "acequia", "cuneta"), "cimiento": ("cimiento", "cimientos", "cimentacion"),
-               "tumba": ("tumba", "sepultura", "fosa comun"), "pozo": ("pozo", "pozos"), "surco": ("surco", "surcos"), "charca": ("charca", "estanque", "laguna")}
+               "tumba": ("tumba", "sepultura", "fosa comun"), "pozo": ("pozo", "pozos"), "surco": ("surco", "surcos"), "charca": ("charca", "estanque", "laguna"), "monton": ("monton", "monticulo"), "bancal": ("bancal", "parcela", "huerto entero", "parterre")}
 PLANTA = {**dict.fromkeys(("redondo", "redonda", "circular"), ("elipse", True)), **dict.fromkeys(("cuadrado", "cuadrada"), ("rectangulo", True)), "rectangular": ("rectangulo", False), "ovalado": ("elipse", False), "ovalada": ("elipse", False)}      # su planta, y si va igual de largo que de ancho
 
 # hecho: ya se sabe hacer. Los que no, se cambian por `parecido`
 VERBOS = {
     "cavar": dict(dice=("cavar", "excavar", "ahondar", "escarbar"), hecho=True, forma="hoyo", herramienta="pala"),
-    "tapar": dict(dice=("tapar", "rellenar", "cubrir"), hecho=False, parecido="cavar", forma="hoyo", herramienta="pala"),
-    "plantar": dict(dice=("plantar",), hecho=False, parecido="cavar", forma="hoyo", herramienta="pala"),
-    "nivelar": dict(dice=("nivelar", "allanar", "aplanar", "alisar"), hecho=False, parecido="cavar", forma="hoyo", herramienta="pala"),
-    "picar": dict(dice=("picar",), hecho=False, parecido="cavar", forma="hoyo", herramienta="pico"),
-    "rastrillar": dict(dice=("rastrillar",), hecho=False, parecido="cavar", forma="hoyo", herramienta="rastrillo"),
-    "llenar": dict(dice=("llenar",), hecho=False, parecido="cavar", forma="hoyo", herramienta="pala"),
-    "desenterrar": dict(dice=("desenterrar",), otras="desentierran?", hecho=False, parecido="cavar", forma="hoyo", herramienta="pala"),
-    "palear": dict(dice=("palear",), hecho=False, parecido="cavar", forma="hoyo", herramienta="pala"),
+    "tapar": dict(dice=("tapar", "rellenar", "cubrir", "enterrar"), otras="entierran?", hecho=True, forma="hoyo", herramienta="pala"),
+    "plantar": dict(dice=("plantar", "trasplantar"), otras="siembran?|sembrar|sembrando", hecho=True, forma="hoyo", herramienta="pala"),
+    "nivelar": dict(dice=("nivelar", "allanar", "aplanar", "alisar", "igualar"), hecho=True, forma="bancal", herramienta="rastrillo"),
+    "picar": dict(dice=("picar",), hecho=True, forma="trozo", herramienta="pico"),
+    "labrar": dict(dice=("labrar", "mullir", "ahuecar"), hecho=True, forma="bancal", herramienta="azada"),
+    "rastrillar": dict(dice=("rastrillar",), hecho=True, forma="bancal", herramienta="rastrillo"),
+    "llenar": dict(dice=("llenar", "cargar"), hecho=True, forma="monton", herramienta="pala"),
+    "desenterrar": dict(dice=("desenterrar",), otras="desentierran?", hecho=True, forma="hoyo", herramienta="pala"),
+    "palear": dict(dice=("palear",), hecho=True, forma="capa", herramienta="pala"),
 }
+# con qué gesto se hace cada cosa, si no es el de la herramienta: con una azada o el revés de una pala también se iguala el suelo; con un rastrillo no se cava
+# y en cuáles la tierra no se va a ningún sitio: se rompe, y se queda donde estaba, suelta y algo más alta
+EN_SU_SITIO = {"picar", "labrar"}; REMOVER, REMOVER_OTRAS = ("remover", "voltear", "ablandar", "airear"), "remueven?|remuevo"      # «remueve la tierra»: labrar, si lo que sigue es un material
+ROMPER, DURO = ("romper", "partir", "quebrar"), "|".join(sorted((p for k in ("roca", "tierra") for p in DICEN_MATERIAL[k]), key=len, reverse=True))      # «rompe el asfalto»: picar, si es lo que se pisa. Una piedra que se rompe con un martillo es otra cosa
+A_RAS = {"nivelar", "rastrillar"}; ESCONDE = "cofre"      # y lo que hay debajo, si no lo dice
 ABRIR = ("hacer", "abrir"); ABRIR_OTRAS = "hizo|hicieron|haz|hagan?"      # «hace un hoyo», «abren una zanja»: cavar, si lo que sigue es una forma
-QUITAR = ("quitar", "retirar", "apartar", "despejar")                      # «quita la nieve»: palear, si lo que sigue es un material
-ECHAR = ("dejar", "echar", "tirar", "amontonar", "apilar", "lanzar", "acumular"); AUXILIAR = r"(?:(?:esta|estan) (?:empezando a|comenzando a|terminando de)|esta|estan|sigue|siguen|empieza a|empiezan a|comienza a|comienzan a|se pone a|se ponen a|va a|van a|vuelve a|vuelven a|termina de|terminan de|acaba de|acaban de)"
+QUITAR = ("quitar", "retirar", "apartar", "despejar", "sacar")                      # «quita la nieve»: palear, si lo que sigue es un material
+JUNTAR_OTRAS = "recojan?|recojo"; JUNTAR = ("juntar", "amontonar", "recoger", "barrer", *QUITAR); SUELTO = "|".join(p for k, q in DICEN_MATERIAL.items() if MATERIALES[k].get("suelto") for p in q)      # «junta las hojas»: con el rastrillo
+ECHAR = ("dejar", "echar", "tirar", "botar", "amontonar", "apilar", "lanzar", "acumular"); AUXILIAR = r"(?:(?:esta|estan) (?:(?:empezando|comenzando|volviendo) a|(?:terminando|tratando|acabando) de|intentando)|esta|estan|siguen?|(?:(?:se )?(?:empiezan?|comienzan?|ponen?|van?|vuelven?|echan?|disponen?)|ayudan?) a|(?:terminan?|acaban?|tratan?) de|intentan?|consiguen?|logran?|quieren?|deciden?|pueden?|deben?|suelen?|(?:tiene|tienen) que|no (?:paran?|dejan?|cesan?) de)"
 YA = {"sigue": 0.4, "siguen": 0.4, "vuelve": 0.4, "vuelven": 0.4, "termina": 0.75, "terminan": 0.75, "terminando": 0.75, "acaba": 0.75, "acaban": 0.75}      # «termina de cavar»: lo que ya estaba hecho
 
-LUGARES = {"playa": dict(dicen=("playa", "orilla", "orilla del mar", "costa", "mar"), material="arena", escenario="vacio"), "bosque": dict(dicen=("bosque", "monte", "selva", "campo", "claro del bosque"), escenario="bosque"),
-           "jardin": dict(dicen=("jardin", "patio", "parque"), material="cesped", escenario="bosque"), "huerto": dict(dicen=("huerto", "huerta", "invernadero"), material="tierra_humeda", escenario="huerto"),
-           "obra": dict(dicen=("obra", "solar", "construccion"), escenario="obra"), "cementerio": dict(dicen=("cementerio",), escenario="bosque"), "desierto": dict(dicen=("desierto",), material="arena", escenario="vacio")}
-TIEMPO = {"condicion": {"lluvia": ("bajo la lluvia", "lloviendo", "llueve", "lluvia", "mientras llueve"), "tormenta": ("tormenta", "bajo la tormenta", "temporal"), "niebla": ("niebla", "bruma"), "nublado": ("nublado", "dia gris"), "soleado": ("al sol", "sol", "pleno sol", "bajo el sol")},
-          "hora_dia": {"amanecer": ("amanecer", "alba"), "manana": ("por la manana", "de manana"), "mediodia": ("mediodia", "medio dia"), "tarde": ("por la tarde", "tarde"), "atardecer": ("atardecer", "ocaso", "puesta de sol", "anochecer"), "noche": ("noche",)}}
+LUGARES = {"playa": dict(dicen=("playa", "orilla", "orilla del mar", "costa", "mar"), material="arena", escenario="vacio", agua="mar"), "bosque": dict(dicen=("bosque", "monte", "selva", "campo", "claro del bosque"), escenario="bosque"),
+           "jardin": dict(dicen=("jardin", "patio", "parque"), material="cesped", escenario="jardin"), "huerto": dict(dicen=("huerto", "huerta", "invernadero"), material="tierra_humeda", escenario="huerto"),
+           "obra": dict(dicen=("obra", "solar", "construccion"), escenario="obra"), "cementerio": dict(dicen=("cementerio",), escenario="cementerio"), "desierto": dict(dicen=("desierto",), material="arena", escenario="vacio")}
+TIEMPO = {"hora_dia": {"amanecer": ("amanecer", "alba", "amanece", "sale el sol", "el sol sale", "salida del sol"), "manana": ("por la manana", "en la manana", "de manana", "esta manana"), "mediodia": ("mediodia", "medio dia"), "tarde": ("por la tarde", "en la tarde", "tarde"),
+                       "atardecer": ("atardecer", "ocaso", "puesta de sol", "anochecer", "cae el sol", "se pone el sol", "el sol se pone", "el sol cae", "cae la tarde", "atardece", "anochece", "crepusculo"), "noche": ("noche", "madrugada", "medianoche", "nocturna", "nocturno", "luz de la luna", "la luna ilumina", "luna llena", "bajo la luna", "bajo las estrellas", "cielo estrellado")},      # antes la hora: en «se pone el sol», el sol no dice que haga bueno
+          "condicion": {"nevada": ("bajo la nieve", "bajo una nevada", "bajo la nevada", "nevando", "nieva", "mientras nieva", "empieza a nevar", "comienza a nevar", "nevar", "cae la nieve", "la nieve cae", "cae nieve", "copos de nieve", "copos", "ventisca", "nevasca", "tormenta de nieve"),
+                        "lluvia": ("bajo la lluvia", "lloviendo", "llueve", "lluvia", "mientras llueve", "empieza a llover", "comienza a llover", "llover", "llovizna", "diluvia", "diluvio", "aguacero", "chaparron", "chubasco"), "tormenta": ("tormenta", "bajo la tormenta", "temporal"), "niebla": ("niebla", "bruma"), "nublado": ("nublado", "dia gris"), "soleado": ("al sol", "sol", "pleno sol", "bajo el sol")}}
+CUANTO_CAE = {"llovizna": 0.3, "chispea": 0.25, "lluvia fina": 0.35, "lluvia suave": 0.35, "lluvia ligera": 0.35, "lluvia fuerte": 0.9, "lluvia intensa": 0.95, "lluvia torrencial": 1.0, "llueve fuerte": 0.9, "llueve a cantaros": 1.0, "aguacero": 0.95, "chaparron": 0.9, "chubasco": 0.8, "diluvia": 1.0, "diluvio": 1.0, "nieva fuerte": 0.95, "ventisca": 1.0, "nevasca": 1.0, "tormenta de nieve": 1.0, "nevada fuerte": 0.95, "nevada suave": 0.35}      # cuánto llueve o nieva (la `intensidad` del clima), si lo dice
+SIN_QUIEN = set("llueve llovizna diluvia chispea nieva graniza truena relampaguea amanece atardece anochece oscurece".split())      # lo que hace el tiempo no lo hace nadie: «Nieva sobre un pueblo»
 RITMO = {"a toda prisa": 1.45, "a toda velocidad": 1.45, "rapidamente": 1.3, "rapido": 1.3, "rapida": 1.3, "rapidos": 1.3, "deprisa": 1.3, "de prisa": 1.3, "con prisa": 1.3, "sin parar": 1.1, "lentamente": 0.75, "lento": 0.75, "lenta": 0.75, "despacio": 0.75, "despacito": 0.7, "con paciencia": 0.8, "poco a poco": 0.8, "con calma": 0.8, "sin prisa": 0.8, "normal": 1.0}
 FUERZA = {"con todas sus fuerzas": (1.4, None), "con fuerza": (1.25, None), "con rabia": (1.35, "enfadado"), "con furia": (1.35, "enfadado"), "con cuidado": (0.75, None), "suavemente": (0.75, None), "con esfuerzo": (1.0, "un poco cansado"), "a duras penas": (0.85, "muy cansado"), "con ganas": (1.15, "alegre"), "sin ganas": (0.8, "cansado")}
 # el tamaño dicho con palabras: a qué medida y por cuánto
@@ -112,7 +138,7 @@ GENTE = set("hombre mujer nino nina chico chica muchacho muchacha joven anciano 
 PRESENTA = r"(?:(?:y|se ven?|vemos|veo|aparecen?|sale|salen|hay|estan?|mira|pon|haz|quiero|ver|que|como|(?:una? )?(?:plano|escena|toma|video|imagen|secuencia) (?:de|con|en (?:el|la) que)) )+(?:al? )?"
 GRUPO = {"un par de": 2, "una pareja de": 2, "los": 2, "las": 2, "unos": 2, "unas": 2, "un grupo de": 3, "una cuadrilla de": 3, "un equipo de": 3, "varios": 3, "varias": 3, "algunos": 3, "algunas": 3, "muchos": 4, "muchas": 4}
 ANIMALES = set("perro perra perros cachorro gato gata gatos topo conejo zorro raton rata caballo burro oso lobo cerdo gallina pajaro tortuga castor tejon".split())
-CAMPOS = ("verbo", "quien", "herramienta", "material", "forma", "planta", "largo", "ancho", "hondo", "lado", "ritmo", "fuerza", "animo", "mano", "segundos", "clima", "lugar", "empezado", "elipsis", "plantilla")
+CAMPOS = ("verbo", "quien", "herramienta", "material", "forma", "planta", "largo", "ancho", "hondo", "lado", "ritmo", "fuerza", "animo", "mano", "segundos", "clima", "lugar", "empezado", "elipsis", "plantilla", "que", "en", "agua", "junto", "desde", "con")
 
 
 def llano(t):
@@ -176,7 +202,12 @@ def _medidas(t):
     return r, t
 
 
-def singular(w): return w[:-2] if re.search(r"[aeiou][rnlds]es$", w) else w[:-1] if w.endswith("s") and len(w) > 3 else w
+DE_A_DOS = set("gafas lentes anteojos botas zapatos zapatillas tenis sandalias guantes pantalones vaqueros jeans mallas rizos trenzas ojos rayas lunares cuadros flores años canas".split())      # se dicen en plural aunque sean de uno
+YA_ES_UNO = set("autobus bus omnibus cactus paraguas rascacielos salvavidas parabrisas paracaidas oasis atlas virus gas res tres dos seis mas menos entonces jueves viernes lunes martes miercoles".split())      # acaban en «s» y son uno
+def singular(w): return w if w.lower() in YA_ES_UNO or w.lower() == "autobús" else w[:-2] if re.search(r"[aeiou][rnlds]es$", w) else w[:-1] if w.endswith("s") and len(w) > 3 else w
+
+
+SON = {"familia": ("padre de 38 años", "madre de 36 años", "hija", "hijo"), "pareja": ("hombre", "mujer"), "matrimonio": ("hombre de 50 años", "mujer de 48 años")}
 
 
 def quienes(texto, varios=False):
@@ -185,8 +216,11 @@ def quienes(texto, varios=False):
     if m := re.match(r"(?i)(?:l[oa]s\s+)?dos\s+(\w+)(.*?),?\s+un[oa]?\s+(.+?)\s+y\s+(?:el\s+|la\s+)?otr[oa]\s+(.+)$", texto): return [{"dice": f"{singular(m[1])}{m[2]} {x}", "cuantos": 1} for x in (m[3], m[4])]      # «dos mujeres, una mayor y otra joven»
     for q in re.split(rf"\s+y\s+{otro}" + (rf"|,\s*{otro}" if varios else ""), texto):
         m = re.match(rf"(?i)(?:l[oa]s\s+)?({'|'.join(k for k, v in NUMERO.items() if v >= 2)})\s+(?=\w)", q) or re.match(rf"(?i)({'|'.join(sorted(GRUPO, key=len, reverse=True))})\s+(?=\w)", q)
-        if m: r.append({"dice": " ".join(singular(x) for x in q[m.end():].split()), "cuantos": int(NUMERO.get(m[1].lower()) or GRUPO[m[1].lower()])})
+        if m: r.append({"dice": " ".join(singular(x) if x.lower() not in DE_A_DOS else x for x in q[m.end():].split()), "cuantos": int(NUMERO.get(m[1].lower()) or GRUPO[m[1].lower()])})
         elif q.strip(): r.append({"dice": re.sub(r"^(?:el|la)\s+", "", q, flags=re.I), "cuantos": 1})
+    for x in list(r):                                          # «una familia» son cuatro
+        k = next((k for k in SON if re.match(rf"(?i)(?:una?\s+)?{k}\b", x["dice"])), None)
+        if k: i = r.index(x); r[i:i + 1] = [{"dice": y, "cuantos": 1} for _ in range(x["cuantos"]) for y in SON[k]]
     if varios and len(r) == 1 and r[0]["cuantos"] == 1 and (w := r[0]["dice"].split())[0].endswith("s"): r = [{"dice": " ".join(singular(x) for x in w), "cuantos": 2}]      # «soldados agotados cavan»
     return r
 
@@ -198,11 +232,11 @@ def _sujeto(antes, varios=False):
         q = llano(x).replace("|", " ").split()
         if q: trozos[-1].append((x, q[0]))
         elif trozos[-1]: trozos.append([])
-    nombre = lambda q: q[0][:1].isupper() and q[1] not in DELANTE | EMPIEZA and singular(q[1]) not in GENTE and not MV.estilo(q[1])
+    nombre = lambda q: q[0][:1].isupper() and q[1] not in DELANTE | EMPIEZA | SIN_QUIEN and singular(q[1]) not in GENTE and not MV.estilo(q[1])
     animo = lambda c: any(MV.estilo(q[1]) for q in c) and all(MV.estilo(q[1]) or q[1] in MV.CUANTO or q[1] in ("y", "e", "que", "esta", "estan", "va", "van", "ya", "casi") for q in c)
     for c in trozos:
         if m := re.match(PRESENTA, " ".join(q[1] for q in c) + " "): c = c[len(m[0].split()):]
-        if c and (c[0][1] in DELANTE or any(q[1] in CUANDO for q in c[1:3])):      # dónde, cuándo o con qué; y quién, si viene detrás sin coma
+        if c and (c[0][1] in DELANTE | SIN_QUIEN or any(q[1] in CUANDO for q in c[1:3])):      # dónde, cuándo o con qué; y quién, si viene detrás sin coma
             i = next((i for i in range(1, len(c)) if (c[i][1] in EMPIEZA or nombre(c[i])) and c[i - 1][1] not in DELANTE | EMPIEZA | {"y", "e", "o", "muy", "todo", "toda"}), len(c)); resto += [("|", "|"), *c[:i]]; c = c[i:]
         if not c: continue
         i = next((i for i in range(1, len(c)) if c[i][1] in ("en", "bajo", "sobre", "junto", "cerca", "entre", "al", "frente") and any(q[1] in sitios for q in c[i + 1:])), len(c)); resto += [("|", "|"), *c[i:]]; c = c[:i]      # «un hombre en la playa cava»
@@ -229,9 +263,12 @@ def frase(texto, avisos=None):
     if q: T["agua"] = True
     # el verbo, y quién: lo que va antes. «Regi está cavando», «abren una zanja»
     donde = []
-    for v, d in VERBOS.items(): donde += [(m.start(), m.end(), v) for m in re.finditer(rf"(?<= )(?:{AUXILIAR} )?(?:se )?{conjuga(*d['dice'], otras=d.get('otras', ''))}(?= )", t)]
+    for v, d in VERBOS.items(): donde += [(m.start(), m.end(), v) for m in re.finditer(rf"(?<= )(?<! un )(?<! una )(?<! el )(?<! con )(?<! su )(?:{AUXILIAR} )?(?:se )?{conjuga(*d['dice'], otras=d.get('otras', ''))}(?= )", t)]
     donde += [(m.start(), m.end(), "cavar") for m in re.finditer(rf"(?<= )(?:{AUXILIAR} )?{conjuga(*ABRIR, otras=ABRIR_OTRAS)}(?= (?:\w+ ){{0,3}}?(?:{formas}) )", t)]
-    donde += [(m.start(), m.end(), "palear") for m in re.finditer(rf"(?<= )(?:{AUXILIAR} )?{conjuga(*QUITAR)}(?= (?:(?:la|el|las|los|toda|todo) )*(?:{materiales}) )", t)]; donde.sort()
+    donde += [(m.start(), m.end(), "palear") for m in re.finditer(rf"(?<= )(?:{AUXILIAR} )?{conjuga(*QUITAR)}(?= (?:(?:la|el|las|los|toda|todo) )*(?:{materiales}) )", t)]
+    donde += [(m.start(), m.end(), "rastrillar") for m in re.finditer(rf"(?<= )(?:{AUXILIAR} )?{conjuga(*JUNTAR, otras=JUNTAR_OTRAS)}(?= (?:(?:la|las|el|todas|toda|un|monton|de) )*(?:{SUELTO}) )", t)]
+    donde += [(m.start(), m.end(), "labrar") for m in re.finditer(rf"(?<= )(?:{AUXILIAR} )?{conjuga(*REMOVER, otras=REMOVER_OTRAS)}(?= (?:(?:la|el|toda|todo|un|poco|de) )*(?:{materiales}|suelo|huert[oa]|parcela) )", t)]
+    donde += [(m.start(), m.end(), "picar") for m in re.finditer(rf"(?<= )(?:{AUXILIAR} )?{conjuga(*ROMPER)}(?= (?:(?:la|el|las|los|un trozo de|trozos de) )+(?:{DURO}) )", t)]; donde.sort(key=lambda q: (q[0], q[2] != "rastrillar"))
     if donde:
         a, b, T["verbo"] = donde[0]; T.update({"empezado": YA[x] for x in t[a:b].split() if x in YA}); n = len(t[:a].replace("|", " ").split())
         # lo mismo, en el texto como se escribió: las primeras `n` palabras
@@ -245,7 +282,7 @@ def frase(texto, avisos=None):
             if m := MV.entiende(" ".join(singular(x) for x in llano(q["dice"]).replace("|", " ").split()))[1]: q["animo"] = m      # «una mujer cansada cava…»
         if len(T["quien"]) == 1 and (m := T["quien"][0].get("animo")): T["animo"] = m
         for x, y, v in reversed(donde[1:]):
-            if v != T["verbo"]: avisos.append(f"«{t[x:y].strip()}»: de momento, una frase es un trabajo; hago lo primero ({T['verbo']})"); T.setdefault("ademas", []).insert(0, v)
+            if v != T["verbo"] and (T["verbo"], v) != ("plantar", "tapar"): avisos.append(f"«{t[x:y].strip()}»: de momento, una frase es un trabajo; hago lo primero ({T['verbo']})"); T.setdefault("ademas", []).insert(0, v)
             t = t[:x] + " " + t[y:]
         t = f" {t[b:].strip()} | {resto} "
     # lo que se dice con más de una palabra va primero, para que nadie se lleve un trozo
@@ -264,6 +301,15 @@ def frase(texto, avisos=None):
     if m and m[1] in LADOS: T["lado"] = LADOS[m[1]]
     q, t = _elige(t, DICEN_HERRAMIENTA, r"(?:con|usando) (?:una |la |las |sus |su |un |el )?")
     if q: T["herramienta"] = q
+    if T.get("verbo") in ("llenar", "palear", "cavar"):        # dónde lo echa, si es a un recipiente
+        q, t = _elige(t, DICEN_RECIPIENTE, r"(?:(?:en|dentro de|hasta llenar) )?(?:(?:un|una|el|la|los|las|su|sus|dos|tres|varios|varias) )?")
+        if q: T["en"] = q
+    if T.get("verbo") == "desenterrar": T["que"], t = _lo_de_debajo(t); T["que"] or T.pop("que")
+    if T.get("verbo") in ("plantar", "desenterrar", "tapar", "cavar") and "que" not in T:      # lo que planta, lo que desentierra o lo que entierra
+        for p, k in sorted([*COSA.items(), *((llano(p).strip(), k) for p, k in AG.DICEN.items())], key=lambda q: -len(q[0])):
+            if k in HERRAMIENTAS or k == "piedra" or T["verbo"] == "cavar" and k not in SE_PLANTA: continue
+            m, t = _saca(t, rf"(?<= )(?:(?:un|una|el|la|los|las|su|sus|unos|unas|dos|tres) )?{p}(?:s|es)?(?= )")
+            if m: T["que"] = k; break
     m, t = _saca(_cifras(t), rf"(?<= )(?:durante |en |unos |dura )*({'|'.join([r'[0-9]+(?:[.][0-9]+)?', *NUMERO])}) segundos?(?= )")
     if m: T["segundos"] = _numero(m[1])
     d, t = _medidas(t); q, t = _elige(t, DICEN_FORMA, "(?:un |una |unos |unas |el |la |los |las |su )?")
@@ -287,8 +333,40 @@ def frase(texto, avisos=None):
         else: x not in VACIAS and len(x) > 2 and raro.append(x)
     if animos: T["animo"] = " y ".join(dict.fromkeys(([T["animo"]] if T.get("animo") else []) + animos))
     if d or talla or igual: T["_talla"] = {"dice": d, "por": talla, "igual": igual}
+    if T.get("verbo") in ("tapar", "plantar"): raro = [x for x in raro if x not in ("raices", "raiz", "tronco", "base", "pie")]
     if raro: avisos.append(f"de la indicación no entiendo «{'», «'.join(dict.fromkeys(raro))}»; sale sin eso")
     return T
+
+
+def _lo_de_debajo(t):
+    """Lo que se desentierra: lo que va detrás del verbo, sea lo que sea («una estatua», «los huesos de un dinosaurio»). (su nombre o None, el texto sin él)."""
+    m = re.match(r" (?:(?:un|una|unos|unas|el|la|los|las|su|sus|dos|tres|varios|varias) )?([a-z]+)( del tesoro| del tiempo| de (?:un |una )?[a-z]+)?(?= )", t); de = {p.split()[0] for q in (DICEN_MATERIAL, DICEN_FORMA) for p, _ in _opciones(q)} | VACIAS | {"con", "junto", "en"}
+    if not m or m[1] in de or m[1] in TALLA: return None, t
+    n = singular(m[1]); k = COSA.get(n) or COSA.get(m[1]) or next((k for p, k in AG.DICEN.items() if llano(p).strip() in (n, m[1])), None); fin = m.end() if not k or m[2] in (" del tesoro", " del tiempo") else m.end(1); return k or n + (m[2] or "").replace(" de un ", " de ").replace(" de una ", " de "), " " + t[fin:].lstrip() if fin < len(t) else " "
+
+
+def enterrado(que):
+    """Lo que hay debajo, sea lo que sea: cómo se llama en la librería, lo que mide como está en el hoyo y cómo se ha girado para tumbarlo, a lo largo. De lo que no se sabe coger, lo que suele medir (tipos.MIDEN); si aún no está modelado, sale con su bulto."""
+    if que in AG.COSAS: q = AG.COSAS[que]; o, tam, forma = q["objeto"], q["tam"], "bola" if q.get("forma") == "bola" else None
+    else: m = TP.mide_ella(que); o, tam, forma = que, m[:3] if m else (0.45, 0.32, 0.30), m and m[3]
+    x, y, z = tam; gi = (0, 0)
+    if z > 1.3 * max(x, y): x, z, gi = z, x, (90, 0)            # lo que se tiene de pie, tumbado
+    if y > 1.05 * x: x, y, gi = y, x, (gi[0], 90)
+    return dict(objeto=o, suyo=tuple(tam), forma=forma, tam=(x, y, z), gira=gi, redondo=forma in ("bola", "cilindro") or abs(x - y) < 0.06 * x and x < 0.6)
+
+
+def raros(texto) -> list:
+    """Las palabras de una frase que no son de un trabajo: las que puede entender otro (el sitio, las cosas)."""
+    av = []; frase(texto, av); return [llano(x).strip() for a in av if "no entiendo" in a for x in re.findall(r"«([^»]+)»", a)]
+
+
+COSA = {"tesoro": "cofre", "cofre del tesoro": "cofre", "arbol joven": "arbolito", "frutal": "arbolito", "rosal": "flor", "rosas": "flor", "flores": "flor", "planta": "arbolito", "arboles": "arbolito", "semilla": "flor", "semillas": "flor", **dict.fromkeys(("tomate", "tomatera", "lechuga", "maiz", "papa", "patata", "zanahoria", "cebolla", "calabaza", "verdura", "hortaliza", "legumbre", "hierbabuena", "girasol", "tulipan", "margarita", "clavel", "cafe", "fresa", "pimiento", "aji", "yuca", "frijol"), "flor")}      # con otros nombres
+SE_PLANTA = ("arbolito", "flor")
+
+
+def _alrededor(q, material, hondo):
+    """El hoyo con que se ve algo enterrado: lo que mide, más lo que se abre la boca con esa hondura. La arena seca se queda tendida, y hay que abrir mucho más que en tierra."""
+    p = MATERIALES[material]["pared"]; flojo = p < 50; ma = hondo / np.tan(np.radians(p)) + 0.04; e = 1.08 if flojo and not q["redondo"] else 1.0; return dict(largo=round(float(min(q["tam"][0] + 2 * ma, 2.4) * e), 2), ancho=round(float(min(q["tam"][1] + 2 * ma, 1.10) * e), 2), hondo=round(hondo, 3), planta="elipse" if flojo or q["redondo"] else "rectangulo")
 
 
 def _sabe(que, nombre, tabla, dicen, avisos, pend):
@@ -313,11 +391,31 @@ def lee(que, campos=None, semilla=3, alto=1.7, aprobado=None):
         except KeyError as e: avisos.append(str(e.args[0]))
     if dice.strip() and "verbo" not in T: return {"verbo": None, "dice": dice, "quien": [], "avisos": [f"«{dice}»: no veo ningún trabajo que sepa hacer. Sé: {', '.join(k for k, q in VERBOS.items() if q['hecho'])}. Entiendo, pero salen como lo más parecido: {', '.join(k for k, q in VERBOS.items() if not q['hecho'])}"], "pendientes": [("trabajo", dice)]}
     if T.get("animal"): avisos.append(f"«{T['animal']}»: un animal todavía no sabe trabajar; lo hace una persona"); pend.append(("trabajo", f"{T.get('verbo', 'cavar')}, un animal"))
-    v = _sabe("trabajo", T.get("verbo", "cavar"), VERBOS, {k: d["dice"] for k, d in VERBOS.items()}, avisos, pend); T["verbo"] = v; cl = T.setdefault("clima", {}); L = LUGARES.get(T.get("lugar"), {})
+    v = _sabe("trabajo", T.get("verbo", "cavar"), VERBOS, {k: d["dice"] for k, d in VERBOS.items()}, avisos, pend)
+    if v in EN_SU_SITIO and (T.get("forma") not in (None, "trozo", "bancal", "capa") or T.get("herramienta") == "excavadora"): T.setdefault("herramienta", VERBOS[v]["herramienta"]); v = "cavar"      # «pica un hoyo», «abre un surco labrando»: eso es sacar la tierra
+    T["verbo"] = v; cl = T.setdefault("clima", {}); L = LUGARES.get(T.get("lugar"), {})
     m = _sabe("material", T.get("material") or L.get("material") or "tierra_humeda", MATERIALES, DICEN_MATERIAL, avisos, pend)
     if cl.get("condicion") in ("lluvia", "tormenta"): m = {"tierra": "tierra_humeda", "arena": "arena_humeda"}.get(m, m)      # llueve: seca no está
     if m == "arena" and T.get("junto"): m = "arena_humeda"      # junto al agua
-    T["material"] = m; T["herramienta"] = _sabe("herramienta", T.get("herramienta") or VERBOS[v]["herramienta"], HERRAMIENTAS, DICEN_HERRAMIENTA, avisos, pend); f = T["forma"] = _sabe("forma", T.get("forma") or VERBOS[v]["forma"], FORMAS, DICEN_FORMA, avisos, pend); F = dict(FORMAS[f]); igual = ta.get("igual")
+    if v == "rastrillar" and m == "cesped": m = "hojas"         # la hierba no se arranca: se junta lo que hay encima
+    if m == "hojas" and v == "palear": v = T["verbo"] = "rastrillar"; T.pop("forma", None)
+    elif m == "hojas" and v != "rastrillar": m = "cesped"
+    h = T["herramienta"] = _sabe("herramienta", T.get("herramienta") or VERBOS[v]["herramienta"], HERRAMIENTAS, DICEN_HERRAMIENTA, avisos, pend); T["material"] = m
+    if m == "hojas" and h != "rastrillo": avisos.append("las hojas se juntan con un rastrillo"); h = T["herramienta"] = "rastrillo"
+    if h == "rastrillo" and v not in A_RAS: avisos.append(f"con un rastrillo no se puede {v}: lo que hace es igualar el suelo"); v = T["verbo"] = "rastrillar"; T.pop("forma", None)
+    if h in ("pico", "azada") and v in ("tapar", "plantar", "llenar", "palear"): avisos.append(f"con {'un pico' if h == 'pico' else 'una azada'} no se carga la tierra: lo hace con la pala"); h = T["herramienta"] = "pala"
+    if v in A_RAS and h in ("pico", "excavadora"): avisos.append("para igualar el suelo, un rastrillo"); h = T["herramienta"] = "rastrillo"
+    T["gesto"] = "arrastre" if v in A_RAS and h != "manos" else HERRAMIENTAS[h]["gesto"]; de = VERBOS[v]["forma"] if v != "palear" or m in ("nieve", "arena", "arena_humeda", "grava") else "monton"; f = T["forma"] = _sabe("forma", T.get("forma") or de, FORMAS, DICEN_FORMA, avisos, pend); F = dict(FORMAS[f]); igual = ta.get("igual")
+    if v in ("llenar", "palear") and T.get("en") or v == "llenar": T["en"] = _sabe("recipiente", T.get("en") or "cubo", RECIPIENTES, DICEN_RECIPIENTE, avisos, pend)
+    if m == "hojas": F.update(largo=2.0, ancho=0.80)
+    if h == "manos" and f in ("hoyo", "monton"): F.update({k: F[k] * x for k, x in dict(largo=0.76, ancho=0.80, hondo=0.64).items()})      # con las manos, más pequeño
+    if v == "labrar": F.update(hondo=0.12)
+    if v in EN_SU_SITIO and h == "manos": F.update(largo=0.60, ancho=0.42, hondo=0.08)
+    if h == "excavadora" and v not in ("llenar", "palear"): F.update({k: max(F[k], x) for k, x in dict(largo=2.2, ancho=0.80, hondo=0.90).items()})
+    if v in ("plantar", "desenterrar"):                        # tiene que caber lo que se planta, o lo que está debajo
+        c = T.get("que"); T["que"] = c if c in AG.COSAS else (AG.busca(str(c)) or (str(c) if v == "desenterrar" else "arbolito")) if c else "arbolito" if v == "plantar" else ESCONDE
+        if v == "plantar": F.update(largo=0.60, ancho=0.52, hondo=0.31)
+        else: q = enterrado(T["que"]); tapa, T["asoma"] = (0.08, round(min(0.28 * q["tam"][2], 0.11), 3)) if MATERIALES[m]["pared"] < 50 else (0.15, round(min(0.55 * q["tam"][2], 0.28), 3)); x = _alrededor(q, m, tapa + T["asoma"]); F.update({k: max(F[k], w) if h == "excavadora" and k != "planta" else w for k, w in x.items()})
     if (p := T.get("planta")) and p not in ("elipse", "rectangulo"): p, igual = PLANTA.get(llano(p).strip(), (None, igual)); p or avisos.append(f"planta «{T['planta']}»: aquí, elipse o rectangulo")
     F["planta"] = T["planta"] = p or F["planta"]
     if aprobado and ya is None and pl is not False: ya = aprobado(dict(verbo=v, herramienta=T["herramienta"], material=m, forma=f), None)
@@ -326,11 +424,13 @@ def lee(que, campos=None, semilla=3, alto=1.7, aprobado=None):
     if igual: x = max([d[k] for k in ("largo", "ancho") if k in d], default=(med["largo"] + med["ancho"]) / 2); d["largo"] = d["ancho"] = x
     if F["planta"] == "elipse" and ("largo" in d) != ("ancho" in d): x = d.get("largo") or d["ancho"]; d["largo"], d["ancho"] = x, x * F["ancho"] / F["largo"]      # «un hoyo de un metro», «de 80 cm de ancho»: de lado a lado
     if "hasta" in d: d["hondo"] = d.pop("hasta") * alto
+    if v == "desenterrar" and "hondo" in d: med.update({k: w for k, w in _alrededor(enterrado(T["que"]), m, float(d["hondo"])).items() if k in ("largo", "ancho")})      # cuanto más abajo está, más ancha es la boca
     med.update({k: float(x) for k, x in d.items() if k in med}); med.update({k: float(C[k]) for k in med if isinstance(C.get(k), (int, float))})
     for k, (a, b) in dict(largo=(0.24, 12.0), ancho=(0.20, 4.0), hondo=(0.08, 2.0)).items():
         if not a <= med[k] <= b: avisos.append(f"{k} de {med[k]:.2f} m: aquí va de {a} a {b}"); med[k] = float(np.clip(med[k], a, b))
     T.update({k: round(x, 3) for k, x in med.items()}); T["mano"] = "izquierda" if str(T.get("mano", "")).startswith(("i", "z")) else "derecha" if T.get("mano") else None; T["lado"] = LADOS.get(llano(T.get("lado") or "").strip()) or {"izquierda": "derecha", "derecha": "izquierda"}.get(T["mano"]) or ("izquierda" if az.random() < 0.7 else "derecha")      # quien es diestro echa la tierra a su izquierda
-    if T.get("agua"): avisos.append("que se llene de agua: todavía no se sabe hacer; el hoyo sale seco"); pend.append(("trabajo", "llenarse de agua"))
+    if T.get("agua") is None: T["agua"] = bool(T.get("junto")) or cl.get("condicion") in ("lluvia", "tormenta")      # junto al mar, el agua está ahí debajo; y si llueve, se junta en el fondo
+    T["agua"] = "mana" if T["agua"] and (T.get("junto") or cl.get("condicion") not in ("lluvia", "tormenta")) else "llueve" if T["agua"] else None
     T["animo"] = T.get("animo") or None; T["ritmo"] = round(float(T.get("ritmo", 1.0)) * ritmo_de(T["animo"]) if T["animo"] or "ritmo" in T else pon.get("ritmo", 1.0), 3); T["fuerza"] = float(T.get("fuerza", pon.get("fuerza", 1.0))); T["semilla"] = int(semilla); T.setdefault("quien", []); T["avisos"], T["pendientes"], T["dice"] = avisos, pend, dice; return T
 
 
@@ -349,13 +449,24 @@ def cansancio(animo):
     return float(np.clip(q.get("cansado", 0) + 0.7 * q.get("mayor", 0) + 0.4 * q.get("triste", 0), 0, 1.35))
 
 
+def entre_todos(W, n):
+    """Si caben los `n` abriendo lo mismo, uno al lado del otro: los campos que cambian (el largo, si no lo han dicho y así caben). None si cada uno tiene que abrir lo suyo."""
+    if n < 2 or W.get("verbo") not in ("cavar", *EN_SU_SITIO) and not (W.get("verbo") == "palear" and W["forma"] != "monton") or W.get("gesto") == "cazo": return None
+    if W["largo"] / n >= 0.80: return {}
+    return {"largo": round(1.15 * n, 2)} if FORMAS[W["forma"]]["largo"] == W["largo"] and W["forma"] in ("zanja", "cimiento", "surco", "capa", "trozo", "bancal") else None
+
+
 def escena(J, avisos, nombres=()):
     """Un JSON de `escena.py` que solo trae `"indicacion"`, con lo que falta para montarlo. Lo que el JSON ya dice se queda como está. `nombres`: los de quienes ya existen, por si la frase no deja claro quién."""
     dice = J.get("indicacion")
     if not dice: return J
     T = frase(str(dice), []); J.setdefault("escenario", {}); J.setdefault("superficie", {}); J.setdefault("salida", {}); cl = J["escenario"].setdefault("clima", {}) if isinstance(J["escenario"], dict) else {}; L = LUGARES.get(T.get("lugar"), {}); lleno = lee(dice, J.get("trabajo") if isinstance(J.get("trabajo"), dict) else None); M = MATERIALES[lleno.get("material") or "tierra"]
     for k, x in (T.get("clima") or {}).items(): cl.setdefault(k, x)
-    J["escenario"].setdefault("tipo", L.get("escenario") or {"hierba": "bosque", "arena": "vacio", "nieve": "vacio"}.get(M["suelo"], "huerto")); J["superficie"].setdefault("tipo", M["suelo"]); J["salida"].setdefault("resolucion", "1080x1920"); J["salida"].setdefault("duracion_segundos", lleno.get("segundos") or 14)
+    if "descripcion" not in J["escenario"]: J["escenario"].setdefault("tipo", L.get("escenario") or ("calle" if re.search(r" (?:asfalto|acera|calle|calzada|carretera|pavimento|adoquines|baldosas) ", llano(dice)) else None) or {"hierba": "campo", "arena": "vacio", "nieve": "vacio"}.get(M["suelo"], "huerto"))
+    fuera = lleno.get("verbo") == "llenar" or lleno.get("verbo") == "palear" and lleno.get("forma") == "monton"; J["superficie"].setdefault("tipo", MATERIALES[fuera and L.get("material") or lleno.get("material") or "tierra"]["suelo"])      # «llena una carretilla de tierra en el jardín»: la tierra está en su montón, y el suelo es el del jardín
+    J["salida"].setdefault("resolucion", "1080x1920"); J["salida"].setdefault("duracion_segundos", lleno.get("segundos") or 14)
+    if lleno.get("gesto") == "cazo" and not J.get("personajes"):      # una máquina trabaja sola: a quien la lleva no se le ve
+        lleno["quien"] and avisos.append(f"{lleno['quien'][0]['dice']} va dentro de la cabina: se ve la excavadora"); J["maquinas"] = J.get("maquinas") or [{"que": "excavadora", "trabajo": {"indicacion": str(dice), **(J["trabajo"] if isinstance(J.get("trabajo"), dict) else {})}}]; J["personajes"] = []; return J
     if not J.get("personajes"):
         for q in lleno["quien"]:
             de, _, mas = q["dice"].partition(","); n = next((n for n in nombres if llano(n) == llano(de)), None)
@@ -365,8 +476,12 @@ def escena(J, avisos, nombres=()):
         if not J["personajes"] and (n := next((n for n in nombres if f" {llano(n).strip()} " in llano(dice)), None)): J["personajes"] = [{"personaje_id": n, "descripcion": n}]
         if not J["personajes"]: avisos.append("la indicación no dice quién lo hace: sale una persona cualquiera"); J["personajes"] = [{"personaje_id": "persona"}]
     if not any(isinstance(p, dict) and (p.get("trabajo") or {}) and (not isinstance(p["trabajo"], dict) or p["trabajo"].keys() - {"animo"}) for p in J["personajes"]):
-        n = len(J["personajes"]); fuera = n > 1 and not T.get("lado") and not T.get("mano")      # si son varios y no lo dice, cada uno hacia fuera: en medio quedan los hoyos, y no los montones
-        for i, p in enumerate(J["personajes"]): p["trabajo"] = {"indicacion": str(dice), **({"lado": "derecha" if 2 * i < n - 1 else "izquierda"} if fuera else {}), **(p.get("trabajo") or {}), **(J["trabajo"] if isinstance(J.get("trabajo"), dict) else {})}
+        n = len(J["personajes"]); x = entre_todos(lleno, n)
+        if x is not None:                                      # la misma zanja, entre todos: el trabajo lo lleva el primero, y los demás van con él
+            de = J["personajes"][0].setdefault("personaje_id", "persona_1"); suyo = lambda p: p.get("trabajo") if isinstance(p.get("trabajo"), dict) else {}
+            for i, p in enumerate(J["personajes"]): p["trabajo"] = {"indicacion": str(dice), **x, **suyo(p), **(J["trabajo"] if isinstance(J.get("trabajo"), dict) else {})} if i == 0 else {"con": de, **suyo(p)}
+        fuera = n > 1 and not T.get("lado") and not T.get("mano")      # si son varios y no lo dice, cada uno hacia fuera: en medio quedan los hoyos, y no los montones
+        for i, p in enumerate(J["personajes"]): p["trabajo"] = {"indicacion": str(dice), **({"lado": "derecha" if 2 * i < n - 1 else "izquierda"} if fuera else {}), **(p.get("trabajo") or {}), **(J["trabajo"] if isinstance(J.get("trabajo"), dict) else {})} if x is None else p["trabajo"]
     for p in J["personajes"]:                                  # llega limpio: lo que se ensucie, que sea trabajando
         if isinstance(p, dict) and p.get("trabajo") and not p.get("estado"): p["estado"] = {"barro": 0.0, "polvo": round(0.25 * M["polvo"], 2)}
     return J

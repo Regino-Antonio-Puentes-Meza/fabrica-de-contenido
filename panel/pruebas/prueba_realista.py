@@ -246,6 +246,12 @@ try:
     pon_voz(w, [(f"palabra{i}", i * 0.3, i * 0.3 + 0.25, "key" if i // 5 % 2 == 0 else "regi") for i in range(30)])
     r = realista("plan", "guia")
     comprueba("los ejemplos de la guía cuadran, tal como están escritos", r.returncode == 0 and "plaza (py)" in r.dice and "calle (json)" in r.dice, r.dice[-600:])
+    r = realista("valida", "Una niña coge un cubo con asa y se lo da a su padre")
+    comprueba("una frase suelta se valida antes de montar nada, y sale con lo que pide", r.returncode == 0 and "cubo" in r.dice and "padre" in r.dice, r.dice[-600:])
+    r = realista("valida", "Un hombre vuela en alfombra por el laberinto de cristal")
+    comprueba("si algo no se entiende, se dice qué, y se sabe por la salida", r.returncode == 1 and "alfombra" in r.dice, r.dice[-600:])
+    r = realista("valida", "guia")
+    comprueba("y de un vídeo, cada acto que sea un JSON", r.returncode == 0 and "calle" in r.dice, r.dice[-600:])
     hecha = lambda n: corre("-c", "import sys; sys.path.insert(0, 'herramientas'); import formatos; from pathlib import Path; print(formatos.escena_hecha(Path('videos') / sys.argv[1]))", n).stdout.strip()      # noqa: E731
     comprueba("se sabe si un vídeo tiene ya su escena, también en Python y JSON", hecha("guia").endswith("reparto.json") and hecha("no-hay") == "None", (hecha("guia"), hecha("no-hay")))
     que = "import sys, json; sys.path.insert(0, 'herramientas'); import formatos; formatos.ESTILOS['realista']['disponible'] = True; print(json.dumps(formatos.estilos()))"
@@ -420,11 +426,13 @@ try:
 
         rig = cosa("ARMATURE")
         cuerpo, pelo, cejas, mesa = cosa("MESH", rig), cosa("CURVES", rig, 9000), cosa("CURVES", rig, 300), cosa("MESH")
-        with_bpy["bpy"].data = N(objects=[rig, cuerpo, pelo, cejas, mesa])
+        hebras = []
+        with_bpy["bpy"].data = N(objects=[rig, cuerpo, pelo, cejas, mesa], hair_curves=[N(library=de, curves=[0] * n, set_types=lambda type, q=q: hebras.append((q, type))) for q, de, n in (("suyo", None, 9), ("enlazado", "otro.blend", 9), ("calvo", None, 0))])
         rueda["la_gente"].__globals__["ralo"] = lambda d, k: N(curves=d.curves[::k], k=k)
         dice = {"ana_rig": {"pelo": [[5, 6]], "cuerpo": [[3, 8]], "cabeza": [[1, 10, 600], [11, 20, 300], [21, 30, 80], [31, 40, 0]]}}
         esc = lambda w, h, d=dice: N(render=N(resolution_x=w, resolution_y=h), get={"gente": json.dumps(d)}.get)      # noqa: E731
         pon, ve = rueda["la_gente"](esc(1080, 1920)), []
+        comprueba("el pelo que está en la escena se pinta como líneas de puntos, que da la misma imagen y ocupa la mitad", hebras == [("suyo", "POLY")], hebras)
         for f in (1, 4, 5, 12, 25, 35, 2):
             pon(f)
             ve.append((f, pelo.data.k, cejas.data.k, pelo.cycles.use_motion_blur, cuerpo.cycles.use_motion_blur, mesa.cycles.use_motion_blur))

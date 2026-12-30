@@ -158,16 +158,19 @@ def actua(mandos, n, expresiones=(), dichos=(), ojos=None, propia=None, semilla=
 def escribe(bolsa, W): [curva(bolsa, f'["{k}"]', 0, x, "Cara") for k, x in sorted(W.items())]
 
 
-def interpreta(nombre, rig, mandos, n, plan=None, cuerpo=None, suelo=lambda t, x, y: 0.0, miradas=(), gestos=(), caras=(), dichos=(), sueltos=None, lleva=(), idioma="", cortes=(), faena=None):
-    """Todas las indicaciones de una persona, a claves en su esqueleto y en su cara. Sin `plan`, solo la cara. `lleva`: las manos ocupadas. `faena`: el trabajo que hace (faena.py), que manda sobre el cuerpo.
+def interpreta(nombre, rig, mandos, n, plan=None, cuerpo=None, suelo=lambda t, x, y: 0.0, miradas=(), gestos=(), caras=(), dichos=(), sueltos=None, lleva=(), idioma="", cortes=(), faena=None, manejo=None, apoyo=None):
+    """Todas las indicaciones de una persona, a claves en su esqueleto y en su cara. Sin `plan`, solo la cara. `lleva`: las manos ocupadas. `faena`: el trabajo que hace (faena.py), que manda sobre el cuerpo. `manejo`: lo que coge, lleva y da (manejo.py): va encima de lo que ande. `apoyo`: sobre qué va de pie (equilibrio.py), que le da el sitio, los pies y el tronco.
     Devuelve lo que hizo el cuerpo."""
     import bpy
     import movimiento as MV
     propia = json.loads(mandos.get("sonrisa", "null")); semilla = MV.semilla_de(nombre); info = None
     if plan is not None:
         if not caras and plan["estilos"]: caras = cara_de({e: w[plan["n0"]:] for e, w in plan["estilos"].items()}, n)
-        _, cab = actua(mandos, n, caras, dichos, None, propia, semilla, idioma=idioma); base, capas, info = MV.por_capas(plan, cuerpo, suelo=suelo, mira=miradas, gestos=gestos, cabeceo=cab, lleva=lleva)
+        _, cab = actua(mandos, n, caras, dichos, None, propia, semilla, idioma=idioma)
+        if manejo is not None: import manejo as MJ; base = MJ.capas(manejo, nombre, *MV.cuerpo_entero(plan, cuerpo, suelo=suelo, mira=MJ.calla(manejo, nombre, miradas), gestos=gestos, cabeceo=cab, lleva=MJ.ocupadas(manejo, nombre)), {l: np.array(rig.data.bones["upper_arm_ik_target." + l].head_local) * rig.scale[0] for l in "LR"}); capas, info = {}, base[1]
+        else: base, capas, info = MV.por_capas(plan, cuerpo, suelo=suelo, mira=miradas, gestos=gestos, cabeceo=cab, lleva=lleva)
         if faena is not None: import faena as FA; base = FA.capas(faena, *base, cuerpo.rodilla, {l: np.array(rig.data.bones["upper_arm_ik_target." + l].head_local) * rig.scale[0] for l in "LR"}); capas, info = {}, {**info, **base[1]}      # el tronco, los brazos y los pies los lleva el trabajo
+        if apoyo is not None: import equilibrio as EQ; base = EQ.capas(apoyo, *base, cuerpo.rodilla); capas, info = {}, {**info, **base[1]}
         info["bolsa"] = MV.escribe(rig, base, capas, info, nombre)
     W, _ = actua(mandos, n, caras, dichos, info and info["ojos"], propia, semilla, sueltos, idioma, cortes); ac = bpy.data.actions.new(f"obra · {nombre} · {mandos.name}"); ra, bolsa = MV.canal(ac, mandos); escribe(bolsa, W); ad = mandos.animation_data or mandos.animation_data_create(); ad.action = ac; ad.action_slot = ra
     if dichos: esc = bpy.context.scene; esc["dichos"] = json.dumps({**json.loads(esc.get("dichos", "{}")), nombre: {"mandos": mandos.name, "idioma": idioma, "palabras": palabras_de(dichos)}}, ensure_ascii=False)      # en la escena: lo enlazado no guarda propiedades nuevas

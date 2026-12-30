@@ -27,6 +27,9 @@ import faena as FA  # noqa: E402
 import tierra as TI  # noqa: E402
 import trabajos as TR  # noqa: E402
 
+sys.path.insert(0, str(AQUI))
+from esqueletos import talle  # noqa: E402
+
 fallos = []
 
 
@@ -36,35 +39,17 @@ def comprueba(que: str, ok: bool, detalle: object = "") -> None:
         fallos.append(que)
 
 
-def talle(cual: str, alto: float) -> FA.Talle:
-    """Uno de los dos esqueletos, a la talla que se pida. El lado derecho es el espejo del izquierdo."""
-    d = TALLES[cual]
-    e, m = alto / d["alto"], np.diag([-1.0, 1, 1])
-
-    def B(hueso, que):
-        otro = hueso.endswith(".R")
-        n = hueso[:-1] + "L" if otro else hueso
-        if que == "ejes":
-            a = np.array(d["ejes"][n]).reshape(3, 3)
-            return m @ a @ m if otro else a
-        p = np.array(d["huesos"][n][:3] if que == "cabeza" else d["huesos"][n][3:]) * e
-        return p * [-1, 1, 1] if otro else p
-    t = FA.Talle(B, alto)
-    t.bulto = {q: np.array(v) * e if q != "falda" else v for q, v in d["bulto"].items()}      # lo que abulta, con lo que llevaba puesto
-    return t
-
-
-TALLES = json.loads((AQUI / "talles.json").read_text(encoding="utf-8"))
-
-
 def mide(D) -> SimpleNamespace:
     """Lo que hay que mirar de un trabajo ya calculado: lo que se mueven los pies apoyados, lo que se estira cada brazo, lo que se mete el mango en el cuerpo…"""
-    r = SimpleNamespace(pie=0.0, brazo=0.0, cara=9.9, mango=0.0, muneca=0.0, codo=0.0, ante=0.0)
+    r = SimpleNamespace(pie=0.0, brazo=0.0, cara=9.9, mango=0.0, muneca=0.0, codo=0.0, ante=0.0, pierna=0.0, tieso=999.0)
     for f0, f1, S in D.partes:
         q, t = S.huesos, D.t
         for l in "LR":
             r.brazo = max(r.brazo, float((np.linalg.norm(S.manos[l].muneca - q["hombro"][l], axis=1) / t.arm).max()))
             p = S.pies[l].P
+            r.pierna = max(r.pierna, float((np.linalg.norm(p - q["cadera"][l], axis=1) / t.pierna).max()))
+            for x in S.manos[l].como if D.nudillos else ():      # el corazón y el anular, que son los que aprietan: lo que se doblan en total
+                r.tieso = min(r.tieso, *(sum(g for g, _ in D.nudillos[l][x[1]][d]) for d in ("f_middle", "f_ring")))
             quieto = (np.abs(p[1:, 2] - p[:-1, 2]) < 1e-4) & (p[1:, 2] < t.tobillo[l][2] + 0.02)
             r.pie = max(r.pie, float(np.linalg.norm(np.diff(p[:, :2], axis=0), axis=1)[quieto].max(initial=0)) * 1000)
             r.muneca = max(r.muneca, float(np.percentile(np.abs(S.manos[l].dobla), 98)))
@@ -86,7 +71,7 @@ def cruza(D) -> float:
             for i in range(max(0, int(a["dentro"] * 30)), min(S.U.n, int(a["arriba"] * 30)), 2):
                 Z = D.Z0 + sum(dz * float(FA.suave(a0, a1, f0 + i + 1)) for _, dz, a0, a1 in D.claves)
                 p, u = S.U.P[i] + S.U.u[i] * s[:, None], S.U.u[i]
-                hondo = D.T.alto(D.es * p[:, 0], p[:, 1], Z) + D.H["radio"][0] - p[:, 2]
+                hondo = D.T.alto(p[:, 0], p[:, 1], Z) + D.H["radio"][0] - p[:, 2]
                 peor = max(peor, float(hondo.max()) * np.sqrt(1 - u[2] ** 2))
     return peor
 
@@ -109,6 +94,8 @@ def como_se_mueve(D, alto: float) -> list:
     palanca = min(a["vence"] - a["p"]["th"] for _, _, S in D.partes for a in S.A)
     punta = max(float(np.linalg.norm(np.diff(S.U.P, 2, axis=0), axis=1).max()) * 900 for _, _, S in D.partes)
     return [("los dos brazos llegan, sin estirarse de más", r.brazo < 1.12, round(r.brazo, 3)),
+            ("y ninguna pierna, más de lo que mide", r.pierna < 1.015, round(r.pierna, 3)),
+            ("los dedos cierran en lo que cogen, y ninguno se queda tieso", r.tieso > 40, f"{r.tieso:.0f}°"),
             ("los pies apoyados no resbalan", r.pie < 2.0, f"{r.pie:.1f} mm por fotograma"),
             ("el mango no le atraviesa el cuerpo ni la ropa", r.mango < 0.04 * alto / 1.7, f"{100 * r.mango:.1f} cm"),
             ("ni un antebrazo, una pierna", r.ante < 0.03 * alto / 1.7, f"{100 * r.ante:.1f} cm"),
@@ -168,9 +155,9 @@ DICHO = {
     "Cava un hoyo con una profundidad de medio metro y un ancho de 90 cm": ([], dict(hondo=0.5, largo=0.9)),
     "Key cava un hoyo cuadrado de un metro": ([("Key", 1)], dict(planta="rectangulo", largo=1.0, ancho=1.0)),
     "Regi cava un hoyo que le llega por la cintura, junto al mar": ([("Regi", 1)], dict(hondo=1.02, material="arena_humeda", avisos=[])),
-    "Una excavadora abre una zanja": ([], dict(herramienta="pala", pendientes=[("herramienta", "excavadora")])),
+    "Una excavadora abre una zanja": ([], dict(herramienta="excavadora", gesto="cazo", pendientes=[], avisos=[])),
     "Un perro cava un hoyo": ([("persona", 1)], dict(pendientes=[("trabajo", "cavar, un animal")])),
-    "Un señor quita la nieve con una pala": ([("Un señor", 1)], dict(material="nieve", pendientes=[("trabajo", "palear")])),
+    "Un señor quita la nieve con una pala": ([("Un señor", 1)], dict(verbo="palear", material="nieve", pendientes=[], avisos=[])),
 }
 for f, (quien, pide) in DICHO.items():
     W = TR.lee(f, None, 3, 1.7)
@@ -186,7 +173,9 @@ comprueba("lo que no entiende lo dice, y sigue con lo demás", W["verbo"] == "ca
 W = TR.lee({"verbo": "cavar", "herramienta": "motosierra"})
 comprueba("una herramienta que no está: la más parecida, con aviso y apuntada", W["herramienta"] in TR.HERRAMIENTAS and W["pendientes"] and W["avisos"], (W["pendientes"], W["avisos"]))
 W = TR.lee("Key hace un hoyo en la orilla con las manos y se le llena de agua")
-comprueba("lo que se entiende pero aún no se sabe hacer, lo dice y lo apunta", {q for q, _ in W["pendientes"]} == {"trabajo", "herramienta"} and any("agua" in x for x in W["avisos"]) and any("manos" in x for x in W["avisos"]), (W["pendientes"], W["avisos"]))
+comprueba("con las manos, junto al mar: en arena húmeda y con el agua que mana del fondo", (W["herramienta"], W["gesto"], W["material"], W["agua"], W["pendientes"], W["avisos"]) == ("manos", "manos", "arena_humeda", "mana", [], []), W)
+W = TR.lee("Regi abre un hoyo en la roca con las manos")
+comprueba("lo que se entiende pero aún no se sabe hacer, lo dice y lo apunta", W["pendientes"] == [("material", "roca")] and any("roca" in x and "grava" in x for x in W["avisos"]), (W["pendientes"], W["avisos"]))
 W = TR.lee("Regi mira el horizonte y suspira")
 comprueba("si no hay ningún trabajo, lo dice y no inventa uno", W["verbo"] is None and W["avisos"], W["avisos"])
 a, b = (TR.lee("cava un hoyo", semilla=q) for q in (7, 7))
@@ -206,9 +195,13 @@ J = TR.escena({"indicacion": "en la playa regi cava un hoyo"}, a := [], ["Key", 
 comprueba("si no queda claro quién, vale el nombre de alguien que ya existe", [p["descripcion"] for p in J["personajes"]] == ["Regi"] and not a, (J["personajes"], a))
 J = TR.escena({"indicacion": "Regi, el granjero, cava un hoyo"}, a := [], ["Key", "Regi"])
 comprueba("«Regi, el granjero» es Regi, y lo dice", (J["personajes"][0]["personaje_id"], J["personajes"][0]["descripcion"]) == ("Regi", "Regi") and "granjero" in " ".join(a), (J["personajes"], a))
-lados = [[p["trabajo"].get("lado") for p in TR.escena({"indicacion": f}, [])["personajes"]] for f in ("Dos hombres abren una zanja", "Tres hombres cavan un hoyo", "Dos hombres abren una zanja y dejan el montón a su izquierda", "Regi cava un hoyo")]
-comprueba("si son varios, cada uno echa la tierra hacia fuera, salvo que la frase diga otra cosa", lados == [["derecha", "izquierda"], ["derecha", "izquierda", "izquierda"], [None, None], [None]], lados)
+lados = [[p["trabajo"].get("lado") for p in TR.escena({"indicacion": f}, [])["personajes"]] for f in ("Dos hombres cavan un hoyo", "Tres hombres cavan un hoyo", "Dos hombres cavan un hoyo y dejan el montón a su izquierda", "Regi cava un hoyo")]
+comprueba("si son varios y cada uno abre el suyo, echan la tierra hacia fuera, salvo que la frase diga otra cosa", lados == [["derecha", "izquierda"], ["derecha", "izquierda", "izquierda"], [None, None], [None]], lados)
+juntos = [[(p["trabajo"].get("con"), p["trabajo"].get("largo")) for p in TR.escena({"indicacion": f}, [])["personajes"]] for f in ("Dos hombres abren una zanja de tres metros", "Tres mujeres abren una zanja")]
+comprueba("una zanja donde caben la abren entre todos: el trabajo lo lleva el primero; y si no dicen el largo, el que haga falta", juntos == [[(None, None), ("hombre_1", None)], [(None, 3.45), ("mujer_1", None), ("mujer_1", None)]], juntos)
 J = TR.escena({"indicacion": "Regi mira el horizonte"}, [], ["Regi"])
+suelo = {f: TR.escena({"indicacion": f}, [])["superficie"]["tipo"] for f in ("Un jardinero llena una carretilla de tierra en un jardín", "Un hombre llena un cubo de arena en el jardín", "Un hombre llena una carretilla de tierra", "Una mujer cava un hoyo en la arena del parque")}
+comprueba("lo que se carga está en su montón, y el suelo del jardín sigue siendo de césped", [*suelo.values()] == ["hierba", "hierba", "tierra", "arena"], suelo)
 comprueba("una frase sin trabajo no tira la escena", J["personajes"][0]["descripcion"] == "Regi" and J["superficie"]["tipo"], J)
 
 print("== la tierra ==")
@@ -256,6 +249,16 @@ comprueba("    y al final descansa, sin quedarse medio plano parado", 0.6 < 9 - 
 x = [[q[0] for q in FA.caras(o)] for o in (M, *hechos.values())]
 comprueba("    y con una sola cara en cada momento, también en los demás", all(t[0] == 0 and all(b > a for a, b in zip(t, t[1:])) for t in x), [t[:5] for t in x])
 
+for frase, cual, alto, pide in (("Un obrero pica el suelo seco con un pico", "alto", 1.80, ("picar", "pico", "tierra")), ("Una campesina labra la huerta con una azada", "baja", 1.64, ("labrar", "azada", "tierra_humeda")), ("Un anciano remueve la tierra del jardín con una pala", "alto", 1.70, ("labrar", "pala", "tierra"))):
+    W = TR.lee(frase, None, 5, alto)
+    D = FA.prepara(W, talle(cual, alto), 10)
+    sube = D.T.Z - D.T.Z0
+    en = TI.dentro(D.F, TI.Vista(D.T, D.es, D.en).X, D.T.Y)
+    comprueba(f"«{frase}»: la tierra se rompe y se queda donde estaba, algo más alta", (W["verbo"], W["herramienta"], W["material"]) == pide and (np.abs(sube[en > 0]) > 0.004).mean() > 0.8 and np.abs(sube[en < -0.25]).max() < 0.03 and np.median(sube[en > 0]) > -0.01, (W["verbo"], W["herramienta"], W["material"], round(float((np.abs(sube[en > 0]) > 0.004).mean()), 2), round(float(np.abs(sube[en < -0.25]).max()), 3), round(float(np.median(sube[en > 0])), 3)))
+    comprueba("    y engorda lo que esa tierra al romperse, una sola vez", abs(D.cuentas["litros_del_monton"] / D.cuentas["litros_sacados"] / D.M["esponja"] - 1) < 0.02 and abs(D.T.litros(sube) - D.cuentas["litros_sacados"] * (D.M["esponja"] - 1)) < 1.0, (D.cuentas, round(D.T.litros(sube), 1)))
+    comprueba("    sin estirar los brazos de más", mide(D).brazo < 1.12, round(mide(D).brazo, 3))
+comprueba("«pica un hoyo» sí saca la tierra; «remueve el café» no es cosa de la tierra", TR.lee("Un hombre pica un hoyo en tierra seca")["verbo"] == "cavar" and TR.lee("Un hombre pica un hoyo en tierra seca")["herramienta"] == "pico" and TR.lee("Una mujer remueve el café")["verbo"] is None)
+
 D = hechos["Regi, hondo y cansado"]
 comprueba("si no caben todas las paladas, salta el tiempo en los cortes y lo dice", D.saltos and any("saltos de tiempo" in x for x in D.avisos), (D.saltos, D.avisos))
 W = TR.lee(CASOS[1][3], None, 5, 1.634)
@@ -269,7 +272,9 @@ z = hechos["un hombre muy alto y zurdo, en barro"]
 comprueba("un zurdo echa la tierra a su derecha", z.es == -1 and z.monton[0] < 0 and F.monton[0] * F.es > 0, z.monton)
 W = TR.lee("cava una zanja de tres metros", None, 5, 1.7)
 Z = FA.prepara(W, talle("baja", 1.7), 6)
-comprueba("lo que no alcanza sin moverse, lo dice", any("llega a" in x for x in Z.avisos) and Z.F["largo"] <= FA.ALCANZA["largo"], Z.avisos)
+comprueba("lo que no alcanza sin moverse, lo hace a trozos, cambiando de sitio, y lo dice", any("cambia 2 veces de sitio" in x for x in Z.avisos) and len(Z.L.est) == 3 and Z.F["largo"] > 2.95, (Z.avisos, Z.F["largo"]))
+L_ = FA.lugar(TR.lee("cava una zanja de treinta metros", None, 5, 1.7), 1.0)
+comprueba("    y ni así, más de lo que cabe en un plano", len(L_.est) == FA.SITIOS and L_.F["largo"] < 5, L_.F["largo"])
 C = FA.prepara(TR.lee("cava un hoyo hondo", None, 5, 1.7), talle("baja", 1.7), 16, None, [5.0, 10.0])
 pozo = FA.prepara(TR.lee("cava un pozo de dos metros de hondo"), talle("baja", 1.20), 6)
 comprueba("ni desde arriba llega al fondo de un pozo, y menos una niña", pozo.F["hondo"] < 0.6 and any("hondo de 2.0 m" in x for x in pozo.avisos), (pozo.F["hondo"], pozo.avisos))
@@ -321,7 +326,7 @@ D.matriz, D.giro = np.eye(4), 0.0
 arriba = [round(float(en_cuadro(p, S.huesos["cabeza"] + [0, 0, 0.12])[1].max()), 3) for p, (f0, f1, S) in zip(FA.planos(D, "Regi"), D.partes)]
 comprueba("en ningún plano se le sale la cabeza por arriba, ni al erguirse", len(arriba) == 3 and max(arriba) < 0.5, arriba)
 xs = FA.en_fila([z.W, D.W])
-suelo = [sorted(x + o.es * o.T.x[[0, -1]]) for x, o in zip(xs, (z, D))]
+suelo = [sorted(x + o.T.x[[0, -1]]) for x, o in zip(xs, (z, D))]
 comprueba("dos que cavan a la vez: el suelo que abre uno no pisa el del otro, y no quedan lejos", suelo[0][1] < suelo[1][0] and xs[1] - xs[0] < 2.8 and abs(xs[0] + xs[1]) < 1e-6, (np.round(xs, 2), np.round(suelo, 2)))
 for x, o in zip(xs, (z, D)):
     o.matriz, o.giro = np.eye(4), 0.0

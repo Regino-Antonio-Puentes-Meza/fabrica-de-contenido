@@ -78,21 +78,13 @@ def farolas(col, sitios, alto=5.0, watios=260.0):
     return r, luces
 
 
-def arbol(col, sitio, alto=5.0, az=None, color="#5d7f34"):
-    """Tronco que se ramifica y copa de hojas sueltas (repartidas con Geometry Nodes sobre unos bultos)."""
-    az = az or np.random.default_rng(3); tr = material("Corteza", "#6a5340", 0.95, relieve=0.8, escala=20); ho = bpy.data.materials.get("Hoja " + color)
-    if not ho: ho = material("Hoja " + color, color, 0.55); b = ho.node_tree.nodes["Principled BSDF"]; n = nodos(ho.node_tree); ho.node_tree.links.new(n("ShaderNodeHueSaturation", _ent={"Hue": 0.5, "Value": n("ShaderNodeMapRange", _ent={"Value": n("ShaderNodeObjectInfo").outputs["Random"], "To Min": 0.55, "To Max": 1.45}).outputs[0], "Color": lineal(color)}).outputs[0], b.inputs["Base Color"]); b.inputs["Transmission Weight"].default_value = 0.0; b.inputs["Subsurface Weight"].default_value = 0.2; b.inputs["Subsurface Scale"].default_value = 0.02
-    h = alto; tro = [tubo("t", col, [(0, 0, 0), (0.05 * h * az.normal(), 0.03 * h * az.normal(), h * 0.3), (0, 0, h * 0.62)], [0.032 * h, 0.024 * h, 0.014 * h], tr, 12)]; cop = []
-    for i in range(7): a = i * 2.4 + az.uniform(0, 0.6); r = h * az.uniform(0.10, 0.26); p = np.array([r * np.cos(a), r * np.sin(a), h * az.uniform(0.58, 0.92)]); tro.append(tubo("r", col, [(0, 0, h * 0.38), p * [0.45, 0.45, 0.8], p], [0.012 * h, 0.008 * h, 0.003 * h], tr, 8)); cop.append(bulto("c", col, h * az.uniform(0.13, 0.19), p, tr, az, 0.10, (1, 1, 0.8), 3))
-    t = junta("Tronco", col, tro); c = junta("Copa", col, cop, t); t.location = sitio; hoja = bpy.data.objects.get("Hoja suelta")
-    if not hoja: hoja = malla("Hoja suelta", [(0, 0, 0), (0.035, 0.05, 0.012), (0, 0.13, 0), (-0.035, 0.05, 0.012)], [(0, 1, 2, 3)], col); hoja.location = (0, 0, -900)
-    H = hoja.copy(); H.data = hoja.data.copy(); H.data.materials.clear(); H.data.materials.append(ho); col.objects.link(H); H.name = "Hoja de " + t.name; reparte(c, H, 260.0 / (alto / 5) ** 2, (0.7, 1.7), cae=1.6, junto=False); return t
+def arbol(col, sitio, alto=5.0, az=None, color="#5d7f34", especie="roble", lejos=False):
+    """Un árbol de verdad en su sitio, con sus ramas y sus hojas (arboles.py). `especie`: roble, abedul, sauce, pino, abeto, naranjo… (arboles.ESPECIES); `lejos`: con menos hojas, para lo que no está cerca de la cámara. Es una sola malla: `copia` la repite sin que pese."""
+    import arboles as AB
+    o = AB.planta(col, especie, alto, int((az or np.random.default_rng(3)).integers(1 << 30)), lejos, color); o.location = sitio; return o
 
 
-def de_una_pieza(t, col):
-    """Un árbol con sus hojas ya dentro de la malla: así se copia por el campo sin contar cada hoja en cada fotograma."""
-    c = next(o for o in t.children if o.name.startswith("Copa")); g = c.modifiers["Reparte"].node_group; n = nodos(g); s = next(x for x in g.nodes if x.type == "GROUP_OUTPUT"); de = s.inputs[0].links[0].from_socket
-    g.links.new(n("GeometryNodeRealizeInstances", _ent={0: de}).outputs[0], s.inputs[0]); return junta("Árbol de una pieza", col, [t, c])
+def de_una_pieza(t, col): return t      # ya lo es; queda para los guiones que lo piden
 
 
 def reparte(o, que, densidad, escala=(0.7, 1.3), cae=0.12, junto=True, empinado=None, factor=None, semilla=0):

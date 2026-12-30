@@ -89,10 +89,10 @@ def mundo(col, por, pisa, corre, paisaje="campo verde", semilla=7):
         u = np.linspace(-1, 1, 121); r.append(rejilla("Campo", np.linspace(x0, x1, 260), carril + np.sign(u) * np.abs(u) ** 2.2 * 1500 * e, [_tierra("Campo en marcha", C, e)]))
         # árboles: cada clase, una malla que se repite; en bosquecillos, y nunca encima del camino
         fuera = 15.0 if por != "aire" else 0.0
-        for i, (h, c) in enumerate(zip((6.5, 5.0, 8.0), C[4])):
-            a = GE.de_una_pieza(GE.arbol(col, (0, 0, 0), h, az, c), col); a.location = (0, 0, -9000)
+        for i, (h, c, e_) in enumerate(zip((7.0, 5.0, 9.0), C[4], ("roble", "frutal", "arce"))):
+            a = GE.arbol(col, (0, 0, -9000), h, az, c, e_, True)
             r.append(s := rejilla(f"Siembra {i}", np.linspace(x0 * 0.4, x1 * 0.55, 150), carril + np.linspace(-420, 420, 90) * min(e, 2.0), cuanto=lambda X, Y: np.where(np.abs(Y - carril) < fuera, 0, 0.05 + 1.6 * np.clip(GE.fractal(X, Y, 85.0, 3, semilla + 11 + i) - 0.10, 0, 1)) * np.clip(1.6 - np.abs(Y - carril) / (330 * min(e, 2.0)) + 0.7 * GE.fractal(X, Y, 160.0, 3, semilla + 31), 0, 1))); GE.reparte(s, a, 0.012 * C[5], (0.7, 1.35), 0.06, False, semilla=semilla + i)
-        if libre and paisaje != "desierto":      # la hierba de al lado del camino, que es la que se ve cuando el dron llega
+        if libre and C[5] > 0.2:               # la hierba de al lado del camino, que es la que se ve cuando el dron llega; donde no crecen árboles, tampoco
             q = GE.mata(col, "Hierba de la cuneta", 0.45, 20, (C[0], C[1]), az)
             for lado in (-1, 1): r.append(s := rejilla("Cuneta", np.arange(-40, corre + 90, 4.0), np.sort(carril + lado * (libre + np.linspace(0, 13, 8))))); GE.reparte(s, q, 1.3, (0.6, 1.5), 0.15, False, semilla=semilla + 20 + lado)
     for o in r: o.parent = P

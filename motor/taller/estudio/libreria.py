@@ -24,9 +24,17 @@ ADORNO = {"grande", "pequeno", "pequena", "viejo", "vieja", "nuevo", "nueva", "o
 
 
 def indice(lib: Path) -> dict:
-    """{nombre: lo que se sabe de él}. Manda lo que hay en la carpeta; `libreria.json` solo añade categoría, sinónimos y medidas."""
+    """{nombre: lo que se sabe de él}. Manda lo que hay en la carpeta; `libreria.json` solo añade categoría, sinónimos y medidas. `propio`: no es del catálogo de la fábrica (objetos.py), sino uno modelado y aprobado, o el que alguien ha dejado ahí a mano."""
     f = lib / "libreria.json"; d = json.loads(f.read_text(encoding="utf-8")) if f.exists() else {}
-    return {p.stem: {"categoria": "", "palabras": [], **d.get(p.stem, {}), "blend": str(p)} for p in sorted((lib / "objetos").glob("*.blend"))}
+    return {p.stem: {"categoria": "", "palabras": [], **(x := d.get(p.stem, {})), "blend": str(p), "propio": not x or bool(x.get("modelado")) or x.get("peso", (y := p.stat().st_size)) != p.stat().st_size} for p in sorted((lib / "objetos").glob("*.blend"))}
+
+
+def _cuadra(pedido, d) -> bool:
+    """Si ese modelo puede ser lo que se pide, por lo que mide: «fuente» es otra palabra para una bandeja, y la de una plaza tiene cuatro metros. Si de uno de los dos no se sabe, sí."""
+    from tipos import mide
+    m, c = mide(pedido), d.get("caja")
+    if not m or not c: return True
+    a, b = max(m[:3]), max(float(y) - float(x) for x, y in zip(*c)); return b <= 0 or 1 / 3.5 < a / b < 3.5
 
 
 def busca(pedido: str, ind: dict) -> str | None:
@@ -36,6 +44,7 @@ def busca(pedido: str, ind: dict) -> str | None:
     for q in (n, n2):
         if q in ind: return q
         for k, d in ind.items():
+            if q != k and not _cuadra(q, d): continue
             if q in [limpio(p) for p in (*d["palabras"], k)] or (q.endswith("s") and (q[:-1] in (k, *map(limpio, d["palabras"])) or q[:-2] == k)): return k
     return None
 
@@ -60,7 +69,7 @@ def monta(n: str, ruta: Path) -> dict:
     import objetos
     from comun import coleccion
     q = objetos.CATALOGO[n]; bpy.ops.wm.read_factory_settings(use_empty=True); bpy.context.preferences.filepaths.save_version = 0; c = coleccion(n); q["monta"](c); bpy.context.view_layer.update(); estados.en_objeto(list(c.objects)); c.asset_mark(); c.asset_data.description = f"{n} ({q['categoria']})"; c.asset_data.tags.new(q["categoria"])
-    d = {"categoria": q["categoria"], "palabras": list(q["palabras"]), "caja": _caja(c), "agarre": q["agarre"]}; bpy.ops.wm.save_as_mainfile(filepath=str(ruta), compress=True); print("OBJETO", n, len(c.objects), "piezas", d["caja"]); return d
+    d = {"categoria": q["categoria"], "palabras": list(q["palabras"]), "caja": _caja(c), "agarre": q["agarre"]}; bpy.ops.wm.save_as_mainfile(filepath=str(ruta), compress=True); d["peso"] = ruta.stat().st_size; print("OBJETO", n, len(c.objects), "piezas", d["caja"]); return d
 
 
 def apunta(lib: Path, fichas: dict) -> None:
@@ -70,10 +79,10 @@ def apunta(lib: Path, fichas: dict) -> None:
 
 def haz(lib: Path, nombres):
     import objetos
-    (lib / "objetos").mkdir(parents=True, exist_ok=True)
+    (lib / "objetos").mkdir(parents=True, exist_ok=True); suyos = set()
     for n, f in MM.modelados().items():
-        if not nombres or n in nombres: carga(f)
-    apunta(lib, {n: monta(n, lib / "objetos" / f"{n}.blend") for n in nombres or list(objetos.CATALOGO)})
+        if not nombres or n in nombres: suyos.add(carga(f))
+    apunta(lib, {n: {**monta(n, lib / "objetos" / f"{n}.blend"), **({"modelado": True} if n in suyos else {})} for n in nombres or list(objetos.CATALOGO)})
 
 
 if __name__ == "__main__": a = sys.argv[sys.argv.index("--") + 1:]; haz(Path(a[0]).resolve(), a[1:])

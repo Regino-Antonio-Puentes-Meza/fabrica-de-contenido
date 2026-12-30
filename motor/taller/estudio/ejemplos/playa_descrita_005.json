@@ -1,0 +1,10 @@
+{
+ "escena_id": "playa_descrita_005",
+ "escenario": "playa",
+ "clima": "soleado",
+ "personajes": [
+  {"personaje_id": "banista", "cantidad": 5, "sexo": "mujer", "edad": 34, "variacion": "dinamica", "prenda": "vestido_de_baño"},
+  {"personaje_id": "surfista", "cantidad": 2, "sexo": "hombre", "edad": 32, "variacion": "dinamica", "animacion": "surfear"}
+ ],
+ "objetos": ["tabla_surf", "lancha", "barco"]
+}

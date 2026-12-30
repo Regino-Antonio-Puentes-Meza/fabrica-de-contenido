@@ -13,7 +13,7 @@ modelo: es un registro de esta instalación y unas cuentas sobre él, que `escen
 Con `--json`, para leerlo desde otro programa. Vive en `<datos del panel>/aprendizaje/generaciones/` (NOCTURNO_DATOS, o panel/datos):
     registro.jsonl        una línea por generación (lo pedido, segundos, qué se reutilizó y qué se hizo) y otra por medida u opinión
     personas/<id>.json    cuerpo y capa de cada persona dinámica que ha salido, para poder repetirla
-    plantillas.json       combinaciones de clima, suelo y suciedad de escenas aprobadas
+    plantillas.json       combinaciones de clima, suelo y suciedad de escenas aprobadas, y cómo se describió su sitio (una playa, un bosque…)
     trabajos.json         cómo se hizo cada trabajo aprobado (cavar un hoyo en barro…): sus medidas, su ritmo y su fuerza
     muestras.json         con cuántas muestras basta en cada clase de escena, medido contra el render completo
     fotos/<id>.jpg        un fotograma de cada escena renderizada, para poder opinar sin abrir nada
@@ -408,7 +408,7 @@ def plantillas() -> dict[str, dict]:
 
 
 def _aprende_plantilla(r: dict, nombre: str = "") -> str:
-    """El clima, el suelo y la suciedad de una escena aprobada. Si ya había una igual con números parecidos, cuenta una vez más y se promedia."""
+    """El clima, el suelo, la suciedad y el sitio de una escena aprobada. Si ya había una igual con números parecidos, cuenta una vez más y se promedia."""
     a = r["ambiente"]
     si = {k: a.get(k) for k in ("condicion", "hora_dia", "escenario", "superficie")}
     pon = {k: a[k] for k in ("intensidad", "charcos", "barro_en_piso", "barro", "mojado", "polvo") if isinstance(a.get(k), (int, float))}
@@ -428,8 +428,16 @@ def _aprende_plantilla(r: dict, nombre: str = "") -> str:
         while igual in d and not nombre:
             igual, i = f"{base}_{i}", i + 1
         d[igual] = {"si": si, "pon": pon, "hdri": a.get("hdri"), "escenas": [r["id"]], "de": r["nombre"], "usada": 0, "cuando": _ahora()}
+    if a.get("sitio"):
+        d[igual]["sitio"] = a["sitio"]
     _escribe(carpeta() / "plantillas.json", d)
     return igual
+
+
+def sitio_aprobado(nombre: str) -> dict | None:
+    """Cómo se describió el sitio de una plantilla: {"escenario", "agua", "mar"}, lo que tuviera. Es para el guion que la pide por su nombre y no dice dónde pasa."""
+    x = plantillas().get(slug(nombre), {}).get("sitio")
+    return x if isinstance(x, dict) else None
 
 
 def _desaprende(gid: str) -> None:

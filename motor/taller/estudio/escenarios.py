@@ -47,10 +47,9 @@ def enlaza(personaje, col, editable):
     """La colección del personaje, enlazada con ruta relativa. `editable`: library override; si no, una instancia."""
     r = bpy.path.relpath(str(personaje))
     with bpy.data.libraries.load(r, link=True, relative=True) as (hay, trae): trae.collections = [PERSONAJE]
-    c = trae.collections[0]; e = objeto("Personaje", None, col); e.instance_type = "COLLECTION"; e.instance_collection = c
-    if not editable: return e, None
-    esc, vl = bpy.context.scene, bpy.context.view_layer; vl.update(); c.override_hierarchy_create(esc, vl, reference=e, do_fully_editable=True)
-    e.instance_type = "NONE"; e.instance_collection = None; vl.update()      # la instancia original, fuera: si no, hay dos cuerpos en el mismo sitio
+    c = trae.collections[0]; e = objeto("Personaje", None, col)
+    if not editable: e.instance_type = "COLLECTION"; e.instance_collection = c; return e, None
+    esc, vl = bpy.context.scene, bpy.context.view_layer; c.override_hierarchy_create(esc, vl, reference=e, do_fully_editable=True); vl.update()      # sin instancia de por medio: habría dos cuerpos en el mismo sitio, y Blender calcularía su armario entero
     rig = next(o for o in bpy.data.objects if o.type == "ARMATURE" and o.override_library and o.library is None and not o.name.endswith("metarig")); return e, rig
 
 

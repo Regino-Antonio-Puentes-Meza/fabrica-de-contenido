@@ -37,6 +37,7 @@ import variacion as V  # noqa: E402
 import reparto as RP  # noqa: E402
 import memoria as MM  # noqa: E402
 import trabajos as TR  # noqa: E402
+import pedido as PD  # noqa: E402
 
 
 def sale(escena: str, pide: dict, con_memoria: bool = True) -> dict:
@@ -134,6 +135,16 @@ try:
     comprueba("ni si el guion no la quiere", MM.completa(escena({"condicion": "lluvia"}, plantilla=False), {"condicion": "lluvia"}) is None)
     MM.opina(llu, False)
     comprueba("si la escena se rechaza después, su plantilla se va", MM.plantillas() == {})
+    cala = {"escenario": {"descripcion": "una cala con palmeras y chozas de paja", "fondo": ["colinas"]}, "mar": {"estado": "marejadilla"}}
+    cal = MM.apunta("escena", "cala", {}, 60, ambiente={**amb, "condicion": "soleado", "escenario": "playa", "sitio": cala})
+    n = MM.plantilla_de(cal, "la cala")
+    pide = lambda **m: PD.lee({"escena_id": "otra", "plantilla": "la cala", "personajes": [{"descripcion": "un pescador de 60 años"}], **m}, [], sitios=MM.sitio_aprobado)      # noqa: E731
+    j = pide()
+    comprueba("el sitio de una escena aprobada se puede pedir por el nombre de su plantilla", MM.sitio_aprobado(n) == cala and {x["que"] for k in ("plantas", "obras", "fondos") for x in j["_lugar"].get(k, [])} >= {"palmera", "choza", "colinas"} and j["mar"]["estado"] == "marejadilla", j)
+    j = pide(escenario="un bosque de pinos")
+    comprueba("si el guion dice otro sitio, manda el guion", "pino" in str(j["_lugar"]) and not j.get("mar"), j.get("_lugar"))
+    MM.olvida(n)
+    comprueba("y olvidada, no hay sitio que valga", MM.sitio_aprobado("la cala") is None and not pide().get("_lugar"))
 
     # -- los trabajos: lo que gustó se repite, y lo que no se sabe hacer se apunta
     def cava(dice: str, **mas) -> dict:

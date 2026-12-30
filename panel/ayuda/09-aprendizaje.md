@@ -30,7 +30,8 @@ Las escenas que se montan en Blender tienen su propia memoria, y se ve al final 
 - **De cada escena** queda apuntado lo que pidió, cuánto tardó, qué estaba ya hecho y si salió bien: pies que no resbalan,
   nadie que atraviese a otro y piel que no asome por la ropa. Eso se mide solo; **Aprobar** y **Rechazar** mandan sobre ello.
 - **Lo que apruebas se reutiliza**: quien pida a alguien muy parecido encuentra a esa misma persona, y el clima de la escena
-  (la lluvia, el barro, la luz) completa las que pidan uno parecido sin decir los detalles.
+  (la lluvia, el barro, la luz) completa las que pidan uno parecido sin decir los detalles. También se guarda cómo era su sitio, para
+  volver a él.
 - **Lo que rechazas no se repite**: la escena se coloca de otra manera, y si rechazas a un personaje, no vuelve a salir.
 - **Lo que alguien hace con las manos** también se guarda al aprobar la escena: cómo de grande salió el hoyo y a qué ritmo cavaba. La
   próxima vez que se pida ese trabajo sin decir medidas, sale así. Está en **Climas y trabajos validados**.

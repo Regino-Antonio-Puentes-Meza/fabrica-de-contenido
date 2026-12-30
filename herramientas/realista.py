@@ -2,6 +2,8 @@
 `hoja.py qa`, como en los demás estilos.
 
     python herramientas/realista.py plan <vídeo>                 qué fotogramas y qué palabras le tocan a cada acto, y lo que no cuadra. No abre Blender
+    python herramientas/realista.py valida <vídeo> [acto…]       si cada escena sale solo con su descripción: qué va con qué, qué queda con su bulto hasta modelarlo y qué no se entiende.
+    python herramientas/realista.py valida escena.json | "frase" Lo mismo, de una escena suelta o de una frase. Tarda un par de segundos y no monta nada
     python herramientas/realista.py monta <vídeo> [acto…]        monta en Blender los actos que hayan cambiado (--rehacer: también los demás)
     python herramientas/realista.py fotos <vídeo> [acto…]        una foto de cada plano, con su subtítulo, y su hoja (fotos/hoja-<nombre>.jpg)
             [--por-plano 2] [--at p12,31.5] [--de 3 --a 6 --fps 8] [--nombre gancho] [--entero]
@@ -10,7 +12,7 @@
             [--cada 1] [--sin-unir]                              se vuelve a lanzar y sigue. Dentro de una sesión de la fábrica, si son más de unos
                                                                  minutos solo queda pedido, y lo pinta ella al acabar la sesión (--ya: sin esperar)
     python herramientas/realista.py une <vídeo> [--previa]       unir otra vez lo ya pintado: para cambiar los subtítulos sin volver a pintar nada
-    python herramientas/realista.py suena <vídeo> [--json]       lo que pasa y se oye en los trabajos (la pala que entra, la tierra que cae…), con su segundo del vídeo
+    python herramientas/realista.py suena <vídeo> [--json]       lo que pasa y se oye (la pala que entra, la tierra que cae, la ola que rompe, la pisada en el agua…), con su segundo del vídeo
     python herramientas/realista.py estima <vídeo> [--previa]    cuánto falta por pintar, y cuánto tardaría y costaría: aquí, y en máquinas alquiladas.
                                                                  Mide un par de fotogramas si aún no hay ninguno; no alquila nada
 
@@ -419,6 +421,40 @@ def monta(v: Video, actos: list[Acto], rehacer: bool = False) -> bool:
     for x in v.avisos:
         print(f"  ⚠ {x}")
     return bien
+
+
+# ------------------------------------------------------------------------------------------------ si sale solo con describirlo
+
+def valida(que: list) -> list[dict] | None:
+    """Cada escena (su JSON ya leído, su fichero o una frase), comprobada por `motor/taller/estudio/valida.py` antes de montarla. La pasa este Python si tiene numpy y, si no, el de Blender; None si no hay ninguno de los dos."""
+    guion, casa = taller.ESTUDIO / "valida.py", Path(tempfile.mkdtemp(prefix="valida-"))
+    try:
+        args = []
+        for i, x in enumerate(que):
+            if isinstance(x, dict):
+                f = casa / str(i) / f"{x.get('escena_id') or 'escena'}.json"
+                f.parent.mkdir()
+                _escribe(f, x)
+                x = f
+            args.append(str(x))
+        args += ["--libreria", str(taller.libreria()), "--a", str(casa / "dice.json")]
+        r = subprocess.run([sys.executable, str(guion), *args], cwd=RAIZ, stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8", errors="replace", env={**os.environ, "PYTHONUTF8": "1"})
+        if r.returncode == 9:                                  # sin numpy
+            if not taller.blender():
+                return None
+            taller.corre("valida.py", *args)
+        sale = _json(casa / "dice.json")
+        if sale is None:
+            raise Mal(f"no se ha podido validar: {(r.stderr or r.stdout).strip().splitlines()[-1:] or ['sin decir por qué']}")
+        return sale
+    finally:
+        shutil.rmtree(casa, ignore_errors=True)
+
+
+def valida_actos(v: Video, actos: list[Acto]) -> list[dict]:
+    """Los actos que son un JSON. Los de `obra.py` son un guion: se sabe al montarlos."""
+    suyos = [a for a in actos if a.fichero.suffix == ".json"]
+    return valida([v.escena_json(a, v.acto(a)) for a in suyos]) or [] if suyos else []
 
 
 def _por_que(log: Path) -> str:
@@ -869,6 +905,11 @@ def plan(v: Video) -> None:
         for k, p in ac["personajes"].items():
             if p["dice"]:
                 print(f"      {k}: «{' '.join(str(w['texto']) for w in p['dice'])[:90]}»" + (f" · {', '.join(str(c) for _, c in p['expresion'] if c != 'neutro')}" if p["expresion"] else ""))
+    for d in valida_actos(v, v.actos):
+        print(f"  {d['escena']}: {d['veredicto']}")
+        for c in d["cosas"]:
+            if c["estado"] != "sale":
+                print(f"    {'⚠' if c['estado'] == 'no' else '·'} {c['clase']} · {c['que']}: {c['con']}")
     if k := sin_vehiculo(v):
         print(f"  ⚠ la historia va en un vehículo ({k}) y ningún plano lo enseña entero y en marcha: pon una toma aérea al principio, con ob.marcha y \"plano\": \"aerea\" (skill estilo-realista, § Si van en algo). "
               "Si está parado, o solo se nombra, déjalo")
@@ -877,12 +918,15 @@ def plan(v: Video) -> None:
 
 
 def suena(v: Video) -> list[dict]:
-    """Lo que pasa y se oye en los trabajos de los actos ya montados, en segundos del vídeo: `t` va tal cual a los efectos de `sonido.json`."""
+    """Lo que pasa y se oye en los actos ya montados (quien cava, el agua, lo que se coge y se deja), en segundos del vídeo: `t` va tal cual a los efectos de `sonido.json`. Lo que dura (el río, el mar de fondo) trae también `hasta`."""
     r = []
     for a in v.actos:
-        for quien, x in ((_json(a.carpeta / "informe.json") or {}).get("trabajos") or {}).items():
-            r += [{"t": round(a.f0 / FPS + c["s"], 2), "que": c["que"], "fuerza": c["fuerza"], "quien": quien, "herramienta": x["herramienta"], "material": x["material"], "acto": a.nombre}
-                  for c in x.get("sucesos") or [] if c["s"] < a.n / FPS]
+        inf, de, dura = _json(a.carpeta / "informe.json") or {}, a.f0 / FPS, a.n / FPS
+        for quien, x in (inf.get("trabajos") or {}).items():
+            r += [{"t": round(de + c["s"], 2), "que": c["que"], "fuerza": c["fuerza"], "quien": quien, "herramienta": x["herramienta"], "material": x["material"], "acto": a.nombre}
+                  for c in x.get("sucesos") or [] if c["s"] < dura]
+        r += [{"t": round(de + c["s"], 2), **({"hasta": round(de + min(dura, c["hasta"]), 2)} if c.get("hasta") else {}), "que": c["que"], "fuerza": c["fuerza"], **({"quien": c["quien"]} if c.get("quien") else {}), "acto": a.nombre}
+              for c in inf.get("sucesos") or [] if c["s"] < dura]
     return sorted(r, key=lambda x: x["t"])
 
 
@@ -894,16 +938,26 @@ def _arg(a: list[str], n: str, defecto: str = "") -> str:
 def main() -> int:
     sys.stdout.reconfigure(encoding="utf-8")
     a = sys.argv[1:]
-    if len(a) < 2 or a[0] not in ("plan", "monta", "fotos", "render", "une", "suena", "estima"):
+    if len(a) < 2 or a[0] not in ("plan", "valida", "monta", "fotos", "render", "une", "suena", "estima"):
         print(__doc__)
         return 2
     con_valor = {"--at", "--por-plano", "--planos", "--nombre", "--cada", "--de", "--a", "--fps"}
     sueltos = [x for i, x in enumerate(a[2:], 2) if not x.startswith("--") and a[i - 1] not in con_valor]
     try:
+        if a[0] == "valida" and not es(d := Path(a[1]) if Path(a[1]).is_dir() else RAIZ / "videos" / a[1]):      # una escena suelta, o una frase
+            r = valida([x for x in a[1:] if not x.startswith("--")])
+            if r is None:
+                raise Mal("para validar hace falta numpy, o Blender")
+            print(json.dumps(r, ensure_ascii=False, indent=1) if "--json" in a else "\n\n".join(x["dice"] for x in r))
+            return int(any(x["cuentas"]["no"] for x in r))
         v = Video(Path(a[1]) if Path(a[1]).is_dir() else RAIZ / "videos" / a[1])
         actos, previa = v.elige(sueltos), "--previa" in a
         if a[0] == "plan":
             plan(v)
+        elif a[0] == "valida":
+            r = valida_actos(v, actos)
+            print("\n\n".join(x["dice"] for x in r) or "los actos de este vídeo son guiones de obra.py: lo que les falte se sabe al montarlos (monta)")
+            return int(any(x["cuentas"]["no"] for x in r))
         elif a[0] == "monta":
             return 0 if monta(v, actos, "--rehacer" in a) else 1
         elif a[0] == "render" and os.environ.get("FABRICA_PINTA_LUEGO") == "1" and "--ya" not in a:
@@ -916,7 +970,7 @@ def main() -> int:
         elif a[0] == "suena":
             x = suena(v)
             print(json.dumps(x, ensure_ascii=False) if "--json" in a else "\n".join(
-                f"{q['t']:7.2f}  {q['que']:14} fuerza {q['fuerza']:.1f}  {q['quien']}, {q['herramienta']} en {q['material'].replace('_', ' ')} ({q['acto']})" for q in x)
+                f"{q['t']:7.2f}  {q['que']:14} fuerza {q['fuerza']:.1f}  " + (f"{q['quien']}, {q['herramienta']} en {q['material'].replace('_', ' ')} " if q.get("material") else (f"hasta {q['hasta']:.2f} " if q.get("hasta") else "") + (f"{q['quien']} " if q.get("quien") else "")) + f"({q['acto']})" for q in x)
                 or "nadie trabaja con las manos en los actos ya montados: los efectos salen del plan de planos")
         elif a[0] == "estima":
             estima(v, previa)

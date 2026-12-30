@@ -2,6 +2,7 @@
 
 Todo son claves de animación normales (se ven y se tocan en Blender) y salen de los fotogramas que se le den: un render repartido entre
 máquinas da lo mismo. Los tiempos van en segundos."""
+import json
 import re
 
 import bpy
@@ -26,8 +27,20 @@ def de_cielo(q):
     if k in CIELOS: return CIELOS[k]
     w = [CL.SINONIMO.get(y, y) for x in (k, *k.split("_")) for y in (x, re.sub("a$", "o", x))]; h, c = (next((x for x in w if x in t), None) for t in (CL.HORAS, CL.CONDICION))
     if not h and not c: raise ValueError(f"no hay un cielo «{q}». Hay {', '.join(CIELOS)}; o una hora ({', '.join(CL.HORAS)}), con su tiempo si no está despejado ({', '.join(CL.CONDICION)})")
-    alt, csol, hor, cen = CL.HORAS[h or "tarde"]; sol, tam, luz, nubes, _ = CL.CONDICION[c or "soleado"]; k, noche = 0.75 * max(0.0, nubes - 0.2), h == "noche"; gris = lambda x: "#" + "".join(f"{round(int(x[i:i + 2], 16) * (1 - k) + g * k * (0.2 if noche else 1)):02x}" for i, g in ((1, 0xb4), (3, 0xba), (5, 0xc2)))
+    alt, csol, hor, cen = CL.HORAS[h or "tarde"]; sol, tam, luz, nubes, _ = CL.CONDICION[c or "soleado"]; k, noche = 0.86 if c in ("lluvia", "tormenta") else 0.75 * max(0.0, nubes - 0.2), h == "noche"; gris = lambda x: "#" + "".join(f"{round(int(x[i:i + 2], 16) * (1 - k) + g * k * (0.2 if noche else 1)):02x}" for i, g in zip((1, 3, 5), {"lluvia": (0x7c, 0x88, 0x95), "tormenta": (0x66, 0x71, 0x7e)}.get(c, (0xb4, 0xba, 0xc2))))      # unas nubes que traen agua no son blancas
     return (gris(hor), gris(cen), "#2d3a5c" if noche else gris("#ffffff"), "#0d1428" if noche else gris("#c0ccd8"), nubes, (0.4 if noche else 1.0) * luz * 1.05, csol, (0.2 if noche else 1.0) * sol, alt, 38, max(0.6, tam))
+
+
+def _claridad(q):
+    """La claridad media de un cielo (la de sus colores por su fuerza): alrededor de 0,5 la de un día de sol."""
+    ho, ce, nl, ns, cub, fz = q[:6]; y = lambda h: float(np.dot(lineal(h)[:3], (0.2126, 0.7152, 0.0722))); return fz * ((1 - cub) * (y(ho) + y(ce)) + cub * (y(nl) + y(ns))) / 2
+
+
+def _azul_de_mas(q, tope=2.1):
+    """Cuánto hay que quitarle de color a la luz de un cielo para que lo blanco a la sombra no salga azul de pintura: de 0 a 1. Un cielo despejado da, sobre un suelo blanco, unas dos veces más azul que rojo; estos, vistos en la foto como tienen que verse,
+    daban de tres a cinco (medido, 30-12-2026). La noche se queda azul."""
+    ho, ce, nl, ns, cub = (np.array(lineal(x)[:3]) if isinstance(x, str) else x for x in q[:5]); w = float(np.clip((cub - 0.2) / 0.75, 0, 1)) ** 1.6; r, g, b = (1 - w) * (0.09 * ho + 0.91 * ce) + w * (nl + ns) / 2; y = 0.2126 * r + 0.7152 * g + 0.0722 * b
+    return 0.0 if y < 0.03 else float(np.clip((b - tope * r) / max(1e-6, (b - y) + tope * (y - r)), 0, 1))
 
 
 def f(t): return 1 + t * FPS
@@ -104,17 +117,30 @@ def cielo(esc, col, *claves):
     """El cielo y el sol, por momentos: cielo(esc, col, (0, "atardecer_rosa"), ((3, 5.5), "manana_andina")). Cada momento es el segundo en
     que está, o el tramo (desde, hasta) en que llega. Un cielo de CIELOS, o una hora con su tiempo: «tarde», «mañana nublada»."""
     w = bpy.data.worlds.new("Cielo"); esc.world = w; w.use_nodes = True; w.cycles.sampling_method = "MANUAL"; w.cycles.sample_map_resolution = 256; t = w.node_tree; t.nodes.clear(); n = nodos(t); v = n("ShaderNodeTexCoord").outputs["Generated"]; z = n("ShaderNodeSeparateXYZ", _ent={"Vector": v}).outputs["Z"]; mez = lambda q, a, b: n("ShaderNodeMix", data_type="RGBA", _ent={"Factor": q, 6: a, 7: b}).outputs[2]; ram = lambda x, a, b: n("ShaderNodeMapRange", interpolation_type="SMOOTHSTEP", _ent={"Value": x, "From Min": a, "From Max": b}).outputs[0]
-    pl = n("ShaderNodeVectorMath", operation="DIVIDE", _ent={0: v, 1: n("ShaderNodeCombineXYZ", _ent={k: n("ShaderNodeMath", operation="MAXIMUM", _ent={0: n("ShaderNodeMath", operation="ADD", _ent={0: z, 1: 0.12}).outputs[0], 1: 0.05}).outputs[0] for k in "XYZ"}).outputs[0]}).outputs[0]; nu = n("ShaderNodeTexNoise", _ent={"Vector": pl, "Scale": 0.55, "Detail": 8.0, "Roughness": 0.52, "Distortion": 0.5}).outputs[0]; c = None; l = bpy.data.lights.new("Sol", "SUN"); sol = objeto("Sol", l, col); en, co, an, gi, fu = [], [], [], [], []
+    pl = n("ShaderNodeVectorMath", operation="DIVIDE", _ent={0: v, 1: n("ShaderNodeCombineXYZ", _ent={k: n("ShaderNodeMath", operation="MAXIMUM", _ent={0: n("ShaderNodeMath", operation="ADD", _ent={0: z, 1: 0.12}).outputs[0], 1: 0.05}).outputs[0] for k in "XYZ"}).outputs[0]}).outputs[0]; nu = n("ShaderNodeTexNoise", _ent={"Vector": pl, "Scale": 0.55, "Detail": 8.0, "Roughness": 0.52, "Distortion": 0.5}).outputs[0]; c = None; l = bpy.data.lights.new("Sol", "SUN"); sol = objeto("Sol", l, col); en, co, an, gi, fu, luces = [], [], [], [], [], []; lp = n("ShaderNodeLightPath").outputs; mf = lambda op, a, b: n("ShaderNodeMath", operation=op, _ent={0: a, 1: b}); alumbra = mf("SUBTRACT", 1.0, mf("MAXIMUM", mf("MAXIMUM", lp["Is Camera Ray"], lp["Is Glossy Ray"]).outputs[0], lp["Is Transmission Ray"]).outputs[0]).outputs[0]      # lo que llega a las cosas como luz; el cielo que se ve, en la foto o en un reflejo, no cambia
     for cu, cual in claves:
-        a, b = cu if isinstance(cu, tuple) else (cu, cu); ho, ce, nl, ns, cub, fz, sc, se, alt, gir, tam = de_cielo(cual); q = mez(ram(z, -0.02, 0.55), lineal(ho), lineal(ce)); q = mez(n("ShaderNodeMath", operation="MULTIPLY", _ent={0: ram(nu, 0.72 - 0.5 * cub, 0.90 - 0.5 * cub), 1: ram(z, 0.0, 0.10)}).outputs[0], q, mez(ram(nu, 0.45, 0.75), lineal(nl), lineal(ns)))
+        a, b = cu if isinstance(cu, tuple) else (cu, cu); ho, ce, nl, ns, cub, fz, sc, se, alt, gir, tam = de_cielo(cual); luces.append([float(a), float(b), _claridad(de_cielo(cual)), float(se), float(cub), float(fz)]); q = mez(ram(z, -0.02, 0.55), lineal(ho), lineal(ce)); q = mez(n("ShaderNodeMath", operation="MULTIPLY", _ent={0: ram(nu, 0.72 - 0.5 * cub, 0.90 - 0.5 * cub), 1: ram(z, 0.0, 0.10)}).outputs[0], q, mez(ram(nu, 0.45, 0.75), lineal(nl), lineal(ns))); de_mas = _azul_de_mas(de_cielo(cual))
+        if de_mas > 0.02: m = mf("MULTIPLY", alumbra, de_mas); m.name = m.label = "Azul que se le quita a su luz · " + cual; q = mez(m.outputs[0], q, n("ShaderNodeRGBToBW", _ent={"Color": q}).outputs[0])
         if c is None: c = q
         else: m = n("ShaderNodeValue"); m.name = "Cambio de cielo a " + cual; s = m.outputs[0]; [(setattr(s, "default_value", x), s.keyframe_insert("default_value", frame=f(y))) for y, x in ((a, 0.0), (b, 1.0))]; c = mez(s, c, q)
         for lista, x in ((en, se), (co, lineal(sc)[:3]), (an, np.radians(tam)), (gi, (np.radians(90 - alt), 0, np.radians(gir))), (fu, fz)):
             if lista and a != b: lista.append((a, lista[-1][1]))
             lista.append((b, x))
-    clave(l, "energy", en, "SINE", "EASE_IN_OUT"); clave(l, "color", co); clave(l, "angle", an); clave(sol, "rotation_euler", gi, "SINE", "EASE_IN_OUT"); fo = n("ShaderNodeBackground", _ent={"Color": c}); s = fo.inputs["Strength"]
+    w["luces"] = json.dumps(luces); clave(l, "energy", en, "SINE", "EASE_IN_OUT"); clave(l, "color", co); clave(l, "angle", an); clave(sol, "rotation_euler", gi, "SINE", "EASE_IN_OUT"); fo = n("ShaderNodeBackground", _ent={"Color": c}); s = fo.inputs["Strength"]
     for y, x in fu: s.default_value = x; s.keyframe_insert("default_value", frame=f(y))
     t.links.new(fo.outputs[0], n("ShaderNodeOutputWorld").inputs[0]); coloca(t); return sol
+
+
+def sol_por_la_calle(sol, calle):
+    """El sol, a lo largo de la calle en que pasa todo (clima.por_la_calle), venga de delante o de detrás: de través, con casas a los dos lados, no llega al suelo."""
+    import clima as CL
+    def z(x, g):
+        t = np.radians(CL.por_la_calle(calle, 90 - np.degrees(x))); g = (g + np.pi) % (2 * np.pi) - np.pi; return float(np.clip(g, -t, t) if abs(g) <= np.pi / 2 else np.sign(g) * (np.pi - min(np.pi - abs(g), t)))
+    c = {q.array_index: q for q in curvas(sol) if q.data_path == "rotation_euler"}
+    if {0, 2} <= c.keys():
+        for a, b in zip(c[0].keyframe_points, c[2].keyframe_points): b.co.y = z(a.co.y, b.co.y)
+        c[2].update()
+    sol.rotation_euler.z = z(sol.rotation_euler.x, sol.rotation_euler.z)
 
 
 def camara(esc, col, puntos, total, nombre="Camara", foco=None):

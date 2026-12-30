@@ -25,6 +25,7 @@ la tuya: usa `short-animado`.
 - Para el «3D realista» hay tres más. `vast_falso.py` hace de vast.ai y de sus máquinas (se alquilan, arrancan, se apagan a mitad);
   `blender_falso.py` hace de Blender, y cada fotograma suyo es de un color que dice de qué acto es y cuál; `director_falso.py` hace del
   agente: ejecuta las órdenes que se le dejan escritas. Lo que saben fingir (que tarde, que se caiga, que pinte mal) está arriba en cada uno.
+  Y para probar solo las cuentas de un módulo de `motor/taller/estudio/` que importa `bpy`, sin pintar nada, `bpy_falso.pon()` antes de importarlo.
 
 ## Correrlas
 
@@ -62,6 +63,11 @@ python panel/pruebas/prueba_formatos.py             # una suelta, en primer plan
 | `herramientas/consulta.py` (una pregunta a Claude) | `prueba_foto`, `prueba_modelar` |
 | `herramientas/despierto.py` | `prueba_despierto` |
 | `motor/taller/estudio/` (`trabajos.py`, `tierra.py`, `faena.py`: cavar a partir de una frase) | `prueba_trabajos`, `prueba_memoria`. En Blender, montar una frase y leer sus `MEDIDAS`: la mano en el mango, el mango por fuera del cuerpo, el hoyo a su hora y la tierra que cuadra |
+| `motor/taller/estudio/` (`indicacion.py`, `pedido.py`, `valida.py`: de la frase a la escena) | `prueba_lenguaje`, `prueba_frases`, `prueba_descripcion`, `prueba_realista` |
+| `motor/taller/estudio/` (`agarres.py`, `manejo.py`, `asientos.py`, `corros.py`, `encuadre.py`: las manos, sentarse, y desde dónde se miran) | `prueba_agarres`, `prueba_sentarse`, `prueba_camara`. En Blender, mirar la secuencia entera de cómo se agacha, no un fotograma suelto |
+| `motor/taller/estudio/` (`agua.py`, `mar.py`, `parajes.py`, `superficie.py`) | `prueba_agua`, `prueba_suelo` |
+| `motor/taller/estudio/` (`lugares.py`, `paisaje.py`, `arboles.py`) | `prueba_sitios`, `prueba_arboles`, `prueba_descripcion` |
+| `motor/taller/estudio/` (`cortes.py`, `retoques.py`, `melena.py`, `huellas.py`) | `prueba_ropa`, `prueba_melena`, `prueba_huellas`. Y mirarlo en una foto de alguien agachado: la ropa se atraviesa ahí |
 | `motor/taller/estudio/` (`facciones.py`, `variacion.py` y `reparto.py`, que leen cómo es alguien, también sin Blender) | `prueba_estudio_escena`, `prueba_estudio_movimiento`, `prueba_labios`, `prueba_foto` (y en Blender, `comprueba_escena.py` y `comprueba_movimiento.py`) |
 | `herramientas/manos.py` | `prueba_manos`, `prueba_realista`, `prueba_formatos` (el tope por vídeo) |
 | `herramientas/realista.py`, `cuadrilla.py`, `taller.py`, `recetas/blender.sh`, `estudio/rueda.py`, `estudio/viaje.py`, o dónde se pinta en el panel | `prueba_realista` (y en Blender de verdad, montar y pintar unos fotogramas) |

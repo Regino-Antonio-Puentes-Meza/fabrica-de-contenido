@@ -52,28 +52,28 @@ def _hueco(esc, dg, o, d, lado, largo):
     return libre
 
 
-def secuencia(esc, col, rig, alto, modos, total, giro, ancho, quita=()):
+def secuencia(esc, col, rig, alto, modos, total, giro, ancho, quita=(), ras=None):
     """Un plano por modo, repartidos en `total` fotogramas. La cámara no atraviesa nada: desde el personaje se tiran rayos hacia donde
-    querría estar y, si hay algo en medio, se queda antes; y todo se suaviza para que no dé tirones. `quita`: lo que no cuenta como obstáculo."""
+    querría estar y, si hay algo en medio, se queda antes; y todo se suaviza para que no dé tirones. `quita`: lo que no cuenta como obstáculo. `ras(x, y)`: lo más bajo que puede ir ahí una cámara, si el suelo no es llano o hay agua."""
     s = alto / 1.7; ce = objeto("Centro_camaras", None, col); ce.empty_display_size = 0.2; r = ce.constraints.new("COPY_LOCATION"); r.target = rig; lejos = 1.0 if ancho >= 1 else 1.22; cortes = np.linspace(1, total + 1, len(modos) + 1).round().astype(int); planos, G = [], Matrix.Rotation(giro, 3, "Z"); antes = {o: o.hide_viewport for o in quita}; notas = []
     for o in quita: o.hide_viewport = True
     for i, m in enumerate(modos):
         cam, mira_z, lente = MODOS[m]; f0, f1 = cortes[i], cortes[i + 1] - 1; pi = objeto(f"Mira_{i + 1}_{m}", None, col, ce); pi.empty_display_size = 0.08; pi.location = (0, 0, mira_z * s); c = _camara(f"Camara_{i + 1}_{m}", col, pi, rig, lente, 4.0, ce); fr = np.unique(np.r_[np.arange(f0, f1, 5), f1]); mejor_lado = None
         for desvio in (0, 40, -40, 80, -80):      # si desde donde toca algo la obliga a echarse encima, rueda el plano desde otro lado
-          de, li, su = [], [], []; Gd = G @ Matrix.Rotation(np.radians(desvio), 3, "Z")
+          de, li, su, ce_ = [], [], [], []; Gd = G @ Matrix.Rotation(np.radians(desvio), 3, "Z")
           for f in fr:
               t = (f - f0) / max(1, f1 - f0); t = t if m == "orbital_360" else t * t * (3 - 2 * t) * 0.6 + 0.4 * t; esc.frame_set(int(f)); dg = bpy.context.evaluated_depsgraph_get(); o = ce.evaluated_get(dg).matrix_world.translation + Vector((0, 0, mira_z * s)); q = Vector(cam(t)) * s; v = Gd @ (Vector((q.x, q.y, q.z - mira_z * s)) * lejos); v0, mejor = v, None
               for sube in (0, 0.5, 1.0, 1.6, 2.3):      # si algo tapa, antes de acercarse prueba a pasar por encima
                   v = v0 + Vector((0, 0, sube * s)); d = v.normalized(); lado = d.cross(Vector((0, 0, 1))).normalized(); l = max(0.9 * s, _hueco(esc, dg, o, d, lado, v.length)) / v.length
                   if mejor is None or l > mejor[0] + 0.12: mejor = (l, v, sube)
                   if l > 0.8 or m == "contrapicado": break
-              de.append(v0); li.append(mejor[0]); su.append(mejor[2])
-          if mejor_lado is None or min(li) > mejor_lado[0] + 0.08: mejor_lado = (min(li), desvio, de, li, su)
+              de.append(v0); li.append(mejor[0]); su.append(mejor[2]); ce_.append(o - Vector((0, 0, mira_z * s)))
+          if mejor_lado is None or min(li) > mejor_lado[0] + 0.08: mejor_lado = (min(li), desvio, de, li, su, ce_)
           if min(li) > 0.6: break
-        _, desvio, de, li, su = mejor_lado
+        _, desvio, de, li, su, ce_ = mejor_lado
         if desvio: notas.append(f"{m}: rueda girada {desvio}° porque algo tapaba")
         li = np.array(li); W = 4; li2 = np.array([li[max(0, j - W):j + W + 1].min() for j in range(len(li))]); k = np.exp(-0.5 * (np.arange(-W, W + 1) / 2.0) ** 2); li2 = np.convolve(np.pad(li2, W, mode="edge"), k / k.sum(), "valid"); su = np.array([max(su[max(0, j - W):j + W + 1]) for j in range(len(su))], float); su = np.convolve(np.pad(su, W, mode="edge"), k / k.sum(), "valid")
-        for f, v, l, z in zip(fr, de, li2, su): p = (v + Vector((0, 0, float(z) * s))) * float(l); p.z = max(p.z + mira_z * s, 0.22); c.location = p; c.keyframe_insert("location", frame=int(f)); c.data.lens = lente * float(np.clip(l, 0.55, 1)); c.data.keyframe_insert("lens", frame=int(f))      # si se acerca, abre la lente: el encuadre se mantiene
+        for f, v, l, z, b in zip(fr, de, li2, su, ce_): p = (v + Vector((0, 0, float(z) * s))) * float(l); p.z = max(p.z + mira_z * s, 0.22 if not ras else float(ras(b.x + p.x, b.y + p.y)) - b.z); c.location = p; c.keyframe_insert("location", frame=int(f)); c.data.lens = lente * float(np.clip(l, 0.55, 1)); c.data.keyframe_insert("lens", frame=int(f))      # si se acerca, abre la lente: el encuadre se mantiene
         if li.min() < 0.98: notas.append(f"{m}: se acerca hasta el {li2.min():.0%} de su distancia para no atravesar nada")
         planos.append((int(f0), c))
     for o, v in antes.items(): o.hide_viewport = v

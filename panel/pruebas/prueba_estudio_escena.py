@@ -77,7 +77,8 @@ for quien in ("ref_hombre", "ref_mujer"):
         av = []
         k = V.personaje({"libre": True, **p}, b, av)[1]
         z = V.piezas(k)
-        if av or not any(x.startswith(("arriba|", "entero|", "cosido|")) for x in z) or not any(x.startswith(("abajo|", "entero|", "cosido|")) for x in z) or len(z) != len(set(z)): mal.append((p, z, av))
+        al_agua = quien == "ref_hombre" and any(x.startswith("abajo|corte|") for x in z)      # en bañador, ellos van sin nada arriba; ellas, no
+        if av or not (al_agua or any(x.startswith(("arriba|", "entero|", "cosido|")) for x in z)) or not any(x.startswith(("abajo|", "entero|", "cosido|")) for x in z) or len(z) != len(set(z)): mal.append((p, z, av))
     comprueba(f"{quien}: todo lo que se puede pedir viste", not mal, mal[:2])
 raros: list[str] = []
 V.personaje({"seed": 1, "rasgos": {"tono_piel": "violeta", "cabello_estilo": "cresta"}, "ropa": {"prenda": "armadura"}}, base, raros)
@@ -149,13 +150,26 @@ comprueba("sin barba, la capa es la de siempre: la huella de Key y de Regi no ca
 
 # lo que no se dice, creíble: ni pelo naranja con piel morena, ni una rubia sin decir la piel de las oscuras
 def sale(f, n): return RP.Reparto(RP.ficha, None, str(n)).quien({"personaje_id": "x", "descripcion": f}, [])
+anos = {f: round(float(np.interp(sale(f, 1)["cuerpo"]["cuerpo"]["age"], (0.0, 0.1875, 0.5, 1.0), (1, 10, 25, 90)))) for f in ("su padre", "su madre", "una niña", "su abuela")}
+comprueba("a un padre y a una madre no se les da la edad de su hija, ni la de un veinteañero", all(36 <= anos[f] <= 48 for f in ("su padre", "su madre")) and anos["una niña"] < 13 and anos["su abuela"] > 65, anos)
+asoma = {f: {sale(f, n)["capa"]["barba"] for n in range(12)} for f in ("un hombre de 42 años", "su padre", "un hombre afeitado de 42 años", "un padre recién afeitado", "un joven lampiño", "un niño", "una mujer de 42 años")}
+comprueba("a un hombre hecho y derecho le asoma la barba, a cada uno la suya, y afeitado no", all(min(asoma[f]) >= 0.4 and len(asoma[f]) > 1 for f in ("un hombre de 42 años", "su padre")) and all(v == {0.0} for f, v in list(asoma.items())[2:]), asoma)
 
 
 oscuros = {V.PELO[x] for x in ("negro", "oscuro", "castano_oscuro")}
 comprueba("con la piel oscura, pelo y ojos oscuros si no se dicen otros", all(sale("mujer de piel oscura", n)["capa"]["pelo"]["color"] in oscuros for n in range(12)) and sale("mujer de piel oscura, pelo rubio", 1)["capa"]["pelo"]["color"] == V.PELO["rubio"])
 ninas = [sale(f, n) for f in ("una niña", "niña con camiseta y pantalón corto", "niña con camisa y vaqueros") for n in range(6)]
 comprueba("una niña tiene cuerpo de niña, y su ropa no es la entallada de mujer", all(x["cuerpo"]["cuerpo"]["cupsize"] == 0 and x["cuerpo"]["cuerpo"]["proportions"] == 0.5 and not any(str(v).startswith(("female_casualsuit", "female_sportsuit")) for v in x["capa"]["ropa"].values()) for x in ninas), [x["capa"]["ropa"] for x in ninas[:2]])
+todas = [sale(f, n) for f in ("una niña", "una niña de 6 años", "una adolescente", "una hija", "una niña campesina") for n in range(12)]
+comprueba("    y sin decir nada, con pantalón: ni vestido ni falda", all(x["capa"]["ropa"]["entero"] is None and x["capa"]["ropa"]["abajo"] and x["capa"]["ropa"]["abajo"] != V.ABAJO["falda"][0] for x in todas), [x["capa"]["ropa"] for x in todas if x["capa"]["ropa"]["entero"] or not x["capa"]["ropa"]["abajo"]][:2])
+con = {f: [x.split("|")[0] for x in V.piezas(sale(f, 1)["capa"])] for f in ("una niña con vestido azul", "una niña con vestido corto", "una adolescente con vestido", "una mujer con vestido azul")}
+comprueba("    si se pide vestido, con mallas debajo; a una mujer, no", all("cosido" in v and ("abajo" in v) == (f != "una mujer con vestido azul") for f, v in con.items()), con)
+av = []
+q = RP.Reparto(RP.ficha, None, "1").quien({"personaje_id": "x", "descripcion": "una niña con falda azul"}, av)["capa"]["ropa"]
+comprueba("    y si se pide falda, pantalón corto, y lo dice", q["abajo"] == V.ABAJO["corto"][0] and any("falda" in a and "pantalón corto" in a for a in av), (q, av))
 comprueba("    y a una mujer no le cambia nada", sale("mujer de 30 años con camiseta", 3)["cuerpo"]["cuerpo"]["cupsize"] > 0 and sale("mujer de 30 años con camiseta", 3)["capa"]["ropa"]["arriba"] == V.ARRIBA["camiseta"][1])
+de_epoca = {q: [sale(q + x, 0)["capa"]["ropa"]["entero"] for x in (" medieval", " de la Edad Media", " del siglo XV", "")] for q in ("un campesino", "una campesina")}
+comprueba("«de la Edad Media» y «del siglo XV» visten de época, y sin decirlo, de hoy", de_epoca == {"un campesino": ["tunica"] * 3 + [None], "una campesina": ["vestido"] * 3 + [None]}, de_epoca)
 comprueba("rubia, sin decir la piel: de las claras", all(sale("niña rubia", n)["capa"]["piel"] in list(V.PIEL.values())[:3] for n in range(12)))
 gordo, normal = sale("hombre gordo", 1), sale("hombre", 1)
 comprueba("un gordo lo es de cuerpo y de cara", gordo["cuerpo"]["rasgos"].get("stomach/stomach-pregnant-incr", 0) > 0.3 and "stomach/stomach-pregnant-incr" not in normal["cuerpo"]["rasgos"] and gordo["capa"]["rasgos"]["rasgo_carrillos"] >= 0.7, gordo["cuerpo"]["rasgos"])
@@ -164,7 +178,7 @@ comprueba("un gordo lo es de cuerpo y de cara", gordo["cuerpo"]["rasgos"].get("s
 def pares(f): return [[q.split("|")[0] for q in x.split("§")[1:]] for x in V.parejas(sale(f, 1)["capa"])]
 
 
-for f, x in (("mujer con camiseta blanca, vaqueros y botas", [["abajo", "arriba"], ["abajo", "calzado"]]), ("mujer con camiseta blanca, vaqueros y botines", [["abajo", "arriba"], ["calzado", "abajo"]]), ("obrero con overol y botas", [["calzado", "entero"]]), ("niña con camiseta, falda y zapatillas", [["arriba", "abajo"]]), ("niño con camiseta, pantalón corto y zapatillas", [["abajo", "arriba"]])):
+for f, x in (("mujer con camiseta blanca, vaqueros y botas", [["abajo", "arriba"], ["abajo", "calzado"]]), ("mujer con camiseta blanca, vaqueros y botines", [["abajo", "arriba"], ["calzado", "abajo"]]), ("obrero con overol y botas", [["calzado", "entero"]]), ("mujer con camiseta, falda y zapatillas", [["arriba", "abajo"]]), ("niño con camiseta, pantalón corto y zapatillas", [["abajo", "arriba"]])):
     comprueba(f"«{f}»: lo de dentro, por dentro", pares(f) == x, pares(f))
 
 # la forma del 2D (motor/API.md § 5), y las dos juntas

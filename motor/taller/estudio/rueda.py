@@ -94,7 +94,7 @@ def sin_manchas():
     La mancha que es cero en todo el acto se le da a Cycles como un número fijo, y él quita de la cuenta lo que ya no pinta nada: la imagen es la misma. Lo que no se sabe de quién
     es, se queda como estaba."""
     O, NOMBRES = list(bpy.data.objects), ("barro", "mojado", "polvo"); de = {}
-    for m in bpy.data.materials: de[m] = {n.node_tree for n in m.node_tree.nodes if n.type == "GROUP" and n.node_tree and n.node_tree.name.startswith("Estado")} if m.node_tree else set()
+    for m in bpy.data.materials: de[m] = {n.node_tree for n in m.node_tree.nodes if n.type == "GROUP" and n.node_tree and n.node_tree.name.startswith(("Estado", "Ropa con gotas"))} if m.node_tree else set()
     quien, sucias, vistos = {}, set(), set()
     for e in O:                                              # lo enlazado como colección lleva la mancha de quien lo trae
         if e.instance_type == "COLLECTION" and e.instance_collection: [quien.setdefault(o, []).append(e) for o in e.instance_collection.all_objects]
@@ -118,6 +118,12 @@ def con_estela(esc):
     return lambda n: any(a <= n <= b for a, b in q)
 
 
+def pelo_de_puntos():
+    """El pelo, como líneas de puntos. Si no, en cada fotograma Blender subdivide por 12 cada hebra solo para saber lo que ocupa, y Cycles pinta con los puntos de antes: la imagen es la misma. Con siete personas
+    eran 860 MB y un tercio de lo que se tarda en preparar un fotograma (29-12-2026). Los montajes nuevos ya vienen así (`escena.reparto`)."""
+    [d.set_types(type="POLY") for d in bpy.data.hair_curves if not d.library and len(d.curves)]
+
+
 def ralo(d, k):
     """El mismo pelo con uno de cada `k`, más gordo para que tape lo mismo. None, si lleva algo que no se sabe copiar."""
     CAMPO = {"FLOAT": ("value", 1, "f4"), "FLOAT2": ("vector", 2, "f4"), "FLOAT_VECTOR": ("vector", 3, "f4"), "FLOAT_COLOR": ("color", 4, "f4"), "INT": ("value", 1, "i4"), "INT8": ("value", 1, "i4"), "BOOLEAN": ("value", 1, "?")}
@@ -127,7 +133,7 @@ def ralo(d, k):
     for x in suyos:
         campo, w, t = CAMPO[x.data_type]; v = np.empty(len(x.data) * w, t); x.data.foreach_get(campo, v); v = v.reshape(-1, w)[van if x.domain == "CURVE" else puntos] * (k ** 0.5 if x.name == "radius" else 1)
         (q.attributes.get(x.name) or q.attributes.new(x.name, x.data_type, x.domain)).data.foreach_set(campo, v.astype(t).ravel())
-    [q.materials.append(m) for m in d.materials]; q.surface, q.surface_uv_map = d.surface, d.surface_uv_map; return q
+    q.set_types(type="POLY"); [q.materials.append(m) for m in d.materials]; q.surface, q.surface_uv_map = d.surface, d.surface_uv_map; return q
 
 
 def la_gente(esc):
@@ -139,7 +145,7 @@ def la_gente(esc):
     try: q = json.loads(esc.get("gente") or "{}")
     except (TypeError, ValueError): q = {}
     if not q: return lambda n: None                          # un montaje de antes, o sin nadie
-    suyos = [(o, q[g.name]) for o in bpy.data.objects if o.type in ("MESH", "CURVES", "CURVE") and (g := next((p for p in (o.parent, o.parent and o.parent.parent) if p and p.name in q), None))]
+    pelo_de_puntos(); suyos = [(o, q[g.name]) for o in bpy.data.objects if o.type in ("MESH", "CURVES", "CURVE") and (g := next((p for p in (o.parent, o.parent and o.parent.parent) if p and p.name in q), None))]
     entero, hechos, escala = {o: o.data for o, _ in suyos if o.type == "CURVES" and not o.hide_render and len(o.data.curves) > 5000}, {}, min(esc.render.resolution_x, esc.render.resolution_y) / 1080
     def pon(n):
         for o, x in suyos:
@@ -149,6 +155,13 @@ def la_gente(esc):
             if c not in hechos: hechos[c] = k > 1 and ralo(entero[o], k) or entero[o]
             if o.data != hechos[c]: o.data = hechos[c]
     return pon
+
+
+def uno_a_uno(esc, fotogramas, donde):
+    """Pinta esos fotogramas, cada uno en `donde(n)`, con lo mismo que ahorra esta pieza; los que ya están enteros, no. Es lo que usan `escena.py` y `obra.py` cuando se les pide pintar a ellas: con todo el pelo de todos, unas fotos con el mar y tres personas pedían 4,8 GB.
+    Va dando (cuál, los segundos)."""
+    lleva, justo = con_estela(esc), la_gente(esc); sin_ventana(); sin_manchas(); r = esc.render; r.use_persistent_data = True; faltan = [n for n in fotogramas if not entero(Path(donde(n)))]
+    for n in sorted(faltan, key=lambda n: lleva(n) != lleva(faltan[0])): t = time.monotonic(); r.use_motion_blur = lleva(n); justo(n); esc.frame_set(n); r.filepath = str(donde(n)); bpy.ops.render.render(write_still=True); yield n, time.monotonic() - t
 
 
 def calienta(esc, como):

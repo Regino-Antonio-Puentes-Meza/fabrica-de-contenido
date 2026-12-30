@@ -20,6 +20,35 @@ def material(nombre, color, rugosidad=0.6, metal=0.0, desgaste=0.0, relieve=0.0,
     return m
 
 
+def pintada(c, color):
+    """La misma cosa, de otro color: el material que más se ve de ella, repintado; los herrajes, las gomas y lo demás, como están. Si era de metal, ahora está pintada. El bulto rayado de lo que aún no se ha modelado no se pinta."""
+    if not color or c.name.startswith("PENDIENTE_"): return c
+    n = f"{c.name} · {color}"
+    if r := bpy.data.collections.get(n): return r
+    ve = {}
+    for o in c.all_objects:
+        if o.type != "MESH" or not o.material_slots: continue
+        k = len(o.data.polygons); a, q = np.empty(k), np.empty(k, int); o.data.polygons.foreach_get("area", a); o.data.polygons.foreach_get("material_index", q); e = abs(o.matrix_world.determinant()) ** (2 / 3) or 1.0
+        for x in np.unique(q):
+            if w := o.material_slots[min(int(x), len(o.material_slots) - 1)].material: ve[w] = ve.get(w, 0.0) + e * float(a[q == x].sum())
+    if not ve: return c
+    de = max(ve, key=ve.get); m = de.copy(); m.name = n; li = lineal(color)
+    for b in [x for x in m.node_tree.nodes if x.type == "BSDF_PRINCIPLED"] if m.node_tree else ():
+        s = b.inputs["Base Color"]; metal = b.inputs["Metallic"].default_value > 0.5
+        while s.links:                                         # aguas arriba, hasta el color de partida: por debajo del estado (barro, polvo) y del desgaste
+            a = s.links[0].from_node; s = next((x for x in a.inputs if x.type == "RGBA" and x.enabled and (a.type != "GROUP" or x.name == "Color")), None)
+            if s is None: break
+        if s is None: x = m.node_tree.nodes.new("ShaderNodeMix"); x.data_type, x.blend_type = "RGBA", "COLOR"; y = b.inputs["Base Color"]; m.node_tree.links.new(y.links[0].from_socket, x.inputs[6]); x.inputs[0].default_value, x.inputs[7].default_value = 1.0, li; m.node_tree.links.new(x.outputs[2], y)
+        else: s.default_value = li
+        if metal: b.inputs["Metallic"].default_value, b.inputs["Coat Weight"].default_value = 0.0, 0.35
+    r = bpy.data.collections.new(n); r.instance_offset = c.instance_offset; r.color_tag = c.color_tag; de_ = {o: o.copy() for o in c.all_objects}
+    for o, q in de_.items():
+        q.parent = de_.get(o.parent); q.matrix_parent_inverse = o.matrix_parent_inverse.copy(); r.objects.link(q)
+        for s in q.material_slots:
+            if s.material == de: s.link = "OBJECT"; s.material = m
+    return r
+
+
 def _ya(o, sitio, giro, canto=0.0, pasos=2, plano=False):
     o.location = sitio; o.rotation_euler = np.radians(giro)
     if plano: o.data.polygons.foreach_set("use_smooth", [False] * len(o.data.polygons))

@@ -15,17 +15,25 @@ pinta Blender. No leas `motor/API.md`, que es del motor de dibujos: aquí mandan
 | 3 · La voz | Nada |
 | 4 · El plan | Los planos, agrupados por actos: **un acto es un mismo sitio en un mismo momento**. Los encuadres, con los nombres de abajo |
 | 5 · La escena | `historia.json`, `reparto.json`, `actos/` y `platos/`. Todo con `python herramientas/realista.py` |
-| 6 · El sonido | Si alguien cava, `realista.py suena V` da el segundo de cada golpe de pala y de cada caída de tierra. Lo demás, igual |
+| 6 · El sonido | Si alguien cava, coge algo o hay agua, `realista.py suena V` da el segundo de cada golpe de pala, de cada caída de tierra, de cada pisada en el agua y de cada ola que rompe. Lo demás, igual |
 | 7 y 8 · Previa y máster | El render **no se espera** (aquí son horas; en máquinas alquiladas, minutos): queda pedido, acabas tu turno y la fábrica te vuelve a llamar con él hecho |
 
-**Lo que hace bien**: dos o tres personas que hablan y reaccionan, caras de cerca, gente que anda, corre, se sienta, se agacha o salta,
-la hora del día, la niebla, **que rompa a llover a la vista** (`ob.llueve`: la gente, la ropa y el suelo se van mojando), llevar algo en la mano (`viejo.lleva(paraguas)`),
-un lugar que se transforma delante de la cámara, y **cavar con una pala**, con el hoyo, el montón y la tierra que vuela de verdad. Se pide con una frase: `regi.trabaja("cava una zanja en barro, cansado")` en un guion, o `"trabajo"` en un
-JSON (`ESCENAS.md` § Un trabajo, desde una frase).
+**Lo que hace bien**: dos o tres personas que hablan y reaccionan, caras de cerca, gente que anda, corre, se sienta (en una banca, a la mesa, en el suelo), se agacha o salta,
+la hora del día, la niebla, **que rompa a llover a la vista** (`ob.llueve`: se va la luz, y se mojan el suelo, la madera y la ropa, gota a gota), una tormenta que se ve venir (`ob.nube`; `OBRAS.md` § La lluvia), que nieve (`ob.nieva`), llevar algo en la mano (`viejo.lleva(paraguas)`),
+un lugar que se transforma delante de la cámara. Y esto otro, **que se pide con una frase**, en un guion o en un JSON:
 
-**Lo que aún no sabe**: animales; agua con corriente, olas o que salpica al pisarla; plantar, tapar, picar o usar otra herramienta; comer, beber o manejar cosas con los
-dedos (en la mano se lleva algo). Si la historia lo necesita, cuéntalo de
+| Qué | En un guion | Dónde está contado (`ESCENAS.md`) |
+|---|---|---|
+| Cualquier sitio: una cala, un bosque nevado con su sendero, un pueblo con su iglesia, un desierto con una pirámide al fondo | `ob.lugar("una cala con palmeras y dos chozas a la derecha")` | § El sitio |
+| Agua que corre, salpica y moja: un arroyo que se cruza a pie o por un puente, una cascada, una calle que se inunda; el mar en calma, en la orilla o contra las rocas | `ob.rio("arroyo", hasta="rodilla")`, `ob.mar("temporal", situacion="rocas")` | § El agua, § El mar |
+| Cavar, plantar, tapar, nivelar, picar, desenterrar, llenar una carretilla: con pala, pico, azada, rastrillo, las manos o una excavadora. El hoyo y el montón son de verdad | `regi.trabaja("cava una zanja en barro, cansado")` | § Un trabajo, desde una frase |
+| Coger algo, llevarlo, llenarlo, dárselo a otro, dejarlo; una caja entre dos, un saco al hombro | `nina.hace({"coge": "cubo"}, {"da": "cubo", "a": padre})` | § Coger, llevar y dar |
+| Un grupo que charla, una pareja que pasea, un sitio lleno de gente; alguien que surfea o va de pie en una barca | `ob.corros(ana, eva, luz)`, `ob.andan(ana, luis)`, `ob.multitud(40, "turistas")`, `leo.sube_a("tabla de surf")` | § La gente, § De pie en algo que se mueve |
+
+**Lo que aún no sabe**: animales; nadar; tocarse entre personas (abrazarse, darse la mano, pelear); comer, y lo que piden los dedos en algo menudo (escribir, coser, tocar un instrumento); lanzar algo. Si la historia lo necesita, cuéntalo de
 otra forma (se habla de ello, o se ve el antes y el después). Si ni así, dilo en el `INFORME.md`: ese vídeo era para otro estilo.
+
+**La ropa de baño es solo para adultos.** A un menor, en la playa, le sale camiseta y pantalón corto de calle, y es lo que tiene que salir: no busques la vuelta.
 
 ## Los ficheros (`V/escena/`)
 
@@ -43,7 +51,8 @@ labios y la expresión que marcaste (`[KEY · sorpresa]`).
 ```
 
 - **Uno inventado**: una frase, o los campos de `ESCENAS.md` (§ Los personajes dinámicos). Sale igual en todos los actos. Dilo con lo que se ve:
-  edad, piel, pelo, ropa y colores. En `personajes.json` van su sexo y su edad, los mismos con los que se le eligió la voz.
+  edad, piel, pelo, ropa y colores. La ropa se dice como se habla: «vestido de verano amarillo», «traje de rayas azul marino», «falda de cuadros»
+  (`ESCENAS.md` § La gente). En `personajes.json` van su sexo y su edad, los mismos con los que se le eligió la voz.
 - **Un principal**, solo si lo trae tu carta: `{"principal": "key", "ropa": "sueter_rosa"}`. Su cara no se toca. Su vestuario, en la carta. Si no trae
   a ninguno, todos son inventados: pedir a Key o a Regi da error (los ejemplos de abajo son de un vídeo que sí los lleva).
 - **Uno ya creado para este vídeo**: `{"creado": "<id>"}`. El id, en la carta.
@@ -52,8 +61,8 @@ labios y la expresión que marcaste (`[KEY · sorpresa]`).
 
 | | Guion de `obra.py` (`OBRAS.md`) | JSON de `escena.py` (`ESCENAS.md`) |
 |---|---|---|
-| Cuándo | El sitio se hace para la historia; alguien llega, se va o se cruza; algo se transforma; cambia la luz | El sitio es de los que ya hay (`via`, `interior`, `obra`, `bosque`, `huerto`, `industrial`, `tunel_construccion`) y la gente habla, hace un gesto o anda un poco |
-| Cuesta | Escribir el lugar: de 10 a 30 líneas | Media docena de líneas |
+| Cuándo | Algo del sitio se modela para la historia; alguien llega, se va o se cruza a su hora; algo se transforma; cambia la luz | El sitio se describe con una frase (`"escenario": {"descripcion": "…"}`) y la gente habla, trabaja, coge algo, hace un gesto o anda |
+| Cuesta | De una línea (`ob.lugar`) a 30, si se modela | Media docena de líneas |
 
 En la duda, el guion: se parece más a lo que imaginas, y lo que falte se modela allí mismo.
 
@@ -92,7 +101,7 @@ def haz(ob):
 
 Para dos o tres que hablan sin moverse del sitio, basta con `ob.charla(key, regi)`: los pone a la distancia y con el giro que mejor quedan.
 
-- **El lugar**: los generadores (`GE.barrio`, `farolas`, `arbol`, `pasarela`, `malla_terreno`, `rio`, `mata`, `reparte`…), las cosas de la librería con
+- **El lugar**: lo primero, probar a describirlo, `ob.lugar("la plaza de un pueblo, con una fuente en medio y farolas")`; trae su suelo, y va antes que la gente. Lo que tenga que ser de una manera concreta, con los generadores (`GE.barrio`, `farolas`, `arbol`, `pasarela`, `malla_terreno`, `rio`, `mata`, `reparte`…), las cosas de la librería con
   `ob.pon("mesa", (1, 2), 30)` (mesa, silla, banca, carro, camioneta, camion, moto, semaforo, senal, poste, cono, valla, bidon, caja_madera,
   andamio, carretilla, pala, roca, pino…) y lo que falte, con las piezas de `formas.py` (`GE.caja`, `cilindro`, `torno`, `tubo`, `perfil`, con su `GE.material`).
 - **Lo que cambia a la vista**: `cambios.py` (`arma`, `deshace`, `transforma`, `crece`, `hunde`, `teje`), con sus tiempos por `ob.t("p14")`; y `ob.cielo((0, "tarde"), (("p20", "p26"), "noche"))`, que anochece entre esas dos palabras.
@@ -147,7 +156,8 @@ ajusta el paso, y `monta` avisa si no le da tiempo. A quien se le oye y no se le
 ## Montar y mirar (puerta 5)
 
 ```bash
-python herramientas/realista.py plan V                                 # qué le toca a cada acto, y lo que no cuadra. Sin Blender: lo primero
+python herramientas/realista.py plan V                                 # qué le toca a cada acto, lo que no cuadra y, de los que van en JSON, lo que no va a salir. Sin Blender: lo primero
+python herramientas/realista.py valida "una cala con palmeras"         # cómo se entiende una frase antes de ponerla: qué sale, qué queda con su bulto y qué no
 python herramientas/realista.py monta V [acto]                         # de 10 a 20 s por acto; la primera vez, medio minuto más por persona nueva
 python herramientas/realista.py fotos V --nombre todos                 # una foto por plano, con su subtítulo, y su hoja
 python herramientas/realista.py fotos V --at p12,p31+0.3 --nombre dudas
@@ -191,7 +201,8 @@ puerta a medias. La fábrica pinta sin gastar cupo y te vuelve a llamar. Entonce
 - Dos que hablan, a un metro, que es donde los pone `ob.charla`: más cerca se rozan al mover las manos, y más lejos sobra aire en medio.
 - Andar y correr piden sitio: son 1,25 y 3,8 m por segundo. Si no lo hay, acorta el plano, no el paso.
 - La multitud pide memoria (24 extras, 5 GB). Para una calle con vida, dos o tres personas bastan.
-- Un cielo de tormenta deja las caras negras: en los planos de cara bajo la lluvia, `"relleno": 1.7`.
+- Un cielo de tormenta deja las caras negras: en los planos de cara bajo la lluvia, `"relleno": 1.7`. La oscuridad es del cielo, no de la gente: no la quites con `oscurece=0`.
+- La madera se moja como madera si su material se llama como lo que es (`Tablón`, `Tarima`, `Madera de…`).
 - Con mucho cielo en el cuadro, la cara baja hasta los subtítulos: apunta más abajo (`"apunta": 1.1`) o abre el plano.
 - La noche se ilumina: farolas con sus vatios (260), una ventana encendida, una luz con `ob.luz`. Sin nada, sale oscura.
 - Todo lo que escribes va en `V/`. El taller (`motor/taller/`) no se toca desde un vídeo: lo que le falte, al `INFORME.md`.
