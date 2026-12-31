@@ -20,6 +20,8 @@ import zlib
 
 import numpy as np
 
+import conversa as CV
+
 FPS = 30
 # verbo: metros por segundo (para 1,7 m)
 VELOCIDAD = {"pasea": 0.95, "camina": 1.25, "deprisa": 1.70, "trota": 2.6, "corre": 3.8, "esprinta": 5.2, "retrocede": 0.85, "lado_izquierda": 0.55, "lado_derecha": 0.55, "cruza_izquierda": 1.0, "cruza_derecha": 1.0}
@@ -129,15 +131,21 @@ class Cuerpo:
 
     @classmethod
     def de(cls, rig):
-        b = rig.data.bones; e = float(rig.scale[0]); h = lambda n: np.array(b[n].head_local) * e; t = h("ORG-foot.L"); a = rig["alto"] * e; c = cls(a, h("ORG-thigh.L"), h("ORG-shin.L"), t, h("ORG-toe.L"), t + [0, 0.045 * a / 1.7, -t[2]], h("hips")); c.arriba = cls.tronco(h, np.array(b["ORG-f_middle.03.L"].tail_local) * e); c.falda = _con_falda(rig); return c
+        b = rig.data.bones; e = float(rig.scale[0]); h = lambda n: np.array(b[n].head_local) * e; t = h("ORG-foot.L"); a = rig["alto"] * e; c = cls(a, h("ORG-thigh.L"), h("ORG-shin.L"), t, h("ORG-toe.L"), t + [0, 0.045 * a / 1.7, -t[2]], h("hips")); c.arriba = cls.tronco(h, np.array(b["ORG-f_middle.03.L"].tail_local) * e); c.falda = _con_falda(rig); c.frente = lambda: _la_malla(rig); return c
 
-    arriba, falda, grueso = None, False, None                  # el tronco y el brazo izquierdo; si lleva las dos piernas bajo la misma tela; y lo que le abulta el muslo, si se ha medido
+    arriba, falda, grueso, frente = None, False, None, None    # el tronco y el brazo izquierdo; si lleva las dos piernas bajo la misma tela; y lo que le abulta el muslo, si se ha medido
 
     @staticmethod
     def tronco(h, punta):
         """Lo que hace falta para llevar las manos a un sitio sin más ayuda (quien se sienta). `h(hueso)`: dónde empieza cada uno; `punta`: dónde acaba el dedo de en medio."""
         r = {k: h(n) for k, n in (("torso", "torso"), ("pecho", "chest"), ("esp", "DEF-spine.003"), ("hombro", "ORG-upper_arm.L"), ("codo", "ORG-forearm.L"), ("muneca", "ORG-hand.L"))}; m = h("ORG-f_middle.01.L"); f = _une(m - r["muneca"]); n = _une(np.cross(h("ORG-f_index.01.L") - h("ORG-f_pinky.01.L"), f)); q = punta - m
         n = -n if n @ (q - f * (q @ f)) < 0 else n; return {**r, "dedos": f, "palma": _une(n - f * (n @ f))}
+
+
+def _la_malla(rig):
+    """Los puntos del cuerpo y de la ropa, sin los brazos, en reposo."""
+    import faena
+    return faena.Talle.de(rig).malla
 
 
 def _con_falda(rig):
@@ -281,7 +289,7 @@ def plan(ordenes, cuerpo, sitio=(0, 0), giro=0.0, en_marcha=False, sigue=False, 
     Q = {n: np.array(F[n]) for n in F if n != "animo"}; que = {repr(a): a for a in F["animo"]}; cual = np.array([list(que).index(repr(a)) for a in F["animo"]]); aj, ac = [ajustes(a) for a in que.values()], [actuacion(a) for a in que.values()]; A = {n: alisa(np.array([x[n] for x in aj])[cual], 9) for n in _DE_SERIE}
     Q["estilos"] = {e: alisa(np.array([x.get(e, 0.0) for x in ac])[cual], 9) for e in dict.fromkeys(e for x in ac for e in x)}      # cuánto pesa cada estilo en cada fotograma: la influencia de su pista
     Q["lat"], Q["fre"] = alisa(Q["lat"], 3.5), alisa(Q["fre"], 3.5); w = np.stack([np.maximum(Q["fre"], 0) ** 2, Q["lat"] ** 2, np.minimum(Q["fre"], 0) ** 2]) + [[1e-6], [0], [0]]; Q["mezcla"] = w / w.sum(0)      # adelante, de lado, atrás
-    Q.update(animo=A, n0=n0, N=N, marcas=[(a, max(0.0, t - n0 * dt)) for a, t in marcas], semilla=semilla, avisos=avisos, h=alisa(np.degrees(np.unwrap(np.radians(Q["h"]))), GIRA))
+    Q.update(manos=next((o[1]["manos"] for o in ordenes if o[0] == "sienta" and o[1].get("manos")), None), animo=A, n0=n0, N=N, marcas=[(a, max(0.0, t - n0 * dt)) for a, t in marcas], semilla=semilla, avisos=avisos, h=alisa(np.degrees(np.unwrap(np.radians(Q["h"]))), GIRA))
     if medio: Q["honda"] = alisa(Q["honda"], 5); Q["corriente"] = np.array([corriente(*x) for x in Q["p"]], float) if corriente else np.zeros((len(Q["h"]), 2))
     return Q
 
@@ -370,6 +378,8 @@ def _brazos_cruzados(t, d): o = np.ones_like(t); return {"R": (np.stack([-0.24 *
 FORMA = {"señala": (0.10, 4.3, 3.6, 3.2, 3.4)}      # cómo quedan los dedos en un gesto, del índice al pulgar, respecto a la mano suelta (1): 0, estirado; 4, cerrado
 GESTOS |= {"se_frota": _se_frota, "cruza_los_brazos": _brazos_cruzados}; GESTO_DE |= {"frotarse_las_manos": "se_frota", "cruzar_los_brazos": "cruza_los_brazos", "brazos_cruzados": "cruza_los_brazos"}
 
+GESTOS |= {k: d["f"] for k, d in CV.CONVERSA.items()}; GESTO_DE |= CV.DEL_JSON      # los de una conversación, en conversa.py
+
 
 # ---- lo que hace el cuerpo sin querer
 def _tiembla(n, semilla): az = np.random.default_rng(abs(int(semilla)) + 400); x = alisa(az.normal(0, 1, n), 0.8); x = x - alisa(x, 4); return x / max(1e-6, x.std())      # un temblor fino, de unas siete veces por segundo
@@ -402,12 +412,17 @@ def _rodilla(c, J, T, g):
     d = T - J; L = np.maximum(1e-6, np.linalg.norm(d, axis=1)); u = d / L[:, None]; Lc = np.clip(L, 0.05, 0.999 * c.pierna); x = (c.muslo ** 2 - c.espinilla ** 2 + Lc ** 2) / (2 * Lc); g = np.radians(g) + 0 * L; fw = np.einsum("nij,nj->ni", _lleva(np.array([0, 0, -1.0]), u), np.stack([np.sin(g), -np.cos(g), 0 * g], 1)); return J + u * x[:, None] + _une(fw) * np.sqrt(np.maximum(1e-8, c.muslo ** 2 - x ** 2))[:, None]
 
 
-def _lleva_la_mano(c, l, H, Rp, W, F, N, tope=52.0):
+def _lleva_la_mano(c, l, H, Rp, W, F, N, tope=52.0, codo=(0.40, 0.90, -0.70)):
     """El brazo que pone la mano `l` en `W` (N, 3), con los dedos hacia `F` y la palma hacia `N`, desde el hombro `H` y con el pecho girado `Rp`. Devuelve, respecto al pecho, hacia dónde van el brazo y el antebrazo, lo que gira este, y el giro de la mano (eje, grados)."""
     es = np.array([1.0 if l == "L" else -1.0, 1, 1]); a = c.arriba; h0, c0, m0, f0, n0 = (a[q] * es for q in ("hombro", "codo", "muneca", "dedos", "palma")); br, an = np.linalg.norm(c0 - h0), np.linalg.norm(m0 - c0); al = lambda v: np.einsum("nji,nj->ni", Rp, v)
-    d = al(W - H); L = np.maximum(1e-6, np.linalg.norm(d, axis=1)); u = d / L[:, None]; Lc = np.clip(L, 0.34 * (br + an), 0.985 * (br + an)); x = (br ** 2 - an ** 2 + Lc ** 2) / (2 * Lc); ba = _une(np.array([es[0] * 0.40, 0.90, -0.70])); p = _une(ba - (u @ ba)[:, None] * u); A = _une(u * x[:, None] + p * np.sqrt(np.maximum(1e-8, br ** 2 - x ** 2))[:, None]); B = _une(u * Lc[:, None] - A * br)
+    d = al(W - H); L = np.maximum(1e-6, np.linalg.norm(d, axis=1)); u = d / L[:, None]; Lc = np.clip(L, 0.34 * (br + an), 0.985 * (br + an)); x = (br ** 2 - an ** 2 + Lc ** 2) / (2 * Lc); ba = _une(np.array(codo) * es); p = _une(ba - (u @ ba)[:, None] * u); A = _une(u * x[:, None] + p * np.sqrt(np.maximum(1e-8, br ** 2 - x ** 2))[:, None]); B = _une(u * Lc[:, None] - A * br)
     Q1 = _lleva(_une(c0 - h0), A); X = Q1 @ _lleva(_une(m0 - c0), np.einsum("nji,nj->ni", Q1, B)); Nc, Fc = _une(al(N)), al(F); q = np.einsum("nij,j->ni", X, n0); de = lambda v: v - (v * B).sum(1, keepdims=True) * B; q, w = de(q), de(Nc); tw = np.degrees(np.unwrap(np.arctan2((np.cross(q, w) * B).sum(1), (q * w).sum(1)))); tw = np.clip(tw - 360 * np.round(tw.mean() / 360), -105, 105)
     Fc = _une(Fc - (Fc * Nc).sum(1, keepdims=True) * Nc); M_ = np.stack([Fc, Nc, np.cross(Fc, Nc)], 2) @ np.stack([f0, n0, np.cross(f0, n0)], 1).T; D = np.einsum("nji,njk->nik", _eje(B, tw) @ X, M_); g = np.degrees(np.arccos(np.clip((np.trace(D, axis1=1, axis2=2) - 1) / 2, -1, 1))); e = _une(np.stack([D[:, 2, 1] - D[:, 1, 2], D[:, 0, 2] - D[:, 2, 0], D[:, 1, 0] - D[:, 0, 1]], 1) + 1e-9); return A, B, tw, e, np.minimum(g, tope)
+
+
+def _a_un_sitio(c, l, H, Rp, W, F, N, en, BR, posa, plana=0.0, **mas):
+    """La mano `l` a un sitio, de 0 a 1 según `en`, por encima de lo que estuviera haciendo: cambia `BR` y `posa` ([eje, grados, cuánto, cuánto de plana])."""
+    A, B, tw, e, g = _lleva_la_mano(c, l, H, Rp, W, F, N, **mas); u = en[:, None]; BR[l] = [BR[l][0] * (1 - u) + A * u, BR[l][1] * (1 - u) + B * u, BR[l][2] * (1 - en) + tw * en]; e0, g0, w0, p0 = posa.get(l) or (e, 0 * en, 0 * en, 0 * en); v = e0 * (g0 * (1 - en))[:, None] + e * (g * en)[:, None]; posa[l] = [_une(v + 1e-9), np.linalg.norm(v, axis=1), np.maximum(w0 * (1 - en), en), p0 * (1 - en) + plana * en]
 
 
 def _los_pies(c, P, g, ya, dob, ap, se, uz, cue, tal, T, semilla):
@@ -418,29 +433,38 @@ def _los_pies(c, P, g, ya, dob, ap, se, uz, cue, tal, T, semilla):
     return P, g, dob, ap & (cu < 0.004) & (tal * se < 0.05)
 
 
-def _las_manos(c, Q, se, bajo, K, J, tor, Rt, Rp, Rm, Rc, BR, dedos):
-    """Las manos de quien se sienta, a donde descansan. Cambia los brazos (`BR`) y los dedos, y devuelve {lado: [eje, grados, cuánto]} con el giro de cada mano. Unos las dejan en los muslos y otros, juntas en el regazo."""
-    a = c.arriba; k = c.k; w = suave(0.45, 1.0, se); az = np.random.default_rng(Q["semilla"] + 321); suelta = az.random(); r = {}; de = lambda R, v: np.einsum("nij,...j->ni", R, v) if np.ndim(v) == 1 else np.einsum("nij,nj->ni", R, v); me = float(Q["mesa"].max())
+def _queda(reposa, l, W, F, N, w):
+    """Apunta que esa mano está `w` (0 a 1) en un sitio fijo: ahí la clava después agarrado.Reposa, porque llevada por los ángulos del brazo se queda a uno o dos centímetros y se mueve al respirar."""
+    W, F, N = (np.broadcast_to(np.asarray(x, float), (len(w), 3)).copy() for x in (W, F, N)); a = reposa.get(l)
+    if a is None: reposa[l] = [W, F, N, np.array(w, float)]; return
+    m = w > a[3]; [x.__setitem__(m, y[m]) for x, y in zip(a, (W, F, N))]; a[3] = np.maximum(a[3], w)
+
+
+def _las_manos(c, Q, se, bajo, K, J, tor, Rt, Rp, Rm, Rc, BR, dedos, tendida, reposa, ocupadas=False):
+    """Las manos de quien se sienta, a donde descansan. Cambia los brazos (`BR`) y los dedos, y devuelve {lado: [eje, grados, cuánto, cuánto de plana]} con el giro de cada mano. Unos las dejan en los muslos y otros, juntas en el regazo."""
+    a = c.arriba; k = c.k; w = suave(0.45, 1.0, se); az = np.random.default_rng(Q["semilla"] + 321); suelta = az.random(); r = {}; de = lambda R, v: np.einsum("nij,...j->ni", R, v) if np.ndim(v) == 1 else np.einsum("nij,nj->ni", R, v); me = float(Q["mesa"].max()); pone = CV.en_la_mesa(Q.get("manos"), Q["semilla"], ocupadas)[1] if me else None
     for l in "LR":
-        zs = az.uniform(0.54, 0.66); es = np.array([1.0 if l == "L" else -1.0, 1, 1]); p = a["pecho"] + de(Rm, a["esp"] - a["pecho"]) + de(Rc, a["hombro"] * es - a["esp"]); H = a["torso"] + tor[1] + de(Rt, p - a["torso"]); modo = "mesa" if me else "rodillas" if bajo.any() and not c.falda else "muslos" if suelta < 0.6 else "regazo"
+        zs = az.uniform(0.54, 0.66); es = np.array([1.0 if l == "L" else -1.0, 1, 1]); p = a["pecho"] + de(Rm, a["esp"] - a["pecho"]) + de(Rc, a["hombro"] * es - a["esp"]); H = a["torso"] + tor[1] + de(Rt, p - a["torso"]); modo = "mesa" if me else "rodillas" if (bajo * (se > 0.02)).any() and not c.falda else "muslos" if suelta < 0.6 else "regazo"
         largo = 0.88 * (np.linalg.norm(a["codo"] - a["hombro"]) + np.linalg.norm(a["muneca"] - a["codo"])); zs = next((z for z in (zs, 0.90 * zs, 0.80 * zs, 0.70 * zs) if np.linalg.norm(_reposan(c, l, J, K, k, modo, Q["mesa"], z)[0] - H, axis=1)[int(se.argmax())] < largo), 0.62 * zs) if modo == "muslos" else zs      # sin estirar el brazo para llegar
-        A, B, tw, e, g = _lleva_la_mano(c, l, H, Rp, *_reposan(c, l, J, K, k, modo, Q["mesa"], zs)); u = w[:, None]; BR[l] = [BR[l][0] * (1 - u) + A * u, BR[l][1] * (1 - u) + B * u, BR[l][2] * (1 - w) + tw * w]; dedos[l] = [x * (1 - w) + {"muslos": 0.45, "mesa": 0.55, "regazo": 0.8, "rodillas": 1.5}[modo] * w for x in dedos[l]]; r[l] = [e, g * w, w]
+        sitio = _reposan(c, l, J, K, k, modo, Q["mesa"], zs, pone)
+        if me and (ya := w > 0.98).any(): sitio = (np.median(sitio[0][ya], 0) + 0 * sitio[0], *sitio[1:]); _queda(reposa, l, *sitio, w)
+        A, B, tw, e, g = _lleva_la_mano(c, l, H, Rp, *sitio, **({"tope": 75.0, "codo": (0.75, 0.45, -0.45)} if me else {})); u = w[:, None]; BR[l] = [BR[l][0] * (1 - u) + A * u, BR[l][1] * (1 - u) + B * u, BR[l][2] * (1 - w) + tw * w]; dedos[l] = [x * (1 - w) + {"muslos": 0.45, "mesa": 0.55, "regazo": 0.8, "rodillas": 1.5}[modo] * w for x in dedos[l]]; r[l] = [e, g * w, w, w * (modo == "mesa")]; me and tendida.__setitem__(l, pone[l][3])
     return r
 
 
-def _reposan(c, l, J, K, k, modo, mesa, zs):
-    """Dónde descansa cada mano de quien está sentado: en los muslos, juntas en el regazo, por delante de las rodillas o encima de la mesa. `J`, `K`: {lado: cadera}, {lado: rodilla}. Devuelve (muñeca, dedos, palma)."""
+def _reposan(c, l, J, K, k, modo, mesa, zs, pone=None):
+    """Dónde descansa cada mano de quien está sentado: en los muslos, juntas en el regazo, por delante de las rodillas o encima de la mesa. `J`, `K`: {lado: cadera}, {lado: rodilla}. `pone`: lo que da `conversa.en_la_mesa`. Devuelve (muñeca, dedos, palma)."""
     s = 1 if l == "L" else -1; n = len(J[l]); fijo = lambda *v: np.tile(np.array(v, float), (n, 1)); u = _une(K[l] - J[l]); up = _une(np.cross(np.cross(u, [0, 0, 1.0]), u)) if modo != "rodillas" else None; r = (c.grueso or 0.088 * k) + 0.032 * k
-    if modo == "mesa": return np.stack([0 * mesa + s * 0.125 * k, J[l][:, 1] - 0.40 * k, mesa + 0.038 * k], 1), fijo(-0.55 * s, -0.83, 0.0), fijo(0, 0, -1.0)
+    if modo == "mesa": W, F, N, _ = pone[l]; return np.stack([0 * mesa + W[0] * k, 0.5 * (J["L"] + J["R"])[:, 1] + (W[1] - CV.LEJOS) * k, mesa + W[2] * k], 1), fijo(*F), fijo(*N)
     if modo == "rodillas": return K[l] + [-s * 0.055 * k, -0.115 * k, -0.085 * k], fijo(-0.93 * s, -0.10, -0.32), fijo(0, 1.0, -0.10)      # cogidas por delante de las espinillas
     if modo == "regazo": m = J[l] + u * (0.44 * c.muslo); m[:, 0] = s * 0.058 * k; return m + up * (r - 0.012 * k + 0.026 * k * (l == "R")), fijo(-0.80 * s, -0.60, -0.06), -up
     return J[l] + u * (zs * c.muslo) + up * r + [s * 0.006 * k, 0, 0], _une(u + [-0.24 * s, 0, 0]), -up
 
 
 # ---- todo el cuerpo
-def cuerpo_entero(Q, c, suelo=lambda t, x, y: 0.0, mira=(), gestos=(), cabeceo=None, lleva=()):
+def cuerpo_entero(Q, c, suelo=lambda t, x, y: 0.0, mira=(), gestos=(), cabeceo=None, lleva=(), dice=()):
     """De un plan, los giros y sitios de cada mando por fotograma. `mira`: (segundo, punto (x, y, z) | (giro, sube) | None[, cuánto de la
-    mirada hace la cabeza, de 0 a 1; el resto, los ojos]). `gestos`: (nombre, desde, dura[, punto]). `lleva`: las manos ocupadas («L», «R»)."""
+    mirada hace la cabeza, de 0 a 1; el resto, los ojos]). `gestos`: (nombre, desde, dura[, punto | {mano, fuerza, ritmo, a, en}]). `lleva`: las manos ocupadas («L», «R»). `dice`: sus palabras con su tiempo: las manos van con ellas (conversa.py)."""
     fase, corre, pies = pisadas(Q, c); n = len(fase); n0, N = Q["n0"], Q["N"]; T = (np.arange(n) - n0) / FPS; k, A = c.k, Q["animo"]; v = Q["v"]; ade, lat, atr = Q["mezcla"]; sl = Q["lat"] * lat; va = ade - 0.7 * atr      # `va`: adelante o atrás, que es lo que mece brazos y cadera
     act = alisa(np.clip(v / ((1.15 * ade + 0.50 * lat + 0.80 * atr) * np.sqrt(k)), 0, 1.15), 3); r = alisa(corre, 3); w = 2 * np.pi * fase; az = np.random.default_rng(Q["semilla"] + 9); S = c.k
     ruido = lambda hz, s: alisa(az.normal(0, 1, n), FPS / hz / 5) * s / max(1e-6, alisa(az.normal(0, 1, 4000), FPS / hz / 5).std()); quieto = 1 - np.clip(act, 0, 1); t = T; ho = Q.get("honda", np.zeros(n)) / c.alto; hon = suave(0.12, 0.45, ho)      # `hon`: cuánto estorba el agua, de 0 (seco) a 1 (por el muslo)
@@ -479,19 +503,41 @@ def cuerpo_entero(Q, c, suelo=lambda t, x, y: 0.0, mira=(), gestos=(), cabeceo=N
         th = th + 20 * se + 30 * ag + 40 * aire * Q["encoge"] - 55 * ag * aire; cod = cod + 36 * se + 22 * ag; a1, a2 = np.radians(th), np.radians(th + cod); b1, b2 = np.radians(ab), np.radians(ab - dentro - 7 * se)
         mu = 8 * vaiven * mece * c1 + 5 * libre + quieto * ruido(0.25, 1.5) + A["tiembla"] * _tiembla(n, Q["semilla"] + s0) * 3.0; mano[l] = tarde(mu, 1.5); dedos[l] = [tarde(1 - 0.24 * libre * np.minimum(vaiven, 1) * va * (1 - 0.5 * lat) * c1 + ruido(0.3, 0.05), 3 + 0.35 * q) for q in range(5)]
         BR[l] = [np.stack([s0 * np.sin(b1), -np.sin(a1) * np.cos(b1), -np.cos(a1) * np.cos(b1)], 1), np.stack([s0 * np.sin(b2), -np.sin(a2) * np.cos(b2), -np.cos(a2) * np.cos(b2)], 1), np.full(n, s0 * 4.0)]
-    cierra = (1 + 1.9 * r) * (1 + (A["puno"] - 1) * (1 - 0.6 * r)); avisos = list(Q.get("avisos") or []); posa = _las_manos(c, Q, se, bajo, {l: _rodilla(c, cad[l], tob[e], pol[l]) for e, l in enumerate("LR")}, cad, M["torso"], Rt, Rp, _rot("z", gp / 2) @ _rot("y", cy / 2) @ _rot("x", cx / 2), M["chest"][0], BR, dedos) if sen and c.arriba else {}
+    cierra = (1 + 1.9 * r) * (1 + (A["puno"] - 1) * (1 - 0.6 * r)); avisos = list(Q.get("avisos") or []); tendida, reposa = {}, {}; posa = _las_manos(c, Q, se, bajo, {l: _rodilla(c, cad[l], tob[e], pol[l]) for e, l in enumerate("LR")}, cad, M["torso"], Rt, Rp, _rot("z", gp / 2) @ _rot("y", cy / 2) @ _rot("x", cx / 2), M["chest"][0], BR, dedos, tendida, reposa, bool(lleva) or any(x[0] not in ("apoya", "muestra") for x in gestos)) if sen and c.arriba else {}
+    Rm_ = _rot("z", gp / 2) @ _rot("y", cy / 2) @ _rot("x", cx / 2); a_ = c.arriba; de_ = lambda R, v: np.einsum("nij,...j->ni", R, v); del_pecho = lambda p: a_["torso"] + M["torso"][1] + np.einsum("nij,nj->ni", Rt, a_["pecho"] + de_(Rm_, a_["esp"] - a_["pecho"]) + de_(M["chest"][0], np.asarray(p) - a_["esp"]) - a_["torso"])      # dónde queda un punto del pecho en reposo
     for nom, t0, dur, *res in gestos:
         if nom not in GESTOS: raise ValueError(f"no conozco el gesto «{nom}»; hay: {', '.join(GESTOS)}")
-        en = suave(t0, t0 + 0.42, t) * suave(t0 + dur, t0 + dur - 0.45, t)
+        en = suave(t0, t0 + 0.42, t) * suave(t0 + dur, t0 + dur - 0.45, t); como = CV.como(res)
+        if nom == "muestra":                                   # lo hace con lo que lleva: agarrado.py
+            if not lleva: avisos.append("«muestra» es enseñar lo que se tiene en la mano, y no tiene nada")
+            continue
+        if nom == "apoya":                                     # las palmas, en una mesa o un mostrador: el brazo las lleva a su sitio
+            z = como.get("en"); pone = CV.en_la_mesa(como.get("postura") or "planas", Q["semilla"])[1]
+            if sen and float(Q["mesa"].max()): continue      # sentado a una mesa ya las tiene ahí
+            if not isinstance(z, (int, float)) or c.arriba is None: avisos.append(f"«apoya» necesita saber a qué altura: `en`, en metros{f' (no encuentro «{z}»)' if z else ''}"); continue
+            for l in como["mano"] or "LR":
+                if l in lleva: continue
+                s0 = 1 if l == "L" else -1; es = np.array([s0, 1, 1]); H = del_pecho(a_["hombro"] * es); w0, dd, pa, tendida[l] = pone[l]; W = np.stack([0 * t + (w0[0] + 0.045 * s0 * (como.get("postura") in (None, "planas"))) * k, 0 * t + (w0[1] - 0.29) * k, 0 * t + z - raiz[:, 2] + w0[2] * k], 1); largo = np.linalg.norm(a_["codo"] - a_["hombro"]) + np.linalg.norm(a_["muneca"] - a_["codo"]); falta = float((np.linalg.norm(W - H, axis=1) - 0.985 * largo).max())
+                if falta > 0.005 and l == (como["mano"] or "LR")[0]: avisos.append(f"«apoya»: a {z:.2f} m de alto le faltan {100 * falta:.0f} cm de brazo; de pie, un mostrador (0,95 m o más), o siéntalo")
+                _queda(reposa, l, W, dd, pa, en); _a_un_sitio(c, l, H, Rp, W, np.tile(dd, (n, 1)), np.tile(pa, (n, 1)), en, BR, posa, 1.0, tope=75.0)
+            continue
+        if nom == "mano_al_pecho" and a_ is not None:          # hasta tocarse, con el cuerpo y la ropa que tiene
+            for l in [l for l in (como["mano"] if como["mano"] in ("L", "R") else "R") if l not in lleva] or [l for l in "LR" if l not in lleva][:1]:
+                W, dd, pa, codo = CV.al_pecho(a_, l, c.k, c.frente() if c.frente else None); fijo = lambda v: np.einsum("nij,j->ni", Rp, v); _queda(reposa, l, del_pecho(W), fijo(dd), fijo(pa), en); _a_un_sitio(c, l, del_pecho(a_["hombro"] * [1 if l == "L" else -1, 1, 1]), Rp, del_pecho(W), fijo(dd), fijo(pa), en, BR, posa, tope=60.0, codo=codo); dedos[l] = [y * (1 - en) + z * en for y, z in zip(dedos[l], (0.45, 0.45, 0.5, 0.6, 0.4))]; mano[l] = mano[l] * (1 - en)
+            continue
+        en = en * min(1.0, como["fuerza"] + 0.25)
         if nom == "señala":
-            q = np.array(res[0], float); m = np.einsum("nji,nj->ni", Rh, q - raiz); izq = np.median(m[en > 0.5][:, 0]) > 0.1 if (en > 0.5).any() else False; l = "L" if izq else "R"; s0 = 1 if izq else -1; m = m - [0.17 * S * s0, 0, 1.30 * S]; g = np.arctan2(m[:, 0] * s0, -m[:, 1]); L = np.hypot(m[:, 0], m[:, 1]); atras_ = float(np.degrees(np.median(g[en > 0.5]))) if (en > 0.5).any() else 0.0; g = np.clip(g, -0.7, 1.65); m[:, 0], m[:, 1] = s0 * L * np.sin(g), -L * np.cos(g)      # un brazo no señala hacia atrás: se queda en el costado
+            q = np.array(como["a"], float); m = np.einsum("nji,nj->ni", Rh, q - raiz); izq = np.median(m[en > 0.5][:, 0]) > 0.1 if (en > 0.5).any() else False; izq = como["mano"] == "L" if como["mano"] in ("L", "R") else izq; l = "L" if izq else "R"; s0 = 1 if izq else -1; m = m - [0.17 * S * s0, 0, 1.30 * S]; g = np.arctan2(m[:, 0] * s0, -m[:, 1]); L = np.hypot(m[:, 0], m[:, 1]); atras_ = float(np.degrees(np.median(g[en > 0.5]))) if (en > 0.5).any() else 0.0; g = np.clip(g, -0.7, 1.65); m[:, 0], m[:, 1] = s0 * L * np.sin(g), -L * np.cos(g)      # un brazo no señala hacia atrás: se queda en el costado
             if atras_ > 115: avisos.append(f"lo que señala queda a su espalda ({atras_:.0f}° de donde mira): el brazo se queda en el costado, y quizá no se vea. Gíralo antes, o señala algo que tenga delante")
             d = np.einsum("nji,nj->ni", Rp, _une(m)); G = {l: (d + [0, 0, -0.10], d, 0)}
         else:
-            G = GESTOS[nom](t - t0, dur)
-            if set(G) == {"R"} and "R" in lleva and "L" not in lleva: a, b, tw = G["R"]; G = {"L": (a * [-1, 1, 1], b * [-1, 1, 1], -tw)}      # con la derecha ocupada, saluda con la otra
-        for l in G if nom in FORMA else (): dedos[l] = [x * (1 - en) + y * en for x, y in zip(dedos[l], FORMA[nom])]; mano[l] = mano[l] * (1 - en)
-        for l, (a, b, tw) in G.items(): e = en[:, None]; BR[l][0] = BR[l][0] * (1 - e) + _une(a) * e; BR[l][1] = BR[l][1] * (1 - e) + _une(b) * e; BR[l][2] = BR[l][2] * (1 - en) + tw * en; l in posa and [posa[l].__setitem__(q, posa[l][q] * (1 - en)) for q in (1, 2)]
+            G = GESTOS[nom](t - t0, dur, {**como, "golpes": [x - t0 for x in CV.golpes(dice, t0, t0 + dur)]}) if nom in CV.CONVERSA else GESTOS[nom](t - t0, dur)
+            G = CV.que_mano(G, como, lleva) if nom in CV.CONVERSA or como["mano"] or set(G) == {"R"} and "R" in lleva and "L" not in lleva else G      # con la derecha ocupada, saluda con la otra
+            if "hombros" in G: ho_ = G.pop("hombros") * en; [M.__setitem__("shoulder." + l, (M["shoulder." + l][0] @ _rot("y", -s0 * ho_), None)) for l, s0 in (("L", 1), ("R", -1))]
+        for l, x in G.items():                                 # los dedos que pide el gesto
+            if q := x[3] if len(x) > 3 else FORMA.get(nom): dedos[l] = [y * (1 - en) + np.asarray(z) * en for y, z in zip(dedos[l], q)]; mano[l] = mano[l] * (1 - en)
+        G = {l: x[:3] for l, x in G.items()}
+        for l, (a, b, tw) in G.items(): e = en[:, None]; BR[l][0] = BR[l][0] * (1 - e) + _une(a) * e; BR[l][1] = BR[l][1] * (1 - e) + _une(b) * e; BR[l][2] = BR[l][2] * (1 - en) + tw * en; l in posa and [posa[l].__setitem__(q, posa[l][q] * (1 - en)) for q in (1, 2, 3)]; l in reposa and reposa[l].__setitem__(3, reposa[l][3] * (1 - en))      # si estaban en la mesa, se levantan
     M["_brazos"] = {l: (_une(alisa(a, 1.2)), _une(alisa(b, 1.6)), tw) for l, (a, b, tw) in BR.items()}; M["_mano"] = {l: _eje(posa[l][0], posa[l][1]) @ _rot("x", -v * (1 - posa[l][2])) if l in posa else v for l, v in mano.items()}; M["_dedos"] = {l: np.stack(q, 1) for l, q in dedos.items()}
     # la cabeza: va estable por su cuenta (Rigify la deja mirando al frente) y mira a donde se le diga
     gz, gx = np.zeros(n), np.zeros(n); oj = np.array([0, -0.08, 0.93 * c.alto / k]) * k; cl = sorted(mira, key=lambda q: q[0]) if mira else []; val = [np.zeros((n, 2))]; cuanto = np.full(n, -1.0)
@@ -511,7 +557,7 @@ def cuerpo_entero(Q, c, suelo=lambda t, x, y: 0.0, mira=(), gestos=(), cabeceo=N
     if cabeceo is not None: gx = gx + np.interp(t, *cabeceo)
     pc = 0.35; M["neck"] = (_rot("z", gz * pc) @ _rot("x", gx * pc), None); M["head"] = (_rot("z", gz * (1 - pc)) @ _rot("x", gx * (1 - pc)) @ _rot("y", -0.10 * gz * np.abs(gz) / 40 + quieto * ruido(0.15, 1.0)), None)
     corta = slice(n0, n0 + N); rec = lambda x: None if x is None else x[corta]
-    R = {b: (rec(a), rec(d)) for b, (a, d) in ((q, M[q]) for q in M if q[0] != "_")}; info = dict(avisos=avisos, raiz=raiz[corta], h=h[corta], fase=fase[corta], corre=corre[corta], v=v[corta], ojos=(ojos - np.stack([gz, -gx], 1))[corta], tobillos={l: (a[corta], b[corta]) for l, (a, b) in sitios.items()}, caderas={l: q[corta] for l, q in donde.items()}, honda=(ho * c.alto)[corta], sentado=se[corta], mesa=(se * Q["mesa"])[corta], cierra=cierra[corta], baja=float(A["baja"][corta].max()), pecho=float(np.abs(A["pecho"][corta]).max()), brazos={l: tuple(rec(np.asarray(q)) for q in x) for l, x in M["_brazos"].items()}, mano={l: rec(q) for l, q in M["_mano"].items()}, dedos={l: rec(q) for l, q in M["_dedos"].items()}, rodilla={l: rec(M["_rodilla." + l]) for l in "LR"}, mezcla=Q["mezcla"][:, corta], estira=np.max([np.linalg.norm(np.einsum("nij,nj->ni", Rt, caderas[e] - [0, 0.002, c.eje[2] - 0.096 * S]) + [0, 0.002, c.eje[2] - 0.096 * S] + M["torso"][1] - tob[e], axis=1) for e in (0, 1)], axis=0)[corta] / c.pierna)
+    R = {b: (rec(a), rec(d)) for b, (a, d) in ((q, M[q]) for q in M if q[0] != "_")}; info = dict(avisos=avisos, raiz=raiz[corta], h=h[corta], fase=fase[corta], corre=corre[corta], v=v[corta], ojos=(ojos - np.stack([gz, -gx], 1))[corta], tobillos={l: (a[corta], b[corta]) for l, (a, b) in sitios.items()}, caderas={l: q[corta] for l, q in donde.items()}, honda=(ho * c.alto)[corta], sentado=se[corta], mesa=(se * Q["mesa"])[corta], cierra=cierra[corta], baja=float(A["baja"][corta].max()), pecho=float(np.abs(A["pecho"][corta]).max()), brazos={l: tuple(rec(np.asarray(q)) for q in x) for l, x in M["_brazos"].items()}, mano={l: rec(q) for l, q in M["_mano"].items()}, dedos={l: rec(q) for l, q in M["_dedos"].items()}, plana={l: rec(q[3]) for l, q in posa.items() if np.max(q[3]) > 0}, tendida=tendida, reposa={l: [rec(x) for x in q] for l, q in reposa.items()}, rodilla={l: rec(M["_rodilla." + l]) for l in "LR"}, mezcla=Q["mezcla"][:, corta], estira=np.max([np.linalg.norm(np.einsum("nij,nj->ni", Rt, caderas[e] - [0, 0.002, c.eje[2] - 0.096 * S]) + [0, 0.002, c.eje[2] - 0.096 * S] + M["torso"][1] - tob[e], axis=1) for e in (0, 1)], axis=0)[corta] / c.pierna)
     return R, info
 
 
@@ -527,6 +573,15 @@ def por_capas(Q, c, **k):
 
 # ---- a los mandos de Rigify
 DEDOS = {"f_index": 14, "f_middle": 18, "f_ring": 22, "f_pinky": 25, "thumb": 7}      # la mano suelta no está plana: cada dedo, un poco más cerrado que el anterior
+
+
+
+
+def sueltos(i, l, d):
+    """Los tres nudillos de ese dedo cuando la mano no coge nada: (n, 3, 2), en grados, en los ejes de cada hueso."""
+    ci = np.asarray(i["cierra"], float); v = np.stack([np.stack([DEDOS[d] * f * ci * i["dedos"][l][:, list(DEDOS).index(d)], 0 * ci], 1) for f in (0.8, 1.15, 0.8)], 1); w = (i.get("plana") or {}).get(l)
+    if w is None: return v
+    p = i["tendida"][l][d]; return v + (p - v) * np.asarray(w)[:, None, None]
 
 
 def canal(accion, dato):
@@ -558,11 +613,9 @@ def canales(rig, R, info, raiz=True):
         Rh = R["shoulder." + l][0]; a, b = (np.einsum("nji,nj->ni", Rh, x) for x in (a, b))      # el hombro sube sin llevarse el brazo
         u0, f0 = (np.array((B[x + l].tail_local - B[x + l].head_local).normalized()) for x in ("upper_arm_fk.", "forearm_fk.")); Q1 = _eje(a, 0 * tw) @ _lleva(u0, a); loc = np.einsum("nji,nj->ni", Q1, b); Q2 = _eje(loc, tw) @ _lleva(f0, loc); pon("upper_arm_fk." + l, Q1); pon("forearm_fk." + l, Q2); pon("hand_fk." + l, la_mano(info["mano"][l]))
         rig.pose.bones["thigh_ik." + l].rotation_mode = "ZXY"; C["thigh_ik." + l, "rotation_euler"] = np.stack([0 * tw, np.radians(info["rodilla"][l]), 0 * tw], 1)
-        for x, (D, g) in enumerate(DEDOS.items()):
-            for j in (1, 2, 3):
-                nom = f"{D}.0{j}.{l}"; rig.pose.bones[nom].rotation_mode = "XYZ"; v = np.radians(g * (0.8, 1.15, 0.8)[j - 1]) * rig["cierra"] * info["cierra"] * info["dedos"][l][:, x]; z = 0 * v
-                if "nudillos" in info: q = np.radians(info["nudillos"][l][D][:, j - 1]); v, z = q[:, 0] * rig["cierra"], q[:, 1]      # la mano coge algo: cada nudillo, lo suyo (faena.py)
-                C[nom, "rotation_euler"] = np.stack([v, 0 * v, z], 1)
+        for D in DEDOS:                                        # si la mano coge algo, cada nudillo, lo suyo (faena.py, manejo.py, agarrado.py)
+            q = np.radians(info["nudillos"][l][D] if l in info.get("nudillos", ()) else sueltos(info, l, D))
+            for j in (1, 2, 3): nom = f"{D}.0{j}.{l}"; rig.pose.bones[nom].rotation_mode = "XYZ"; C[nom, "rotation_euler"] = np.stack([q[:, j - 1, 0] * rig["cierra"], 0 * q[:, 0, 0], q[:, j - 1, 1]], 1)
     if raiz: C[None, "location"] = info["raiz"]; h = np.radians(info["h"]); C[None, "rotation_euler"] = np.stack([0 * h, 0 * h, h], 1)
     return C
 

@@ -101,6 +101,14 @@ def mide(D) -> list:
             en = s.raiz[:, None] + np.einsum("nij,nmj->nmi", s.Rh, pierna)
             roce = max(roce, 1000 * float((np.minimum(gordo, 0.085 * g.t.k) - MJ._a_cuanto(MJ._bulto(c), c.P, c.R, en)).max()))
     r.append(("ninguna pierna se mete en lo que coge, lleva o deja", roce < 30, f"{roce:.0f} mm"))
+    pecho = 0.0                                                # al beber se echa hacia atrás, y la botella le cruzaba el pecho (30-12-2026)
+    for c in D.cosas.values():
+        for a in c.va:
+            if a.tipo == "boca" and MJ._bulto(c):
+                g, l, T = D.gente[a.quien], a.manos[0], np.arange(D.n) / MJ.FPS
+                j = np.flatnonzero((T > a.t0) & (T < a.t1))
+                pecho = max(pecho, 100 * float(MJ._en_el_pecho(g.S, c, l, MJ._suyo(g, l, c, a.t0), c.P, c.R, j).max()))
+    r.append(("lo que se lleva a la boca no le cruza el pecho", pecho < 2.5, f"{pecho:.1f} cm"))
     tiron = max((1000 * float(np.linalg.norm(np.diff(g.S.x[:, :3], 2, axis=0), axis=1).max()) / g.t.k for g in D.gente.values()), default=0.0)
     r.append(("se agacha y se levanta sin tirones", tiron < 16, f"{tiron:.1f} mm"))
     r.append(("los brazos llegan, sin estirarse de más", brazo < 1.06, round(brazo, 3)))

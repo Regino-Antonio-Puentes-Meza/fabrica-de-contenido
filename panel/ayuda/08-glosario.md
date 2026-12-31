@@ -7,6 +7,7 @@
 - **Puerta**: cada paso del procedimiento de un vídeo (historia, guion, voz, plan de planos, escena, sonido, previa,
   máster). No se pasa a la siguiente hasta que lo suyo está bien.
 - **Previa**: un render rápido del vídeo entero para que lo miren los críticos antes del render final.
+- **Revisor**: lo que mira cada escena del «3D realista» antes del render final, para que nada flote, se clave ni se atraviese. Si rechaza una, «requiere corrección».
 - **Máster**: el vídeo terminado, con su sonido mezclado, el mismo para todas las plataformas.
 - **Plató**: un decorado 3D donde pasa una parte de la historia.
 - **Acto**: un tramo de planos seguidos de la animación.

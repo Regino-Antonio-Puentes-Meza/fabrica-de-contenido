@@ -2,11 +2,12 @@
 por escena, que se escribe a partir del texto, llama a `generadores.py` y `cambios.py`, y se fotografía hasta que se entiende.
 
     blender -b --python motor/taller/estudio/obra.py -- <guion.py> <carpeta de salida>
-            [--foto 1,90,180] [--render] [--desde N --hasta N] [--ancho 720] [--muestras 48] [--motor cycles|eevee]
+            [--foto 1,90,180] [--render [--acepta "por qué"]] [--desde N --hasta N] [--ancho 720] [--muestras 48] [--motor cycles|eevee]
             [--sin-memoria] [--sin-medir] [--sin-miniaturas] [--acto <acto.json>]
 
 El guion define `SEGUNDOS`, si quiere `TAMANO` (1080, 1920), `SEMILLA` e `IDIOMA` (el de lo que se dice: «es-MX»), y una función `haz(ob)`. Lo que se genera se apunta en la memoria de la fábrica
 (herramientas/memoria.py), como en `escena.py`: la gente que salió vuelve a salir, y de la nueva queda la pregunta «¿guardar como personaje principal?».
+Con `--render`, antes la revisa (revisor.py): si algo flota, se clava o se atraviesa, no se pinta. `--acepta`: quien la ha mirado la da por buena.
 
 **El acto de un vídeo** (`--acto`, lo escribe `herramientas/realista.py`): la duración, el tamaño y el idioma salen de ahí, y cada persona del reparto llega con su ficha, sus
 palabras de la voz grabada y la expresión que pide el guion. Los tiempos se pueden dar en palabras: `ob.t("p14")` es cuando empieza la palabra 14 de la voz."""
@@ -24,6 +25,7 @@ from mathutils import Vector
 
 AQUI = Path(__file__).resolve().parent; sys.path.insert(0, str(AQUI))
 import actuacion as AT      # noqa: E402
+import agarrado as AD      # noqa: E402
 import agarres as AG      # noqa: E402
 import agua as AL      # noqa: E402
 import asientos as AS      # noqa: E402
@@ -44,6 +46,7 @@ import marcha as MA      # noqa: E402
 import medidas as MD      # noqa: E402
 import movimiento as MV      # noqa: E402
 import nube as NU      # noqa: E402
+import objetos as OB      # noqa: E402
 import paisaje as PJ      # noqa: E402
 import parajes as PA      # noqa: E402
 import pedido as PD      # noqa: E402
@@ -121,12 +124,20 @@ class Persona:
         if s.de_la_voz: print(f"  aviso: {s.P.id}: lo que dice sale de la voz del vídeo; «{str(que)[:40]}» no se usa"); return s.dichos[-1][1][-1]["fin"] if s.dichos else 0.0
         t = s.ob.t(t); s.dichos.append((t, que)); w = AT.palabras_de([(t, que)]); return w[-1]["fin"] if w else t
 
-    def gesto(s, nombre, t, dura=1.6, a=None): s.gestos.append((nombre, s.ob.t(t), dura, *([a] if a is not None else []))); return s      # gesto("saluda", 1.0)
+    def gesto(s, nombre, t, dura=1.6, a=None, **como):
+        """gesto("saluda", 1.0); gesto("gesticula", "p4", 2.5, fuerza=0.6, mano="izquierda"). `a`: el punto que señala. Los de una conversación, y qué se les puede decir, en conversa.py. `en`: la mesa o el mostrador en que se apoya (lo que devuelve `ob.pon`, su nombre o una altura)."""
+        en = como.get("en"); en = bpy.data.objects.get(en) if isinstance(en, str) else en
+        if en is not None and not isinstance(en, (int, float)): como["en"] = float(en.location.z + (en["mide"][2] if en.get("mide") else en.dimensions.z / 2))
+        s.gestos.append((nombre, s.ob.t(t), dura, *([{**como, "a": a} if como else a] if como or a is not None else []))); return s
 
-    def lleva(s, cosa, mano="derecha", delante=0.34, baja=0.42, grosor=0.018, hasta=None):
-        """Algo en la mano, de pie o andando: viejo.lleva(paraguas, baja=0.25). `cosa`: lo que devuelve `ob.pon`, o un objeto hecho con formas.py, que se coge por su origen. La mano va a un sitio fijo del cuerpo: `delante` y `baja` son
-        metros desde el hombro, para alguien de 1,70. `hasta`: cuándo lo suelta; lo que haga después (volar, caer) se le dice con sus claves, en los ejes de la mano."""
-        cosa.location = -Vector(s.ob.agarres.get(cosa.name, (0, 0, 0))); s.en_mano.append((cosa, "L" if V.limpio(mano).startswith("izq") else "R", dict(delante=delante, baja=baja, grosor=grosor), None if hasta is None else s.ob.t(hasta))); return s
+    def lleva(s, cosa, mano="derecha", delante=0.34, baja=None, grosor=None, hasta=None, inclina=(), por=None, margen=None, pulgar=None):
+        """Algo en la mano, de pie o andando: viejo.lleva(paraguas, baja=0.25). `cosa`: lo que devuelve `ob.pon`, o un objeto hecho con formas.py. Se mide y se coge como pida su forma (agarrado.py), por su origen o por donde diga `por`: (x, y, z), en sus ejes, o con palabras: «arriba», «abajo», «el lado», «la esquina». `mano`: también «las dos», una a cada lado: una hoja, un cuadro.
+        Lo plano se coge por el margen: los dedos no entran más de `margen` metros (0,016), para no tapar lo impreso; y el pulgar va por la cara de `pulgar`: «delante» (la que ve quien está enfrente) o «detrás».
+        Va a un sitio fijo del cuerpo: `delante` y `baja` son metros desde el hombro, para alguien de 1,70 (0,34 y 0,42; sentado, si se le dice `baja`, cuenta desde donde tendría el hombro de pie). **La mano va con la cosa**: si la cosa gira (sus claves de giro) o se `inclina` [(cuándo, grados)…], que es como se vierte, gira la muñeca con ella.
+        `hasta`: cuándo lo suelta; lo que haga después (volar, caer) se le dice con sus claves, en los ejes de la mano. `grosor`: solo cuenta en lo que no tiene malla que medir."""
+        dos = "dos" in V.limpio(mano).split("_") or V.limpio(mano) == "ambas"
+        for l in "RL" if dos else ("L",) if V.limpio(mano).startswith("izq") else ("R",): s.en_mano.append((cosa, l, dict(p=por if por is not None else s.ob.agarres.get(cosa.name, (0, 0, 0)), delante=delante, baja=baja, grosor=grosor, margen=margen, pulgar=pulgar, dos=dos or None, inclina=[(s.ob.t(t), g) for t, g in inclina], hasta=None if hasta is None else s.ob.t(hasta))))
+        return s
 
     def mando(s, nombre, *claves):
         """Un músculo de la cara a mano, que se suma a lo demás: mando("browInnerUp", (0, 0), (2, 0.8)). Sin lado, los dos."""
@@ -139,11 +150,10 @@ class Persona:
         if s.faena and not s.jefe:                             # lo que hace con las manos sale de su frase; el suelo se abre de verdad
             que, campos, suelo = s.faena; animo = lambda q: (q.faena[1].get("animo") if q.faena else None); D, av, pend = FA.de_indicacion(que, campos, s.rig, s.sitios[0], float(s.rumbo[0]), s.ob.total / FPS, suelo, MV.semilla_de(s.P.id), [q["de"] for q in s.ob.cortes if q["de"] > 0] if s.ob.cortes is not None else next(([f0 / FPS for f0, *_ in q.trabajo.partes[1:]] for q in s.ob.gente if q is not s and getattr(q, "trabajo", None)), None), E.aprobados() if s.ob.mira else None, [(q.rig, animo(q), MV.semilla_de(q.P.id)) for q in s.con], s.ob.altura, s.ob.calidad, pisa=s.ob.que_pisa); [setattr(q, "trabajo", d) for q, d in zip(s.con, D.otros if D else ())]; s.ob.avisos += (a := [f"{s.P.id}: {x}" for x in av]); [print("  aviso:", x) for x in a]; s.ob.no_sabe += pend; s.trabajo = D
         if D and not s.caras: s.caras = FA.caras(D)
-        s.info = i = AT.interpreta(s.P.id, s.rig, s.mandos, s.ob.total, s.plan, s.cuerpo, s.suelo, s.miradas, s.gestos, s.caras, s.dichos, su, idioma=s.ob.idioma, cortes=[q["de"] for q in s.ob.cortes or ()], faena=D, manejo=s.ob.manejo if s.manos is not None else None, lleva={x[1] for x in s.en_mano}, apoyo=EQ.sube(s.P.apoyo, s.rig) if s.P.apoyo else None); s.ob.avisos += (a := [f"{s.P.id}: {x}" for x in i["avisos"]]); [print("  aviso:", x) for x in a]; b = s._foco(); [MV.curva(b, "location", e, i["raiz"][:, e] + [0, 0, s.alto * 0.93][e]) for e in range(3)]
+        talle = FA.Talle.de(s.rig) if s.en_mano else None; suyas = AD.en_sus_manos(s.P, s.en_mano, s.ob.total, talle, s.gestos, AT.palabras_de(s.dichos)); suyas += AD.las_que_reposan(s.P, s.plan if D is None else None, s.gestos, s.ob.total, talle, {x[1] for x in s.en_mano} | set(MJ.ocupadas(s.ob.manejo, s.P.id) if s.manos is not None else ()))
+        s.info = i = AT.interpreta(s.P.id, s.rig, s.mandos, s.ob.total, s.plan, s.cuerpo, s.suelo, s.miradas, s.gestos, s.caras, s.dichos, su, idioma=s.ob.idioma, cortes=[q["de"] for q in s.ob.cortes or ()], faena=D, manejo=s.ob.manejo if s.manos is not None else None, lleva={x[1] for x in s.en_mano}, apoyo=EQ.sube(s.P.apoyo, s.rig) if s.P.apoyo else None, sostiene=suyas); i["avisos"] += [x for q in suyas for x in q.avisos]; s.ob.avisos += (a := [f"{s.P.id}: {x}" for x in i["avisos"]]); [print("  aviso:", x) for x in a]; b = s._foco(); [MV.curva(b, "location", e, i["raiz"][:, e] + [0, 0, s.alto * 0.93][e]) for e in range(3)]
         if s.manos is not None: MJ.monta(s.ob.manejo, s.P.id, s.rig, s.P.cosas, i["bolsa"])
-        for cosa, lado, donde, hasta in s.en_mano:
-            z = "" if lado == "R" else "_izq"; cosa.parent = E.a_la_mano(s.P, lado, i, **donde)
-            if hasta is not None: t = np.arange(s.ob.total) / FPS; [MV.curva(i["bolsa"], f'["{m}{z}"]', 0, 1 - MV.suave(hasta + a, hasta + b, t)) for m, a, b in (("agarre", 0.0, 0.12), ("alcance", 0.25, 0.9))]
+        for x in suyas: x.monta(i)
         if s.ob.lluvia and s.P.id not in s.ob.lluvia[1] and not any(c.data_path == '["estado_mojado"]' for c in i["bolsa"].fcurves): MV.curva(i["bolsa"], '["estado_mojado"]', 0, np.maximum(s.ob.lluvia[0], float(s.rig["estado_mojado"])))
         if s.atento:                                           # entra y sale en medio segundo
             c, cl, cu = s.atento; t = np.arange(s.ob.total) / FPS; x = np.zeros(s.ob.total)
@@ -165,7 +175,7 @@ class Cara(tuple): de_la_voz = True      # una expresión que viene del guion de
 class Obra:
     def __init__(s, sal, nombre, segundos, tam, semilla, lib, piezas, mira=True, idioma="", acto=None):
         s.acto, s.cortes, s.quita, s.avisos, s.calla, s.objetos, s.bultos, s.no_sabe, s.trabajos, s.agarres, s.lluvia, s.agua = acto or {}, None, [], [], [], [], [], [], {}, {}, None, None; s.parajes, s.sitio, s.manejo, s.maquinas, s.dejado, s.calidad, s.calle = [], None, None, [], [], "normal", None; s.asientos, s.asientos_ = {}, {}; s.terreno, s.flotan, s.informe_lugar, s.corros_, s.descrito = None, [], None, {}, []; s.que_pisa, s.pasos, s.cruzan = None, [], False; s.gentio, s.ocupado = None, []; s.gente, s.idioma, s.tapados = [], idioma, []; s.nombre, s.t0, s.pedidos, s.hizo, s.mira = nombre, time.monotonic(), [], {}, mira; s.sal, s.lib, s.piezas, s.total, s.az = sal, lib, piezas, int(round(segundos * FPS)), np.random.default_rng(semilla); bpy.ops.wm.read_factory_settings(use_empty=True); bpy.context.preferences.filepaths.save_version = 0; s.fichero = sal / f"{nombre}.blend"; s.esc = bpy.context.scene; bpy.ops.wm.save_as_mainfile(filepath=str(s.fichero)); s.esc.frame_start, s.esc.frame_end = 1, s.total
-        s.quienes = RP.Reparto(E.base, sal.parent / "reparto.json", nombre, E.MM.DeEscena(nombre, lib) if mira else None, s.acto.get("principales")); E.salida(s.esc, {"salida": {"resolucion": "x".join(map(str, tam))}}, segundos, [], False)
+        s.quienes = RP.Reparto(E.base, sal.parent / "reparto.json", nombre, E.MM.DeEscena(nombre, lib) if mira else None, s.acto.get("principales")); E.salida(s.esc, {"salida": {"resolucion": "x".join(map(str, tam))}}, segundos, [], False); E.lo_aprendido(mira)
 
     def col(s, n): return coleccion(n)
 
@@ -332,13 +342,24 @@ class Obra:
         if not ind: print("LIBRERÍA vacía: hago los objetos"); subprocess.run([bpy.app.binary_path, "-b", "--python-exit-code", "3", "--python", str(AQUI / "libreria.py"), "--", str(s.lib)], check=True, stdout=subprocess.DEVNULL, stdin=subprocess.DEVNULL); ind = LB.indice(s.lib)
         k = nombre or que; k = k if k not in bpy.data.objects else next(f"{k}_{i}" for i in range(2, 999) if f"{k}_{i}" not in bpy.data.objects); n = LB.busca(que, ind); x, y, z = (*sitio, 0.0)[:3]; cartel = mas.pop("cartel", True); tam, forma = E.tamano_de({"asset": que, **mas}); crece = None if n and ind[n].get("propio") else LU.planta(que)
         if crece: n = crece; c, q = PJ.suelta(crece, MV.semilla_de(f"{s.nombre}|{k}") % 99991, mas["tamano"][2] if mas.get("tamano") else None); tam = np.ptp(q, axis=0); ind = {**ind, n: {}}      # un árbol crece aquí (arboles.py), con sus hojas
-        elif not n and (m_ := AS.ASIENTOS.get(AS.busca(que), {}).get("modelo")): n = m_; c = E.del_catalogo(n, ind); q = np.array(LB._caja(c)); tam = np.ptp(q, axis=0); ind = {**ind, n: {}}      # tiene receta, aunque la librería sea de antes
+        elif not n and (m_ := AS.ASIENTOS.get(AS.busca(que), {}).get("modelo") or E.con_receta(que, ind)): n = m_; c = E.del_catalogo(n, ind); q = np.array(LB._caja(c)); tam = np.ptp(q, axis=0); ind = {**ind, n: OB.CATALOGO.get(n, {})}      # tiene receta, aunque la librería sea de antes
         elif n: c = E.enlazada(ind[n]["blend"], n); tam = np.ptp(np.array(ind[n].get("caja") or [[-0.5] * 3, [0.5] * 3]), axis=0)
         else: tag = "PENDIENTE_" + V.limpio(que); c = E.bulto_pendiente(tag, tam, V.limpio(que).split("_"), forma, cartel); s.avisos.append(f"«{que}» no está en la librería: sale un bulto rayado. Modélalo en el guion con formas.py, o usa otra cosa")
         if n and mas.get("color"): from formas import pintada; c = pintada(c, V.hexa(mas["color"], None, s.avisos, k))
         e = E.pon(k, s.col("Objetos"), c, (x, y, z), giro, escala); e["mide"], e["que"] = [float(v * escala) for v in tam], que; s.objetos.append((que, n, mas)); s.agarres[e.name] = ((ind[n].get("agarre") if n else None) or {}).get("abajo", (0, 0, 0))
         if not n: e["objeto_id"], e["pendiente"] = V.limpio(que), tag; s.bultos.append((e.name, tag, mas.get("categoria", "")))      # así lo encuentra `reemplaza.py` cuando esté modelado
         return e
+
+    def no_revisa(s, cosa, por_que):
+        """Esa cosa flota, atraviesa o se hunde a propósito, o no es maciza (una luz, un chorro, un fantasma): el revisor no la mira, y el porqué queda en su registro."""
+        if not str(por_que or "").strip(): raise ValueError(f"di por qué no se revisa «{cosa.name}»: ob.no_revisa(cosa, \"es un fantasma\")")
+        cosa["no_revisa"] = str(por_que); return cosa
+
+    def junta(s, *cosas):
+        """Varias piezas que son una sola cosa: un maletín y lo que lleva dentro, un ramo. Van con la primera, que es la que se mueve, se coge y se revisa."""
+        a = cosas[0]; bpy.context.view_layer.update()
+        for b in cosas[1:]: M = b.matrix_world.copy(); b.parent = a; b.matrix_parent_inverse = a.matrix_world.inverted(); b.matrix_world = M
+        return a
 
     def marcha(s, que, **mas):
         """Algo que va en marcha, con el mundo que pasa a su lado: V = ob.marcha("tren"), ob.marcha("carro", paisaje="desierto"), o las piezas de este vídeo, ob.marcha([vagon, …], por="via", pisa=-1.2).
@@ -516,8 +537,8 @@ class Obra:
         (s.sal / "informe.json").write_text(json.dumps(inf, indent=1, ensure_ascii=False, default=float), encoding="utf-8", newline="\n"); [print("MEDIDAS", k, json.dumps(m["medidas"]), "·", "; ".join(m["fallos"]) or "bien") for k, m in med.items()]
 
 
-def renderiza(fichero, sal, fotos, ancho, muestras, motor, desde, hasta):
-    bpy.ops.wm.open_mainfile(filepath=str(fichero)); esc = bpy.context.scene; r = esc.render; r.resolution_y = 2 * round(ancho * r.resolution_y / r.resolution_x / 2); r.resolution_x = 2 * round(ancho / 2); r.resolution_percentage = 100; r.image_settings.file_format = "PNG"
+def renderiza(fichero, sal, fotos, ancho, muestras, motor, desde, hasta, acepta=""):
+    bpy.ops.wm.open_mainfile(filepath=str(fichero)); fotos or E.pinta_en_final(fichero, sal, fichero.stem, acepta); esc = bpy.context.scene; r = esc.render; r.resolution_y = 2 * round(ancho * r.resolution_y / r.resolution_x / 2); r.resolution_x = 2 * round(ancho / 2); r.resolution_percentage = 100; r.image_settings.file_format = "PNG"
     if motor == "eevee": r.engine = "BLENDER_EEVEE_NEXT"; esc.eevee.taa_render_samples = muestras; esc.eevee.use_raytracing = True
     else: print("RENDER con", E.gpu(esc)); esc.cycles.samples = muestras; esc.cycles.adaptive_threshold = 0.05; esc.cycles.max_bounces = 4; esc.cycles.diffuse_bounces = 2; esc.cycles.glossy_bounces = 2; esc.cycles.transparent_max_bounces = 12; esc.cycles.use_light_tree = True
     import rueda as RU
@@ -540,5 +561,5 @@ if __name__ == "__main__":
         t0 = time.monotonic(); G = runpy.run_path(str(g)); LIB = Path(arg("--libreria", str(Path.home() / "estudio3d/libreria"))).expanduser().resolve(); LIB.mkdir(parents=True, exist_ok=True)
         ob = Obra(SAL, F.stem, ac.get("segundos") or G["SEGUNDOS"], ac.get("tamano") or G.get("TAMANO", (1080, 1920)), G.get("SEMILLA", 7), LIB, Path(arg("--piezas", str(Path.home() / "taller-3d/bajadas"))).expanduser().resolve(), "--sin-memoria" not in a, ac.get("idioma") or G.get("IDIOMA", ""), ac); G["haz"](ob); ob.cierra(); print(f"MONTADA en {time.monotonic() - t0:.1f} s"); ob.apunta(" ".join((G.get("__doc__") or "").split())[:160], "--sin-medir" not in a)
     fotos = [int(x) for x in arg("--foto", "").split(",") if x]
-    if fotos or "--render" in a: renderiza(F, SAL, fotos, int(arg("--ancho", 720)), int(arg("--muestras", 48)), arg("--motor", "cycles"), int(arg("--desde", 0)), int(arg("--hasta", 0)))
+    if fotos or "--render" in a: renderiza(F, SAL, fotos, int(arg("--ancho", 720)), int(arg("--muestras", 48)), arg("--motor", "cycles"), int(arg("--desde", 0)), int(arg("--hasta", 0)), arg("--acepta", ""))
     if "--sin-miniaturas" not in a and "--solo-render" not in a: E.miniaturas(F.stem, LIB)

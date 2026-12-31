@@ -143,6 +143,12 @@ def variantes(c, l, i=0, q=None):
     return r
 
 
+def maneras(c, l, q, i=0):
+    """Todas las de coger ese punto: alrededor, si es un palo derecho; y si no, las que da la cosa (`variantes`)."""
+    if q["tipo"] in ("puno", "pinza") and abs(q["eje"][2]) > 0.5 and (c.d.get("gira") == 0 or c.d.get("barra")): return [{**q, "palma": tuple(_rot("z", a) @ np.array(q["palma"], float)), "eje": tuple(b * np.array(q["eje"], float))} for a in range(0, 360, 20) for b in ((1, -1) if c.d.get("barra") else (1,))]
+    return variantes(c, l, i, q)
+
+
 def _comodo(g, l, W, A, S=None, Rp=None):
     """Lo incómodo que está ese brazo con la muñeca ahí (N, 3) y la mano así (N, 3, 3), en el sistema de quien coge: el cuerpo se pone como haga falta."""
     n = len(W); t = g.t; m = t.mano[l]
@@ -166,13 +172,11 @@ def _queda(g, c, modo, manos, coge, giro=0.0):
 def elige(g, l, c, P, R, i=0, q=None, luego=None, suelo=False, V=None, coste=False):
     """De las maneras de coger ese punto de la cosa, puesta en `P` y girada `R` (en el sistema de quien la coge), la que deja el brazo más cómodo. Un mango o un tronco se cogen por cualquier lado. `luego`: (P, R) de donde la va a llevar cogida así,
     que también cuenta; `suelo`: está tumbada en él, y la mano no puede venir de debajo."""
-    q = q or c.d["puntos"][i]
-    if V: pass
-    elif q["tipo"] in ("puno", "pinza") and abs(q["eje"][2]) > 0.5 and (c.d.get("gira") == 0 or c.d.get("barra")): V = [{**q, "palma": tuple(_rot("z", a) @ np.array(q["palma"], float)), "eje": tuple(b * np.array(q["eje"], float))} for a in range(0, 360, 20) for b in ((1, -1) if c.d.get("barra") else (1,))]
-    else: V = variantes(c, l, i, q)
+    q = q or c.d["puntos"][i]; V = V or maneras(c, l, q, i)
     if q["tipo"] == "gancho": V = [v for v in V if AG.giro(l, v)[0][2] < 0.3] or V      # un asa se coge con la mano por encima y los dedos hacia abajo: al revés, al levantarla lo que cuelga se daría la vuelta
     if q["tipo"] == "puno": V = [{**v, "cruza": x} for v in V for x in ((0, -22, 22) if q["radio"] < 0.022 else (0, -20, 20, -38, 38))]      # una botella, aún más en diagonal que un mango
-    if q["tipo"] == "pinza" and q.get("eje") is not None: V = [{**v, "cruza": x} for v in V for x in (0, -35, 35, -65, 65)]      # y un tallo, entre las yemas, como venga
+    if q["tipo"] == "pinza" and q.get("eje") is not None: V = [{**v, "cruza": x} for v in V for x in ((-85, -65, -45, 45, 65, 85) if q.get("sueltos") else (0, -35, 35, -65, 65))]      # y un tallo, entre las yemas, como venga
+    if q.get("sueltos"): V = [v for v in V if (R @ AG.giro(l, v)[0])[2] < -0.35] or V      # una pieza menuda, desde arriba y con las puntas de tres dedos: de lado, los otros dos se cierran en puño alrededor
     if len(V) == 1 and not coste: return V[0]
     al = (0, -45, 45) if _suelto_en_barra(c, V[0]) else (0,); X = [_ruede(AG.apunta(g.t, l, c.d, v, c.e), v, c.e, x) for v in V for x in al]; no = lambda P, R, S=None, Rp=None: _comodo(g, l, np.array([P + R @ w for w, _ in X]), np.array([R @ a for _, a in X]), S, Rp).reshape(len(V), len(al)).min(1); co = no(P, R)
     if suelo: co = co + 60 * np.maximum(0, np.array([(R @ AG.giro(l, v)[1])[2] for v in V]) + 0.45)
@@ -237,7 +241,7 @@ def agenda(G, C, M, prisa=1.0):
         A = M.asientos.get(q.get("en")); c = next((c for k, c in C.items() if q.get("en") and AG._llano(k) == AG._llano(q["en"])), None) if A is None else None
         if c is not None and AS.ficha(c.nombre): any(x is c for x in s.tiene.values()) and deja(s, {}, c); c.puesta or situa(s, c); A = AS.puesto(c.nombre, c.p, c.giro, c.p[2], talla(c, s.g))
         if A is None: return None, None, dict(asiento=0.0, mesa=0.0)
-        P, h, al = AS.pie(A, q.get("hueco", 0), s.g.c, lambda x, y: pie_en(s, (x, y))); return P, h, dict(asiento=float(al), mesa=A.mesa, en=A)
+        P, h, al = AS.pie(A, q.get("hueco", 0), s.g.c, lambda x, y: pie_en(s, (x, y))); return P, h, dict(asiento=float(al), mesa=A.mesa, en=A, **({"manos": q["manos"]} if q.get("manos") else {}))      # `manos`: cómo las pone en la mesa (conversa.EN_LA_MESA)
     def sienta(s, q):
         """Llega a su asiento sin atravesarlo, se vuelve de espaldas a él y se sienta."""
         seg = float(q.get("seg") or 3.0)
@@ -876,6 +880,23 @@ def _rodea(c, E, T, P, R):
     return P
 
 
+def _en_el_pecho(s, c, l, q, P, R, j):
+    """Lo que se mete en el tronco de `s`, en los fotogramas `j`, lo que lleva en la mano `l` cogido por `q`, o la propia mano: metros hacia atrás de donde lleva la ropa. En los ejes del tronco, desde la línea que va de la cadera al cuello."""
+    b, t = _bulto(c), s.g.t; k = t.k; G = AG.mano(t, l, c.d, q, c.e); X = np.array([*([0, 0, b[3] * v] for v in np.linspace(0, 1, 6)), G.W, G.W + 0.05 * k * G.F, G.W + 0.09 * k * G.F]); r = np.r_[np.full(6, min(b[1], b[2])), np.full(3, 0.036 * k)]
+    J = 0.5 * (s.q["cadera"]["L"] + s.q["cadera"]["R"])[j]; p = np.einsum("nji,nmj->nmi", s.Rh[j], P[j][:, None] + np.einsum("nij,mj->nmi", R[j], X) - s.raiz[j][:, None]) - J[:, None]; u = s.q["cuello"][j] - J; L = np.linalg.norm(u, axis=1)[:, None]; u = u / L; h = np.einsum("nmj,nj->nm", p, u) / L
+    d = np.einsum("nji,nmj->nmi", s.q["Rt"][j], p - (np.clip(h, 0, 1) * L)[:, :, None] * u[:, None]); an, fo = (np.interp(np.clip(h, 0, 1), np.linspace(0, 1, 11), t.bulto[x]) for x in "af"); return np.where((h > 0) & (h < 1.04) & (np.abs(d[:, :, 0]) < an + r), fo * np.sqrt(np.maximum(0, 1 - (d[:, :, 0] / (an + r)) ** 2)) + r + d[:, :, 1], -1.0).max(1)
+
+
+def _ante_el_pecho(c, E, T, P, R):
+    """De la cintura a la boca, y de vuelta, lo que se bebe pasa por delante del cuerpo: ni ello ni la mano que lo lleva le cruzan el pecho a quien se echa hacia atrás para beber."""
+    b = _bulto(c)
+    for de, a in zip(c.va, c.va[1:]) if b else ():
+        s = E.get(getattr(a, "quien", None) or getattr(de, "quien", None)); j = np.flatnonzero((T > a.t0 - 0.10) & (T < a.t1 + 0.10))
+        if "boca" not in (a.tipo, de.tipo) or s is None or len(j) < 8: continue
+        l = (a if a.tipo == "boca" else de).manos[0]; x = _tapa(np.clip(_en_el_pecho(s, c, l, _suyo(s.g, l, c, a.t0), P, R, j) + 0.012, 0, 0.26), 4, 2.5) * suave(a.t0 - 0.10, a.t0 + 0.10, T[j]) * suave(a.t1 + 0.10, a.t1 - 0.06, T[j]); P[j] += np.einsum("nij,njk,k->ni", s.Rh[j], s.q["Rt"][j], [0, -1.0, 0]) * x[:, None]
+    return P
+
+
 def _agarrada(s, c, a, *sitios):
     """Por dónde va cogida, en la cosa, y dónde queda ese punto en cada uno de esos sitios [(P, R)], en el sistema de quien la lleva."""
     p = np.array(a.coge[a.manos[0]]["p"], float) * c.e; Ri = np.swapaxes(s.Rh, 1, 2); return p, Ri, [np.einsum("nij,nj->ni", Ri, P + np.einsum("nij,j->ni", R, p) - s.raiz) for P, R in sitios]
@@ -921,7 +942,7 @@ def _cosa(c, E, T):
             arco = 0.10 * np.sin(np.pi * s) * (a.tipo == "porte" and a.modo == "hombro"); P = P + (Pa - P) * s[:, None]; P[:, 2] += arco; R = _vuelve(R, Ra, s)
             if a.tipo == "porte" and a.modo == "cadera": g = E[a.quien]; P = P + np.einsum("nij,j->ni", g.Rh, np.array([0.7 if a.manos[0] == "L" else -0.7, -0.7, 0.0]) * 0.09 * g.g.t.k) * np.sin(np.pi * s)[:, None]      # de delante a la cadera, rodeando la tripa
         q = T >= a.t1; P[q], R[q] = Pa[q], Ra[q]
-    P = _rodea(c, E, T, P, R); return (P, R, *_asa(c, P, R, b))
+    P = _ante_el_pecho(c, E, T, _rodea(c, E, T, P, R), R); return (P, R, *_asa(c, P, R, b))
 
 
 def _mece(c, P, R, T, E):
@@ -955,7 +976,13 @@ def _mano(s, l, OB, T):
         me = H + _une(a / La * (1 - s1_) + b / Lb * s1_ + s1_ * (1 - s1_) * [0, -0.5, 0]) * (La + (np.minimum(Lb, da) - La) * s1_); W = me + (H + c / Lc * (np.minimum(Lc, da) + np.maximum(0, Lc - da) * ya) - me) * s2_      # gira desde donde colgaba hasta apuntar a ella, y hasta que el cuerpo no la acerca se queda a lo que da el brazo
         w = suave(m.toca - PIDE, m.toca - 0.03, T) * suave(m.suelta + PIDE, m.suelta + 0.03, T); X = np.where((pide > 0.01)[:, None], X + (Wo - X) * w[:, None], Wo); pide = np.maximum(pide, w)
         A = _mezcla(A, Ao, ga); ik = np.maximum(ik, suave(m.alcanza, m.alcanza + 0.13, T) * suave(m.fin, m.fin - 0.13, T)); cu = np.maximum(cu, s2); al_ = np.maximum(al_, s1); op = np.maximum(op, suave(m.alcanza, m.toca - 0.30 * Tr, T) * suave(m.fin, m.suelta + 0.22, T)); ci.append((m, suave(m.toca - 0.03, m.cierra, T) * suave(m.suelta + 0.15, m.suelta - 0.02, T)))
-    return SimpleNamespace(W=W, A=A, ik=ik, abre=op, cierra=ci, cogida=cu, va=al_, meta=X, pide=pide)
+    return SimpleNamespace(W=W + _por_fuera(s, l, W, A) * (al_ * (1 - cu))[:, None], A=A, ik=ik, abre=op, cierra=ci, cogida=cu, va=al_, meta=X, pide=pide)
+
+
+def _por_fuera(s, l, W, A):
+    """Lo que tiene que apartarse la mano que baja a por algo, o que vuelve de dejarlo, para no pasar por dentro de una pierna: a quien se agacha, la rodilla se le pone en medio del camino."""
+    t = s.g.t; k = t.k; L, gr = _piernas(s); gr = np.minimum(gr, 0.085 * k); X = W[:, None] + np.einsum("nij,j->ni", A, t.mano[l].f)[:, None] * (np.array([0.02, 0.06, 0.10, 0.14]) * k)[None, :, None]; v = X[:, :, None] - L[:, None]; d = np.linalg.norm(v, axis=-1); en = (gr + 0.022 * k - d).reshape(len(W), -1); i = en.argmax(1); j = np.arange(len(W)); u = v.reshape(len(W), -1, 3)[j, i] * [1, 1, 0] + [0.03 * k * (1 if l == "L" else -1), 0, 0]
+    return alisa(_une(u) * np.clip(en[j, i], 0, 0.10 * k)[:, None], 2.5)
 
 
 def _codo(s, l, m):
@@ -1079,11 +1106,10 @@ def mirada(g, D):
 def capas(D, quien, base, info, polo):
     """Lo que hace el cuerpo mientras maneja cosas, encima de lo que ya hacía al andar: el tronco, los brazos, los dedos y la cabeza. Los pies no se tocan, salvo el talón de quien se agacha del todo. `polo`: dónde está en reposo el mando de cada codo."""
     g = D.gente[quien]; s = g.S; R, i, n, t = dict(base), dict(info), D.n, g.t; x = s.x; Rt, Rc = FA._lleva_torso(x); R["torso"], R["chest"] = (Rt, x[:, :3]), (Rc, None); m = mirada(g, D); b, h = R["neck"][0], R["head"][0]
-    ci = np.asarray(info["cierra"], float)
     # la cabeza va estable por su cuenta: solo se le suma a dónde mira
     R["neck"], R["head"] = (_rot("z", 0.35 * m.gira) @ b @ _rot("x", -0.35 * m.sube), None), (_rot("z", 0.65 * m.gira) @ h @ _rot("x", -0.65 * m.sube), None); i["ojos"] = info["ojos"] * (1 - m.manda)[:, None] + m.ojos * m.manda[:, None]; nu = {}
     for l in "LR":
-        su = {d: np.stack([np.stack([MV.DEDOS[d] * f * ci * info["dedos"][l][:, j], 0 * ci], 1) for f in (0.8, 1.15, 0.8)], 1) for j, d in enumerate(DEDOS)}; nu[l] = su
+        su = {d: MV.sueltos(info, l, d) for d in DEDOS}; nu[l] = su
         if l not in getattr(s, "m", {}): continue
         q = s.m[l]; R["upper_arm_ik_target." + l] = (np.tile(np.eye(3), (n, 1, 1)), q.codo + q.hacia * 0.30 * t.k - polo[l]); ab = AG.abierta(l)
         for d in DEDOS:
@@ -1285,9 +1311,9 @@ def monta(D, quien, rig, cosas, bolsa):
     g = D.gente[quien]; s = g.S; t = g.t; e = float(rig.scale[0]); r = 0.02
     for l, z in (("R", ""), ("L", "_izq")):
         if l not in getattr(s, "m", {}): continue
-        q = s.m[l]; me = t.mano[l]; A = s.Rh @ q.A; F, N = A @ me.f, A @ me.n; M = AG.guia(l, F, N); W = s.raiz + np.einsum("nij,nj->ni", s.Rh, q.W); C = W - FA._sitio(t, l, M, r)[3]; a = cosas["Agarre_objeto" + z]; a.scale = rig.scale; a.rotation_mode = "QUATERNION"; FA._claves(a, f"manejo · {quien} · {a.name}", (), location=C, rotation_quaternion=_cua(M)); a.location = C[0]
+        q = s.m[l]; me = t.mano[l]; A = s.Rh @ q.A; F, N = A @ me.f, A @ me.n; M = AG.guia(l, F, N); W = s.raiz + np.einsum("nij,nj->ni", s.Rh, q.W); C = W - AG.del_empty(t, l, M, r); a = cosas["Agarre_objeto" + z]; a.scale = rig.scale; a.rotation_mode = "QUATERNION"; FA._claves(a, f"manejo · {quien} · {a.name}", (), location=C, rotation_quaternion=_cua(M)); a.location = C[0]
         rig["agarre" + z], rig["radio_objeto" + z] = 0.0, r / e; rig["alcance" + z] = float(q.ik[0]); curva(bolsa, f'["alcance{z}"]', 0, q.ik); p = rig.pose.bones["upper_arm_parent." + l]; p["pole_vector"] = True; "pole_parent" in p and p.__setitem__("pole_parent", 0)
-    esc = bpy.context.scene; esc["manejo"] = json.dumps({**json.loads(esc.get("manejo", "{}")), quien: {"rig": rig.name, "manos": {l: [dict(cosa=m.cosa.nombre, tipo=m.q["tipo"], alcanza=round(m.alcanza, 3), toca=round(m.toca, 3), cierra=round(m.cierra, 3), suelta=round(float(m.suelta), 3), guia=cosas["Agarre_objeto" + ("" if l == "R" else "_izq")].name) for m in g.manos[l]] for l in "LR" if g.manos[l]}}}, ensure_ascii=False)      # para medidas.py
+    esc = bpy.context.scene; esc["manejo"] = json.dumps({**json.loads(esc.get("manejo", "{}")), quien: {"rig": rig.name, "manos": {l: [dict(cosa=m.cosa.nombre, que=m.cosa.d.get("nombre") or m.cosa.nombre, tipo=m.q["tipo"], clase=m.q.get("clase") or AG.CLASE.get(m.q["tipo"]), mano=dict(W=np.round(m.g.W, 5).tolist(), A=np.round(m.g.A, 5).tolist(), nu={d: np.round(v, 2).tolist() for d, v in m.g.nu.items()}), alcanza=round(m.alcanza, 3), toca=round(m.toca, 3), cierra=round(m.cierra, 3), suelta=round(float(m.suelta), 3), guia=cosas["Agarre_objeto" + ("" if l == "R" else "_izq")].name) for m in g.manos[l]] for l in "LR" if g.manos[l]}}}, ensure_ascii=False)      # para medidas.py, y para que el revisor sepa qué corregir (revisor.propone)
 
 
 def pon_cosas(D, trae, col):

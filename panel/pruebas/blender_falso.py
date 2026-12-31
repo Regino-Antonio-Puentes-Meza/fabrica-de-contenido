@@ -6,6 +6,7 @@ Entiende la orden de la casa, `-b [escena.blend] … --python <guion> -- <lo del
     escena.py y obra.py   no montan nada: dejan un .blend que es un JSON (de qué acto, cuántos fotogramas), con su informe.json y su bocas.json
     rueda.py              corre la de verdad con un `bpy` de mentira: sale el PNG de un color que dice el acto y el fotograma (`color`)
     viaje.py              copia el .blend; con `--junta`, varios en un .tar sin comprimir
+    revisor.py            aprueba la escena, o la rechaza (FALSO_FLOTA, FALSO_AGARRE, FALSO_NO_REVISA); con `--primeros-planos`, una foto por fotograma
     modela.py             no monta nada: mide y fotografía lo que diga el código en un comentario, `# FALSO: {"sueltas": …}` (`prueba_modelar.py`)
 
 Cómo se porta, por el entorno. Lo de una máquina alquilada va por su dirección (MAQUINA: la pone vast_falso.py):
@@ -16,6 +17,9 @@ Cómo se porta, por el entorno. Lo de una máquina alquilada va por su direcció
     FALSO_CIEGAS          máquinas donde Blender no ve la tarjeta
     FALSO_SIN_MPS         máquinas donde no la ve si la comparte con otros (MPS): «10.0.0.2», desde el principio; «10.0.0.2!», solo al pintar
     FALSO_NO_MONTA        un acto que falla al montarse
+    FALSO_FLOTA           un acto en el que el revisor ve algo flotando, se monte las veces que se monte
+    FALSO_AGARRE          un acto en el que un frasco se coge mal hasta que se ha aprendido a cogerlo (memoria.py)
+    FALSO_NO_REVISA       un acto en el que el revisor se cae
 """
 from __future__ import annotations
 
@@ -91,9 +95,36 @@ def _monta(guion: str, a: list[str]) -> None:
                               "oculto": False} for k, l in dicen.items()] for f in range(1, n + 1)]}
     carpeta.mkdir(parents=True, exist_ok=True)
     escribe = lambda f, d: f.write_text(json.dumps(d, ensure_ascii=False), encoding="utf-8")      # noqa: E731
-    escribe(carpeta / f"{id_}.blend", {"acto": acto, "fotogramas": n, "tam": tam})
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "herramientas"))
+    import memoria
+    escribe(carpeta / f"{id_}.blend", {"acto": acto, "fotogramas": n, "tam": tam, "sabe": sorted(memoria.agarres()["objetos"])})
     escribe(carpeta / "informe.json", {"escena_id": id_, "fotogramas": n, "clase": "despejado|dia|calle", "avisos": [], "generacion": None})
     escribe(carpeta / "bocas.json", bocas)
+
+
+def _revisa(blend: Path, a: list[str]) -> None:
+    """Lo que deja revisor.py, sin medir nada."""
+    d, es = json.loads(blend.read_text(encoding="utf-8")), lambda x: os.environ.get(x) == json.loads(blend.read_text(encoding="utf-8"))["acto"]
+    if "--primeros-planos" in a:
+        sale = Path(a[a.index("--primeros-planos") + 1])
+        sale.mkdir(parents=True)
+        for n in a[a.index("--cuadros") + 1].split(",") if "--cuadros" in a else ["1"]:
+            (sale / f"frasco-ana-{int(n):04d}-frente.png").write_bytes(png(48, 48, (90, 90, 90)))
+        return
+    if es("FALSO_NO_REVISA"):
+        raise SystemExit("ValueError: de mentira, este acto no se puede revisar")
+    fuente = (Path(__file__).resolve().parents[2] / "motor/taller/estudio/revisor.py").read_text(encoding="utf-8")
+    mal = lambda t, o, cuanto: {t: [{"frame": 12, "objeto_id": o, "personaje_id": "ana", "mano": "derecha", **cuanto, "arreglo": f"«{o}» no está bien cogido"}]}      # noqa: E731
+    r = {"version": int(re.search(r"^VERSION = (\d+)", fuente, re.M)[1]), "estado": "aprobada", "fallas": {}, "avisos": {}, "sostenidos": []}
+    if es("FALSO_FLOTA"):
+        r |= {"estado": "requiere corrección", "fallas": mal("objeto_flotante", "Botella", {"distancia_mano": 4.2})}
+    if es("FALSO_AGARRE"):
+        r["sostenidos"] = [{"objeto_id": "Frasco", "personaje_id": "ana", "lado": "R", "categoria": "cilindrico"}]
+        if "frasco" not in d["sabe"]:
+            r |= {"estado": "requiere corrección", "fallas": mal("objeto_incrustado", "Frasco", {"hondo": 1.6}), "agarres": [
+                {"objeto": "frasco", "objeto_id": "Frasco", "personaje_id": "ana", "mano": "derecha", "agarre": "cilindrico", "tipo": "puno", "corrige": {"palma_mm": 12.0, "cierre": {"thumb": -8.0}},
+                 "antes": {"falta": 0.0, "hondo": 1.6}, "despues": {"falta": 0.0, "hondo": 0.3}, "a_prueba": True}]}
+    Path(a[a.index("--a") + 1]).write_text(json.dumps({**r, "sello": a[a.index("--sello") + 1]}, ensure_ascii=False), encoding="utf-8")
 
 
 def _modela(a: list[str]) -> None:
@@ -164,6 +195,8 @@ def main() -> int:
     blend = next((Path(x) for x in a[:a.index("--")] if x.endswith(".blend")), None)
     if guion.name in ("escena.py", "obra.py"):
         _monta(guion.name, suyo)
+    elif guion.name == "revisor.py":
+        _revisa(blend, suyo)
     elif guion.name == "modela.py":
         _modela(suyo)
     elif guion.name == "viaje.py" and suyo[0] == "--junta":

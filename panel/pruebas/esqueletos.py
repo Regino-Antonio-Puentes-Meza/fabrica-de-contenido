@@ -33,6 +33,37 @@ def talle(cual: str, alto: float) -> FA.Talle:
     return t
 
 
+def piel(t: FA.Talle, l: str, lados: int = 12):
+    """Una mano de mentira con su piel: un tubo por falange, lo que abulta un dedo, y la palma. Como la que saca agarrado.piel_de de la de verdad."""
+    from types import SimpleNamespace
+
+    import agarres as AG
+    import solidos as SO
+    m, V, C, w, dedo, nudo, b = t.mano[l], [], [], [], [], [], 0
+
+    def mete(v, c, hueso, d, j):
+        nonlocal b
+        V.append(v)
+        C.append(np.asarray(SO.triangulos(c)) + b)
+        w.append(np.tile(np.eye(16)[hueso], (len(v), 1)))
+        dedo.extend([d] * len(v))
+        nudo.extend([j] * len(v))
+        b += len(v)
+    for i, n in enumerate(AG.DEDOS):
+        for j in range(3):
+            a, z = np.array(m.dedos[n][j]), np.array(m.dedos[n][j + 1])
+            largo, r = float(np.linalg.norm(z - a)), AG.YEMA[n] * t.k
+            v, c = SO.torno([(0.0, 0.0), (0.8 * r, 0.02 * largo), (r, 0.2 * largo), (r, largo - 0.45 * r), (0.6 * r, largo - 0.1 * r), (0.0, largo)], lados)
+            u = MV._une(z - a)
+            x = MV._une(np.cross(u, [0.3, 0.9, 0.1]))
+            mete(np.asarray(v) @ np.stack([x, np.cross(u, x), u]) + a, c, 1 + 3 * i + j, i, j)
+    v, c = SO.caja((0.078 * t.k, m.largo * 0.92, 0.024 * t.k))      # la palma: entre la muñeca y los nudillos
+    z = np.cross(m.f, m.n)
+    mete(np.asarray(v) @ np.stack([z, m.f, m.n]) + t.muneca[l] + m.f * m.largo * 0.46, c, 0, -1, -1)
+    dedo, nudo = np.array(dedo), np.array(nudo)
+    return SimpleNamespace(V=np.concatenate(V), C=np.concatenate(C), w=np.concatenate(w), dedo=dedo, partes={"palma": np.flatnonzero(dedo < 0), **{n: np.flatnonzero((dedo == i) & (nudo > 0)) for i, n in enumerate(AG.DEDOS)}})
+
+
 def cuerpo(t: FA.Talle) -> MV.Cuerpo:
     """El mismo, como lo quiere quien anda."""
     c = MV.Cuerpo(t.alto, t.cadera["L"], t.rodilla["L"], t.tobillo["L"], t.bola["L"], t.tobillo["L"] * [1, 1, 0] + [0, 0.045 * t.k, 0], (0, t.torso[1], t.torso[2] + 0.096 * t.k))

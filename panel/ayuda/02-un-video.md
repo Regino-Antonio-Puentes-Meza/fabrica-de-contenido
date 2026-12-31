@@ -22,6 +22,11 @@ Hasta que el vídeo final está pintado entero, lo que enseña la ficha es la **
 no falta más que pintarlo, el vídeo sale como **Pendiente de render final** y dice por qué: espera tu permiso, se paró, o faltan fotogramas. «Terminado» quiere decir
 que la fábrica ha contado los fotogramas del máster y son los del vídeo entero, todos pintados y de la última versión de la escena.
 
+**En el «3D realista», una escena mal cogida no llega al final.** Cada escena se revisa al montarla: que lo que alguien tiene en la mano no flote ni se le clave, que nadie atraviese una mesa ni a otro, y que lo que está
+encima de algo lo esté de verdad. Con un solo fallo que se vea, el vídeo sigue como **Pendiente de render final** y dice que **requiere corrección** y en qué escena, y el render final no empieza ni gasta nada hasta que se arregle. Lo arregla quien
+hace el vídeo; si es cómo se coge una cosa, casi siempre se corrige solo, y queda aprendido para los siguientes. Si lo miras y te parece bien como está, lo decides tú:
+`python herramientas/realista.py acepta <vídeo> <acto> "por qué"`.
+
 Cuando el final está listo **ocupa el sitio de la prueba él solo**: no hay que volver a mezclar ni a pedir nada, y te llega el aviso de vídeo terminado. Los
 fotogramas de la prueba no valen para el final, porque se pintan con menos calidad. A los **tres días** se borra lo que dejó, y en la carpeta del vídeo queda apuntado qué y cuándo
 (`limpieza.log`). Los fotogramas del vídeo final se guardan: con ellos, un cambio en una escena no obliga a pintar las demás.

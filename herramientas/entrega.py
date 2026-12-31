@@ -45,6 +45,7 @@ CON_SONIDO = "previa-con-sonido.mp4"
 GRACIA_S = float(os.environ.get("FABRICA_GRACIA_PREVIA_H", "72")) * 3600
 PEDIDO = "renders/realista/pedido.json"          # el render que espera a que lo pinte la fábrica (realista.py, `pide`)
 PRESUPUESTO = "renders/realista/presupuesto.json"
+REVISION = "renders/realista/revision.json"      # qué actos aprueba el revisor de «3D realista» (realista.py, `_resume_revision`)
 CERROJO = "renders/render.cerrojo"
 MARCA = "> **Render final (lo apunta la fábrica):**"
 
@@ -218,6 +219,12 @@ def al_dia(video: Path) -> bool:
     return not render_listo(video) and (de == cual(render) if de else _mtime(m) + 1 >= _mtime(render))
 
 
+def por_corregir(video: Path) -> list[str]:
+    """Los actos de un «3D realista» que el revisor ha rechazado y nadie ha dado por buenos: con ellos no hay render final."""
+    d = _json(Path(video) / REVISION).get("actos")
+    return [n for n, x in d.items() if isinstance(x, dict) and x.get("estado") == "requiere corrección" and not x.get("aceptado")] if isinstance(d, dict) else []
+
+
 def pendiente(video: Path) -> str:
     """Si a un vídeo ya no le falta más que el render final (o mezclarlo), por qué no se puede entregar; si no es eso, vacío."""
     video = Path(video)
@@ -231,6 +238,8 @@ def pendiente(video: Path) -> str:
         return ""
     if p.get("cual") == "final" and p.get("pide"):
         return f"faltan {p.get('fotogramas')} fotogramas del render final, y pintarlos en máquinas alquiladas espera tu permiso"
+    if l := por_corregir(video):
+        return f"requiere corrección, el revisor no aprueba {', '.join(f'«{x}»' for x in l)}: algo flota, se clava o se atraviesa"
     return malo[0]
 
 

@@ -4,7 +4,11 @@
     python herramientas/realista.py plan <vídeo>                 qué fotogramas y qué palabras le tocan a cada acto, y lo que no cuadra. No abre Blender
     python herramientas/realista.py valida <vídeo> [acto…]       si cada escena sale solo con su descripción: qué va con qué, qué queda con su bulto hasta modelarlo y qué no se entiende.
     python herramientas/realista.py valida escena.json | "frase" Lo mismo, de una escena suelta o de una frase. Tarda un par de segundos y no monta nada
-    python herramientas/realista.py monta <vídeo> [acto…]        monta en Blender los actos que hayan cambiado (--rehacer: también los demás)
+    python herramientas/realista.py monta <vídeo> [acto…]        monta en Blender los actos que hayan cambiado (--rehacer: también los demás) y los revisa (--sin-revisar: luego)
+    python herramientas/realista.py revisa <vídeo> [acto…]       el revisor (motor/taller/estudio/revisor.py): fotograma a fotograma, que lo que se coge no flote ni se clave en la mano, que
+            [--primeros-planos] [--cuadros 42,90]                nada atraviese nada y que lo que descansa, descanse. Lo pasa solo `monta`. Deja revision.json, y con un solo fallo el acto
+                                                                 «requiere corrección»: no se pinta en final. --primeros-planos: fotos de cerca de cada mano, por seis lados
+    python herramientas/realista.py acepta <vídeo> <acto> "por qué"   dar por bueno un acto que el revisor rechaza. Lo decide quien encarga el vídeo, no quien lo hace
     python herramientas/realista.py fotos <vídeo> [acto…]        una foto de cada plano, con su subtítulo, y su hoja (fotos/hoja-<nombre>.jpg)
             [--por-plano 2] [--at p12,31.5] [--de 3 --a 6 --fps 8] [--nombre gancho] [--entero]
     python herramientas/realista.py render <vídeo> --previa      renders/previa.mp4: a la mitad de tamaño, un fotograma de cada dos y menos muestras
@@ -36,8 +40,12 @@ llegan solos: el acto solo dice qué se ve. Los fotogramas de los actos suman lo
 **Dónde se pinta** lo decide quien encarga el vídeo, no quien lo hace: aquí, gratis y en horas; o en varias máquinas alquiladas a la vez, con su permiso y en
 minutos (`cuadrilla.py`). Lo cambia en el panel cuando quiera, también a mitad: lo pintado vale igual.
 
-En `renders/realista/<acto>/` queda lo de cada uno: su .blend, `informe.json` (avisos y medidas), `bocas.json` (lo que hace cada boca, para `labios.py`) y sus
-fotogramas (`previa/`, `final/`). Un acto se vuelve a montar solo si cambia su fichero, su plató, su gente o sus palabras.
+**Lo que no está bien cogido no se pinta.** Al montar un acto se revisa. Si lo que falla es cómo coge alguien una cosa y se sabe corregir, se monta otra vez ya corregido, y
+esa corrección se aprende para las siguientes escenas (`memoria.py agarres`). Lo demás lo arregla quien hace el vídeo, con lo que dice cada fallo. La previa y las fotos
+salen igual; el render final, no, hasta que todos los actos estén aprobados.
+
+En `renders/realista/<acto>/` queda lo de cada uno: su .blend, `informe.json` (avisos y medidas), `revision.json` (lo que ha visto el revisor), `bocas.json` (lo que hace cada boca, para
+`labios.py`) y sus fotogramas (`previa/`, `final/`). Un acto se vuelve a montar solo si cambia su fichero, su plató, su gente o sus palabras.
 """
 from __future__ import annotations
 
@@ -78,11 +86,18 @@ RESPIRO = float(os.environ.get("FABRICA_RESPIRO_S", "20"))      # segundos que s
 APARIENCIA = ("ropa", "rasgos", "accesorios", "cabello")
 EDADES = {"nino": 9, "joven": 23, "adulto": 38, "mayor": 70}
 SUBTITULOS = RAIZ / "motor" / "herramientas"
+REVISOR = RAIZ / "motor" / "taller" / "estudio" / "revisor.py"
+APROBADA, CORREGIR = "aprobada", "requiere corrección"      # los dos estados de revisor.py
+REVISAR_S = float(os.environ.get("FABRICA_REVISAR_S", "1800"))      # lo que se espera al revisor en un acto
 PERMISO = 4                     # con lo que sale si falta el permiso para alquilar (lo mira fabrica.py, `_pinta`)
 
 
 class Mal(ValueError):
     """Algo de la escena no cuadra. El mensaje dice qué es y cómo se arregla."""
+
+
+class SinAprobar(Mal):
+    """El revisor ha rechazado algún acto: no se pinta en final hasta que se corrija."""
 
 
 class Caida(Mal):
@@ -381,8 +396,8 @@ def _siembra(v: Video) -> None:
     _escribe(g, son)
 
 
-def monta(v: Video, actos: list[Acto], rehacer: bool = False) -> bool:
-    """Los que hayan cambiado, montados y medidos. True si salen todos."""
+def monta(v: Video, actos: list[Acto], rehacer: bool = False, revisar: bool = True) -> bool:
+    """Los que hayan cambiado, montados, medidos y revisados. True si se montan todos: que el revisor los apruebe es otra cosa, y solo hace falta para el render final (`exige`)."""
     if falta := taller.falta():
         raise Mal(f"{falta}: aquí no se puede montar una escena de «3D realista»")
     _siembra(v)
@@ -422,7 +437,138 @@ def monta(v: Video, actos: list[Acto], rehacer: bool = False) -> bool:
             print(f"    ⚠ {x}")
     for x in v.avisos:
         print(f"  ⚠ {x}")
+    if revisar:
+        revisa(v, [a for a in actos if a.montado()])
     return bien
+
+
+# ------------------------------------------------------------------------------------------------ el revisor: nada flota, nada se clava, nada se atraviesa
+
+def _reglas() -> int:
+    """La versión de las reglas del revisor: lo revisado con otras se revisa otra vez. Se lee del fichero, que para importarlo hace falta numpy."""
+    m = re.search(r"^VERSION = (\d+)", REVISOR.read_text(encoding="utf-8"), re.M)
+    return int(m.group(1)) if m else 0
+
+
+def revision(a: Acto) -> dict:
+    """Lo que dijo el revisor de lo que hay montado ahora; vacío si no se ha revisado, o si ha cambiado después."""
+    d, m = _json(a.carpeta / "revision.json"), a.montado()
+    return d if isinstance(d, dict) and m and d.get("sello") == m.get("sello") and d.get("version") == _reglas() and d.get("estado") in (APROBADA, CORREGIR) else {}
+
+
+def aceptado(a: Acto) -> str:
+    """Por qué quien encarga el vídeo ha dado por bueno este acto, tal como está montado ahora. Vacío si no lo ha hecho."""
+    d, m = _json(a.carpeta / "aceptado.json"), a.montado()
+    return str(d.get("por_que") or "") if isinstance(d, dict) and m and d.get("sello") == m.get("sello") else ""
+
+
+def _pasa_el_revisor(a: Acto) -> dict:
+    f, log, m = a.carpeta / "revision.json", a.carpeta / "revisor.log", a.montado()
+    f.unlink(missing_ok=True)
+    log.unlink(missing_ok=True)
+    print(f"  {a.nombre}: reviso las manos, lo que cogen y lo que descansa en algo…", flush=True)
+    rc = taller.corre(REVISOR.name, "--a", f, "--sello", m["sello"], blend=a.carpeta / m["blend"], registro=log, limite=REVISAR_S)
+    r = revision(a)
+    if rc or not r:
+        f.unlink(missing_ok=True)
+        print(f"  ✗ {a.nombre}: no se ha podido revisar, y sin revisar no se pinta en final. {'Ha tardado demasiado' if rc < 0 else _por_que(log)}\n    entero, en {log}")
+        return {}
+    return r
+
+
+def fallos(r: dict) -> list[str]:
+    """Los fallos de un registro del revisor, uno por línea y con cómo se arregla cada uno."""
+    return [f"{t} · fotograma {x.get('frame')}: {x.get('arreglo') or x.get('objeto_id')}" for t, l in (r.get("fallas") or {}).items() for x in l]
+
+
+def revisa(v: Video, actos: list[Acto], otra_vez: bool = False) -> dict[str, dict]:
+    """Pasa el revisor por los actos montados que no lo tengan pasado. Si lo que falla es un agarre y el revisor sabe corregirlo, lo vuelve a montar con la corrección, una vez, y mira
+    si así pasa: si pasa, se aprende (memoria.py, `aprende_agarres`). Devuelve {acto: su registro}; vacío, el que no se ha podido revisar."""
+    hay = {}
+    for a in actos:
+        r = {} if otra_vez else revision(a)
+        if not r:
+            r = _pasa_el_revisor(a)
+            sabe = _aprende(v, a, r)
+            if sabe.get("prueba") and r["estado"] == CORREGIR:
+                print(f"  {a.nombre}: corrijo cómo se coge {_lista(sabe['prueba'])} y lo monto otra vez", flush=True)
+                if monta(v, [a], rehacer=True, revisar=False):
+                    r = _pasa_el_revisor(a)
+                    sabe = _aprende(v, a, r)
+            if sabe.get("aprende"):
+                print(f"  {a.nombre}: apuntado para las siguientes escenas cómo se coge {_lista(sabe['aprende'])}")
+        hay[a.nombre] = r
+        l = fallos(r)
+        print(f"  {a.nombre}: {r['estado'] if r else 'sin revisar'}" + (f", {len(l)} fallo{'s' * (len(l) != 1)}" if l else "") + (f" (dado por bueno: {x})" if l and (x := aceptado(a)) else ""))
+        for x in l:
+            print(f"    ✗ {x}")
+        for n, por in ((r.get("no_revisa") or {}) if r else {}).items():                    # «aprobada» no habla de lo que no se ha mirado: se dice
+            print(f"    · sin mirar: «{n}» ({por})")
+    _resume_revision(v)
+    return hay
+
+
+def _aprende(v: Video, a: Acto, r: dict) -> dict:
+    try:
+        return memoria.aprende_agarres(r, f"{v.dir.name}/{a.nombre}") if r else {}
+    except (OSError, TimeoutError) as e:                       # un fallo de la memoria no para un vídeo
+        print(f"  ⚠ no se ha podido apuntar lo aprendido: {e}")
+        return {}
+
+
+def _lista(l: list[str]) -> str:
+    return ", ".join(f"«{x.replace('_', ' ')}»" for x in l)
+
+
+def _resume_revision(v: Video) -> None:
+    """En qué está cada acto para el revisor, junto: lo leen el panel y entrega.py, que no abren Blender."""
+    d = {a.nombre: {"estado": r["estado"], "fallos": sum(len(l) for l in r["fallas"].values()), **({"aceptado": x} if (x := aceptado(a)) else {})} if (r := revision(a)) else {"estado": "sin revisar", "fallos": 0} for a in v.actos if a.montado()}
+    _escribe(v.sale / "revision.json", {"actos": d, "cuando": round(time.time())})
+
+
+def exige(v: Video, actos: list[Acto]) -> None:
+    """La puerta del render final: aquí se para si el revisor no ha aprobado alguno de esos actos."""
+    malos = []
+    for a in actos:
+        if aceptado(a):
+            continue
+        r = revision(a) or revisa(v, [a])[a.nombre]
+        if r.get("estado") != APROBADA:
+            malos.append((a.nombre, fallos(r)))
+    _resume_revision(v)
+    if malos:
+        l = "\n".join(f"  «{n}» requiere corrección: {'; '.join(x[:4]) + (f' … y {len(x) - 4} más' if len(x) > 4 else '') if x else 'no se ha podido revisar (mira su revisor.log)'}" for n, x in malos)
+        entrega.en_estado(v.dir, f"requiere corrección, el revisor no aprueba {', '.join(f'«{n}»' for n, _ in malos)}")
+        raise SinAprobar(f"no se pinta en final: el revisor no aprueba {'este acto' if len(malos) == 1 else 'estos actos'}.\n{l}\nCorrígelo y vuelve a montarlo (python herramientas/realista.py monta {v.dir.name}), que se revisa solo. "
+                         f"De cerca se ve con `revisa {v.dir.name} {malos[0][0]} --primeros-planos`. La previa sí se puede pintar")
+
+
+def acepta(v: Video, a: Acto, por_que: str) -> None:
+    if os.environ.get("FABRICA_PINTA_LUEGO") == "1":           # dentro de una sesión de la fábrica: ahí manda quien hace el vídeo, y esto no es suyo
+        raise Mal("dar por bueno lo que el revisor rechaza lo decide quien encarga el vídeo, no quien lo hace. Corrige la escena; y si algo flota o atraviesa a propósito, dilo en ella: ob.no_revisa(cosa, \"por qué\")")
+    if not a.montado():
+        raise Mal(f"el acto «{a.nombre}» no está montado")
+    if len(por_que.strip()) < 4:
+        raise Mal("di por qué se da por bueno: queda apuntado con el acto")
+    _escribe(a.carpeta / "aceptado.json", {"sello": a.montado()["sello"], "por_que": por_que.strip(), "cuando": round(time.time())})
+    _resume_revision(v)
+
+
+def primeros_planos(v: Video, actos: list[Acto], cuadros: str = "") -> list[Path]:
+    """De cada acto, sus manos de cerca y por seis lados: en los fotogramas que fallan, o en los que se digan (contados desde el principio del acto)."""
+    hechas = []
+    for a in actos:
+        if not (m := a.montado()):
+            raise Mal(f"el acto «{a.nombre}» no está montado: python herramientas/realista.py monta {v.dir.name} {a.nombre}")
+        cu = cuadros or ",".join(map(str, sorted({x["frame"] for l in (revision(a).get("fallas") or {}).values() for x in l})[:3]))
+        sale, log = a.carpeta / "cerca", a.carpeta / "cerca.log"
+        shutil.rmtree(sale, ignore_errors=True)
+        log.unlink(missing_ok=True)
+        if taller.corre(REVISOR.name, "--primeros-planos", sale, *(["--cuadros", cu] if cu else []), blend=a.carpeta / m["blend"], registro=log):
+            raise Mal(f"{a.nombre}: no han salido los primeros planos. {_por_que(log)}")
+        hechas += (l := sorted(sale.glob("*.png")))
+        print(f"  {a.nombre}: {len(l)} fotos en {sale}" if l else f"  {a.nombre}: en esos fotogramas nadie coge nada ni apoya las manos")
+    return hechas
 
 
 # ------------------------------------------------------------------------------------------------ si sale solo con describirlo
@@ -802,6 +948,8 @@ def _render(v: Video, actos: list[Acto], previa: bool, cada: int, unir: bool) ->
     if not monta(v, actos):
         raise Mal("hay actos sin montar: no se pinta")
     cada = cada or CADA[cual]
+    if not previa:                                             # lo que ya está pintado entero no se mira otra vez: nadie va a repintarlo
+        exige(v, [a for a in actos if _faltan(a, cual, cada)])
     if sum(len(_faltan(a, cual, cada)) for a in actos):
         mide(v, actos, cual)
         hecho = False
@@ -824,6 +972,8 @@ def pide(v: Video, previa: bool) -> None:
         raise Mal("hay actos sin montar: no se pinta")
     cual = "previa" if previa else "final"
     faltan = {a.nombre: len(_faltan(a, cual, CADA[cual])) for a in v.actos}
+    if not previa:                                             # antes de pedirlo, y no al pintarlo: así lo corrige en esta misma sesión
+        exige(v, [a for a in v.actos if faltan[a.nombre]])
     s = sum(faltan[a.nombre] * por_fotograma(v, a, cual) for a in v.actos)
     if s < AHORA:
         render(v, v.actos, previa)
@@ -968,10 +1118,10 @@ def _arg(a: list[str], n: str, defecto: str = "") -> str:
 def main() -> int:
     sys.stdout.reconfigure(encoding="utf-8")
     a = sys.argv[1:]
-    if len(a) < 2 or a[0] not in ("plan", "valida", "monta", "fotos", "render", "une", "suena", "estima"):
+    if len(a) < 2 or a[0] not in ("plan", "valida", "monta", "revisa", "acepta", "fotos", "render", "une", "suena", "estima"):
         print(__doc__)
         return 2
-    con_valor = {"--at", "--por-plano", "--planos", "--nombre", "--cada", "--de", "--a", "--fps"}
+    con_valor = {"--cuadros", "--at", "--por-plano", "--planos", "--nombre", "--cada", "--de", "--a", "--fps"}
     sueltos = [x for i, x in enumerate(a[2:], 2) if not x.startswith("--") and a[i - 1] not in con_valor]
     try:
         if a[0] == "valida" and not es(d := Path(a[1]) if Path(a[1]).is_dir() else RAIZ / "videos" / a[1]):      # una escena suelta, o una frase
@@ -981,6 +1131,12 @@ def main() -> int:
             print(json.dumps(r, ensure_ascii=False, indent=1) if "--json" in a else "\n\n".join(x["dice"] for x in r))
             return int(any(x["cuentas"]["no"] for x in r))
         v = Video(Path(a[1]) if Path(a[1]).is_dir() else RAIZ / "videos" / a[1])
+        if a[0] == "acepta":
+            if len(sueltos) != 2:
+                raise Mal('va así: python herramientas/realista.py acepta <vídeo> <acto> "por qué"')
+            acepta(v, v.elige(sueltos[:1])[0], sueltos[1])
+            print(f"  «{sueltos[0]}», dado por bueno tal como está montado. Si se vuelve a montar, se vuelve a revisar")
+            return 0
         actos, previa = v.elige(sueltos), "--previa" in a
         if a[0] == "plan":
             plan(v)
@@ -989,7 +1145,15 @@ def main() -> int:
             print("\n\n".join(x["dice"] for x in r) or "los actos de este vídeo son guiones de obra.py: lo que les falte se sabe al montarlos (monta)")
             return int(any(x["cuentas"]["no"] for x in r))
         elif a[0] == "monta":
-            return 0 if monta(v, actos, "--rehacer" in a) else 1
+            return 0 if monta(v, actos, "--rehacer" in a, "--sin-revisar" not in a) else 1
+        elif a[0] == "revisa":
+            if not monta(v, actos, revisar=False):
+                raise Mal("hay actos sin montar: no hay qué revisar")
+            if "--primeros-planos" in a:
+                primeros_planos(v, actos, _arg(a, "--cuadros"))
+            else:
+                r = revisa(v, actos, otra_vez=True)
+                return 0 if all(x.get("estado") == APROBADA or aceptado(b) for b, x in ((b, r[b.nombre]) for b in actos)) else 1
         elif a[0] == "render" and os.environ.get("FABRICA_PINTA_LUEGO") == "1" and "--ya" not in a:
             pide(v, previa)
         elif a[0] == "render":

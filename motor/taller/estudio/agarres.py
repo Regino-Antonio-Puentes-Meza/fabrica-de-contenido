@@ -20,6 +20,7 @@ DEDOS = tuple(MV.DEDOS)
 TIPOS = {      # sobre qué se cierra: una barra (rodeándola), un plano (la palma puesta) o entre las yemas. `pulgar`: False, no rodea: se queda al lado. `indice`: cuánto se cierra ese dedo respecto a los demás
     "puno": dict(sobre="barra", dicen=("puño", "un mango", "agarrado")), "dos_manos": dict(sobre="barra", dicen=("las dos manos en el mango",)), "gancho": dict(sobre="barra", pulgar=False, dicen=("por el asa", "del asa", "colgando")),
     "gatillo": dict(sobre="barra", indice=0.35, dicen=("gatillo",)), "volante": dict(sobre="barra", dicen=("volante", "manillar", "timón")), "pinza": dict(sobre="yemas", dicen=("con dos dedos", "con las yemas", "pinza")),
+    "canto": dict(sobre="canto", dicen=("por el canto", "por el borde", "por la esquina")),      # algo plano y fino (una ficha, una carta, una foto): el pulgar por una cara y los demás dedos por la otra, sin que la mano la cruce. `dedos`: del borde hacia dentro; `palma`: hacia el pulgar
     "palma": dict(sobre="plano", dicen=("en la palma", "por debajo")), "lados": dict(sobre="plano", dicen=("por los lados", "con las dos manos")), "apoyada": dict(sobre="plano", dicen=("apoyada", "la mano encima"))}
 COMO_SE_LLEVA = ("colgando", "costado", "delante", "abrazo", "hombro", "mano", "alto", "palma", "empuja")      # manejo.py: dónde va la cosa respecto al cuerpo
 
@@ -136,8 +137,9 @@ def _bola(c, h):
 
 def lejos(cosa, q, e=1.0):
     """A cuánto queda un punto de lo que coge esa mano: de la barra, o de la cosa entera."""
+    if cosa.get("forma_de_verdad") is not None: return cosa["forma_de_verdad"].signo      # su malla (agarrado.py)
     s = TIPOS[q["tipo"]]["sobre"]
-    if s != "plano": p, u = np.array(q["p"], float) * e, _une(np.array(q["eje"], float)); return _barra(p - 0.30 * u, p + 0.30 * u, q["radio"] * e)
+    if s not in ("plano", "canto"): p, u = np.array(q["p"], float) * e, _une(np.array(q["eje"], float)); return _barra(p - 0.30 * u, p + 0.30 * u, q["radio"] * e)
     if q.get("bulto"): return _bola(*(np.array(v, float) * e for v in q["bulto"]))
     h = np.array(cosa["tam"], float) * e / 2; c = np.array([0, 0, h[2]])
     if cosa.get("grueso"): f, (a, b) = int(np.argmin(cosa["tam"])), cosa["grueso"]; c[f], h[f] = (a + b) * e / 2, (b - a) * e / 2      # por donde se coge es más fina que la caja que la rodea: una tabla con la punta levantada
@@ -151,7 +153,7 @@ def tri(F, N): return np.stack([F, N, np.cross(F, N)], -1)
 def giro(l, q):
     """Hacia dónde van los dedos y a dónde mira la palma en ese punto; en una barra, con el pulgar hacia donde apunta su eje."""
     N = _une(np.array(q["palma"], float))
-    if q.get("eje") is not None and TIPOS[q["tipo"]]["sobre"] != "plano": e = _une(np.array(q["eje"], float)); N = _une(N - e * (N @ e)); F = (1 if l == "R" else -1) * np.cross(N, e); return (_eje(N, float(q["cruza"])) @ F if q.get("cruza") else F), N      # `cruza`: un mango se coge también en diagonal, y la muñeca va más recta
+    if q.get("eje") is not None and TIPOS[q["tipo"]]["sobre"] not in ("plano", "canto"): e = _une(np.array(q["eje"], float)); N = _une(N - e * (N @ e)); F = (1 if l == "R" else -1) * np.cross(N, e); return (_eje(N, float(q["cruza"])) @ F if q.get("cruza") else F), N      # `cruza`: un mango se coge también en diagonal, y la muñeca va más recta
     F = np.array(q["dedos"], float); return _une(F - N * (F @ N)), N
 
 
@@ -164,7 +166,12 @@ def en_el_arco(d, q, x):
 def guia(l, F, N): f, m, _ = FA._palma(l); return np.einsum("...ij,kj->...ik", tri(F, N), tri(f, m))      # el giro del Empty que lleva la mano (agarre.py), para que los dedos vayan hacia F y la palma mire a N
 
 
-def muneca(t, l, M, r): return FA._sitio(t, l, M, r)[3]      # de ese Empty a la muñeca
+def muneca(t, l, M, r): return FA._sitio(t, l, M, r)[3]      # del centro de lo que se coge a la muñeca, con la cosa hundida en la palma
+
+
+def del_empty(t, l, M, r):
+    """De ese Empty a la muñeca, como la pone de verdad el esqueleto (agarre.py), que no hunde nada: `faena.HUNDE` más atrás. Quien coge una cosa se queda con esta; con la otra, la mano se quedaba 1,3 cm por detrás de lo que cogía (visto el 30-12-2026)."""
+    F, _, _, w = FA._sitio(t, l, M, r); return w - F * FA.HUNDE * t.k
 
 
 def _dedo(m, n): return [np.array(x) for x in m.dedos[n]], [np.array(x) for x in m.ejes[n]]
@@ -221,8 +228,45 @@ def _pinza(t, l, radio):
     r["thumb"] = mejor[1]; return r, c
 
 
+def _al_canto(t, l, q, e):
+    """La mano que pinza algo plano por su borde: (la muñeca, el giro de la mano, los nudillos). La yema del índice, por una cara; la del pulgar, por la otra; y la última falange, del borde hacia dentro."""
+    ca = (id(t), l, round(q["radio"] * e, 4)); _PINZAS[ca] = _PINZAS.get(ca) or (*_pinza(t, l, q["radio"] * e), t); nu, c, _ = _PINZAS[ca]; m = t.mano[l]; J, E = _dedo(m, "f_index")
+    for j, (a, _) in enumerate(nu["f_index"]): J, E = _dobla(J, E, j, 0, a)
+    u = _une(J[3] - J[2]); pa = _yema_hacia(m, J, E, u); F, N = giro(l, q); A = tri(F, N) @ tri(u, pa).T; return np.array(q["p"], float) * e - A @ (c - t.muneca[l]), A, nu
+
+
+def _detras(t, l, W, A, dist, como, N, p, F):
+    """Los otros tres dedos, por detrás de lo que pinzan el índice y el pulgar: como el índice, pero cada uno doblado lo que le haga falta para apoyarse sin cruzarlo. Cerrarlos uno a uno, como en una barra, los mete por el borde. `N`: hacia el pulgar. `F`: del borde hacia dentro, y ninguno entra por ahí más que el índice: se coge por el margen, sin tapar lo que lleva impreso. Y el que pase del borde, por la cara del índice: por la del pulgar taparía lo impreso, y así no coge nadie una hoja."""
+    m, o, r = t.mano[l], t.muneca[l], {}; an = [np.arange(max(-14, a - 40), min(c, a + 42), 7.0) for (a, _), c in zip(como, (88, 104, 72))]; u = np.linspace(0.12, 1, 8)[:, None]
+    for n in DEDOS[1:4]:
+        J0, E0 = _dedo(m, n); y = YEMA[n] * t.k; P, G = [], []
+        for a in an[0]:
+            J1, E1 = _dobla(J0, E0, 0, 0, a)
+            for b in an[1]:
+                J2, E2 = _dobla(J1, E1, 1, 0, b)
+                for c in an[2]: J3, _ = _dobla(J2, E2, 2, 0, c); P.append(np.concatenate([J3[j] + (J3[j + 1] - J3[j]) * u for j in range(3)])); G.append((a, b, c))
+        P, G = W + (np.array(P) - o) @ A.T, np.array(G); d = dist(P.reshape(-1, 3)).reshape(len(P), -1) - y; no = 6 * np.maximum(0, -d.min(1)) + 0.5 * np.maximum(0, (P[:, -8:] - p) @ N + 0.004).max(1) + 5 * np.maximum(0, np.minimum((P - p) @ N + y, (P - p) @ F + 0.016)).max(1) + 4 * np.maximum(0, (P[:, -8:] - p) @ F - 0.006).max(1) + np.abs(d[:, -4:].min(1)) + 0.00005 * np.abs(G - [a for a, _ in como]).sum(1); r[n] = [(float(x), 0.0) for x in G[int(no.argmin())]]
+    return r
+
+
+def _sueltos(t, l, W, A, dist):
+    """El anular y el meñique, cuando algo menudo se coge con tres dedos: a medio cerrar, o recogidos lo que haga falta para no tocarlo. Tiesos señalan, y en puño lo tapan."""
+    m, o, r = t.mano[l], t.muneca[l], {}; u = np.linspace(0.05, 1, 8)[:, None]
+    for n, base in (("f_ring", (42, 46, 24)), ("f_pinky", (36, 42, 22))):
+        for mas in (0, 12, 24, 36, 48):
+            an = [min(c, a + mas * b) for a, b, c in zip(base, (0.7, 1.0, 0.6), (80, 98, 60))]; J, E = _dedo(m, n)
+            for j, a in enumerate(an): J, E = _dobla(J, E, j, 0, a)
+            r[n] = [(float(a), 0.0) for a in an]
+            if float(dist(W + (np.concatenate([J[j] + (J[j + 1] - J[j]) * u for j in range(3)]) - o) @ A.T).min()) - YEMA[n] * t.k > 0.003: break
+    return r
+
+
+def _yema_hacia(m, J, E, u): pa = _une(np.cross(E[2][:, 0], u)); return pa if pa @ m.n > 0 or pa @ -m.f > 0 else -pa      # hacia dónde mira la yema de un dedo ya doblado
+
+
 def apunta(t, l, cosa, q, e=1.0):
     """Dónde cae la muñeca y cómo gira la mano en ese agarre, sin cerrar los dedos: para comparar muchas maneras de cogerla."""
+    if q["tipo"] == "canto": W, A, _ = _al_canto(t, l, q, e); return SimpleNamespace(W=W, A=A, F=A @ t.mano[l].f, N=A @ t.mano[l].n)
     s, (F, N), m = TIPOS[q["tipo"]]["sobre"], giro(l, q), t.mano[l]; r = q["radio"] * e if s == "barra" else 0.0; p = np.array(q["p"], float) * e; A = tri(F, N) @ tri(m.f, m.n).T
     if s != "yemas": return SimpleNamespace(W=p + muneca(t, l, guia(l, F, N), r), A=A, F=F, N=N)
     ca = (id(t), l, round(q["radio"] * e, 4)); _PINZAS[ca] = _PINZAS.get(ca) or (*_pinza(t, l, q["radio"] * e), t); return SimpleNamespace(W=p - A @ (_PINZAS[ca][1] - t.muneca[l]), A=A, F=F, N=N)
@@ -231,12 +275,52 @@ def apunta(t, l, cosa, q, e=1.0):
 _HECHAS, _PINZAS = {}, {}      # lo ya calculado, cada cosa con su cuerpo: si se borrara, otro de otra talla podría estrenar su `id` y llevarse su agarre
 
 
-def mano(t, l, cosa, q, e=1.0):
-    """Cómo coge la mano `l` de ese cuerpo la cosa por ese punto, con la cosa a escala `e`: dónde va la muñeca (`W`) y el Empty que la lleva (`G`, `M`, `r`), hacia dónde van los dedos y la palma (`F`, `N`), y los nudillos cerrados (`nu`). En los ejes de la cosa."""
-    ca = (id(t), l, tuple(cosa["tam"]), cosa.get("grueso"), repr(sorted((k, v) for k, v in q.items())), round(e, 3))
-    if ca in _HECHAS: return _HECHAS[ca][0]
-    T, F, N = TIPOS[q["tipo"]], *giro(l, q); M = guia(l, F, N); r = q["radio"] * e if T["sobre"] == "barra" else 0.0; p = np.array(q["p"], float) * e; m = t.mano[l]; A = tri(F, N) @ tri(m.f, m.n).T; w = muneca(t, l, M, r)
-    if T["sobre"] == "yemas": nu, c = _pinza(t, l, q["radio"] * e); W = p - A @ (c - t.muneca[l])
+def mano(t, l, cosa, q, e=1.0, crudo=False):
+    """Cómo coge la mano `l` de ese cuerpo la cosa por ese punto, con la cosa a escala `e`: dónde va la muñeca (`W`) y el Empty que la lleva (`G`, `M`, `r`), hacia dónde van los dedos y la palma (`F`, `N`), y los nudillos cerrados (`nu`). En los ejes de la cosa. `crudo`: sin lo aprendido."""
+    ca = (id(t), l, tuple(cosa["tam"]), cosa.get("grueso"), id(cosa.get("forma_de_verdad")), repr(sorted((k, v) for k, v in q.items())), round(e, 3), repr(a := None if crudo else ajuste(cosa.get("nombre") or cosa.get("objeto"), q)))
+    if ca not in _HECHAS: _HECHAS[ca] = _retoca(t, _mano(t, l, cosa, q, e), a), t, cosa.get("forma_de_verdad")
+    return _HECHAS[ca][0]
+
+
+AJUSTES = {}      # lo aprendido de los agarres que el revisor encontró mal y ya se corrigieron: {"categorias": {"cilindrico": {"palma_mm": …, "cierre": {dedo: grados}, "mueve": [mm × 3, grados × 3]}}, "objetos": {"botella": {"cilindrico": …}}}. Lo guarda y lo da herramientas/memoria.py
+CLASE = {"gancho": "asa", "volante": "asa", "pinza": "pinza", "canto": "pinza", "puno": "cilindrico", "gatillo": "cilindrico", "dos_manos": "cilindrico", "lados": "palma", "palma": "palma", "apoyada": "palma"}      # las tres maneras de coger de las que se aprende (con asa, en pinza, rodeándola) y la de llevar algo en la palma
+REPARTE = {False: (0.5, 1.0, 0.8), True: (0.4, 1.0, 1.0)}      # de los grados que se cierra o se abre de más un dedo, los de cada nudillo; y los del pulgar
+
+
+def nombre_de(x): return re.sub(r"_\d+$", "", re.sub(r"[^a-z0-9]+", "_", _llano(re.sub(r"\.\d+$", "", str(x or "")))).strip("_"))      # «Botella.001» y «botella 2» son la misma cosa
+
+
+def ajuste(nombre, q):
+    """Lo aprendido para coger eso: de esa misma cosa, si ya falló y se corrigió; si no, de su categoría, que así acierta con una que nadie ha cogido aún. Lo de la categoría no toca a lo que la casa ya sabe coger (`COSAS`)."""
+    n = nombre_de(nombre); c = q.get("clase") or CLASE.get(q["tipo"]); o = (AJUSTES.get("objetos") or {}).get(n) or {}; return o.get(c) or (None if n in COSAS else (AJUSTES.get("categorias") or {}).get(c))
+
+
+def _retoca(t, R, a):
+    """Ese agarre, con la palma y los dedos corregidos por lo aprendido: `palma_mm`, lo que se separa la palma (en negativo, lo que se arrima); `cierre`, grados de más por dedo."""
+    if not a: return R
+    if a.get("mueve"): R = mueve(R, np.stack([R.F, R.N, np.cross(R.F, R.N)], 1) @ np.array(a["mueve"][:3], float) / 1000 * t.k, a["mueve"][3:], t)
+    v = -R.N * float(a.get("palma_mm") or 0) / 1000 * t.k; R = SimpleNamespace(**{**vars(R), "W": R.W + v, "G": R.G + v, "nu": dict(R.nu)})
+    for n, g in (a.get("cierre") or {}).items(): R.nu[n] = cerrado(R.nu[n], n, g)
+    return R
+
+
+def mueve(G, va, gira, t):
+    """Ese agarre con la mano corrida `va` metros y girada `gira` grados (en sus ejes: dedos, palma y a lo ancho) alrededor de lo que coge."""
+    X = np.stack([G.F, G.N, np.cross(G.F, G.N)], 1); ej = np.eye(3); R = X @ _eje(ej[2], gira[2]) @ _eje(ej[1], gira[1]) @ _eje(ej[0], gira[0]) @ X.T; o = G.W + G.F * 0.09 * t.k + G.N * 0.02 * t.k; pon = lambda p: o + R @ (p - o) + va
+    return SimpleNamespace(**{**vars(G), "W": pon(G.W), "G": pon(G.G), "A": R @ G.A, "F": R @ G.F, "N": R @ G.N, "M": R @ G.M, "nu": dict(G.nu)})
+
+
+def cerrado(nu, n, g): nu = np.array(nu, float); nu[..., 0] += float(g) * np.array(REPARTE[n == "thumb"]); return nu      # los nudillos de ese dedo, `g` grados más cerrados
+
+
+def _mano(t, l, cosa, q, e):
+    T, F, N = TIPOS[q["tipo"]], *giro(l, q)
+    if T["sobre"] == "canto":                                  # y los otros tres, por detrás hasta apoyarse: el corazón, el anular y el meñique no la cruzan
+        W, A, nu = _al_canto(t, l, q, e); nu = {**nu, **_detras(t, l, W, A, lejos(cosa, q, e), nu["f_index"], N, np.array(q["p"], float) * e, F)}; m = t.mano[l]; F, N = A @ m.f, A @ m.n; M = guia(l, F, N); w = muneca(t, l, M, 0.0); R = SimpleNamespace(W=W, G=W - w, M=M, r=0.0, F=F, N=N, A=A, nu={n: np.array(v, float) for n, v in nu.items()}, tipo=q["tipo"]); return R
+    M = guia(l, F, N); r = q["radio"] * e if T["sobre"] == "barra" else 0.0; p = np.array(q["p"], float) * e; m = t.mano[l]; A = tri(F, N) @ tri(m.f, m.n).T; w = muneca(t, l, M, r)
+    if T["sobre"] == "yemas":
+        nu, c = _pinza(t, l, q["radio"] * e); W = p - A @ (c - t.muneca[l])
+        if q.get("sueltos"): nu = {**nu, **_sueltos(t, l, W, A, lejos(cosa, q, e))}
     elif T["sobre"] == "barra":
         W = p + w; d = lejos(cosa, q, e); cerca = lambda: cierra(t, l, W, A, d, T.get("pulgar", True), T.get("indice", 1.0), cosa.get("blando", 0.0) * e); nu = cerca()
         if q["tipo"] == "gancho":                              # un asa es corta: se centran en ella los cuatro dedos y no el corazón, que dejaría el meñique en la curva
@@ -250,7 +334,7 @@ def mano(t, l, cosa, q, e=1.0):
             w = muneca(t, l, M, r); W = p + w; nu = cierra(t, l, W, A, d, blando=b, plana=True); hay.append((max(0.0, -0.0025 * t.k - b - min(_toca(t, l, W, A, nu, d, 1).values())) + 0.25 * r, r, w, W, nu))
             if hay[-1][0] <= 0.25 * r: break
         _, r, w, W, nu = min(hay, key=lambda h: h[0])
-    R = SimpleNamespace(W=W, G=W - w, M=M, r=r, F=F, N=N, A=A, nu={n: np.array(v, float) for n, v in nu.items()}, tipo=q["tipo"]); _HECHAS[ca] = R, t; return R
+    return SimpleNamespace(W=W, G=W - w, M=M, r=r, F=F, N=N, A=A, nu={n: np.array(v, float) for n, v in nu.items()}, tipo=q["tipo"])
 
 
 ABIERTA = {"f_index": [(2, 0), (10, 0), (5, 0)], "f_middle": [(0, 0), (11, 0), (6, 0)], "f_ring": [(3, 0), (13, 0), (7, 0)], "f_pinky": [(7, 0), (16, 0), (8, 0)], "thumb": [(-8, 6), (6, 0), (4, 0)]}      # la mano que va a coger algo: abierta, pero no tiesa

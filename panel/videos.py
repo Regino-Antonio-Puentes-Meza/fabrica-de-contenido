@@ -277,7 +277,8 @@ def traduce(herramienta: str, arg: str) -> str | None:
             return "Comprueba que la escena está lista para renderizar"
         if "realista.py render" in a:
             return "Pide el render de la prueba" if "--previa" in a else "Pide el render del vídeo final"
-        reglas = [("realista.py fotos", "Saca fotos de la escena para mirarla"), ("realista.py monta", "Monta la escena en Blender"),
+        reglas = [("realista.py fotos", "Saca fotos de la escena para mirarla"), ("realista.py monta", "Monta la escena en Blender y la revisa"),
+                  ("realista.py revisa", "Revisa que nada flote ni se atraviese"),
                   ("realista.py plan", "Reparte la voz entre los actos"), ("realista.py une", "Une los fotogramas con los subtítulos"),
                   ("realista.py", "Calcula cuánto tardará el render"),
                   ("manos.py fotos", "Saca fotos de la escena en la GPU alquilada"), ("fotos.py", "Saca fotos de la escena para mirarla"),

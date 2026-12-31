@@ -53,7 +53,7 @@ class Talle:
         for l in "LR":                                         # hacia dónde van los dedos y a dónde mira la palma, en reposo (como en agarre.py)
             m = s.muneca[l]; f = _une(p("ORG-f_middle.01." + l) - m); n = _une(np.cross(p("ORG-f_index.01." + l) - p("ORG-f_pinky.01." + l), f)); q = p("ORG-f_middle.03." + l, "cola") - p("ORG-f_middle.01." + l); n = -n if n @ (q - f * (q @ f)) < 0 else n; n = _une(n - f * (n @ f)); s.mano[l] = SimpleNamespace(f=f, n=n, largo=d(p("ORG-f_middle.01." + l), m), dedos={q: [p(f"ORG-{q}.0{j}.{l}") for j in (1, 2, 3)] + [p(f"ORG-{q}.03.{l}", "cola")] for q in DEDOS}, ejes={q: [np.array(B(f"{q}.0{j}.{l}", "ejes"), float) for j in (1, 2, 3)] for q in DEDOS})
 
-        s.bulto = {q: np.array(v) * s.k if q != "falda" else v for q, v in BULTO.items()}; s.con_falda = False
+        s.bulto = {q: np.array(v) * s.k if q != "falda" else v for q, v in BULTO.items()}; s.con_falda = False; s.malla = None
 
     @classmethod
     def de(cls, rig):
@@ -64,7 +64,7 @@ class Talle:
         for o in bpy.data.objects:
             if o.type != "MESH" or o.library or not o.parent or rig not in (o.parent, o.parent.parent) or o.hide_render or not (o.name.startswith("piel") or str(o.get("pieza", "")).split("|")[0] in ("arriba", "abajo", "entero", "cosido")): continue
             t.con_falda |= es_falda(o.get("pieza")); g = {x.index for x in o.vertex_groups if any(q in x.name for q in ("arm", "hand", "DEF-f_", "thumb", "palm"))}; no = np.array([sum(x.weight for x in v.groups if x.group in g) < 0.5 for v in o.data.vertices], bool); P.append(coords(o.data.vertices)[no] * e)
-        if P: t.bulto = abulta(t, np.concatenate(P).astype(float))
+        if P: t.malla = np.concatenate(P).astype(float); t.bulto = abulta(t, t.malla)
         return t
 
 

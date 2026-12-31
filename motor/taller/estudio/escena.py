@@ -1,7 +1,7 @@
 """De un JSON de escena a un .blend listo para renderizar: el modo «3D realista».
 
     blender -b --python motor/taller/estudio/escena.py -- <escena.json> <carpeta de salida> --piezas <lo bajado de MakeHuman>
-            [--libreria <carpeta>] [--reparto <fichero>] [--render] [--previa] [--desde N --hasta N] [--solo-render]
+            [--libreria <carpeta>] [--reparto <fichero>] [--render [--acepta "por qué"]] [--previa] [--desde N --hasta N] [--solo-render]
             [--sin-memoria] [--sin-medir] [--sin-miniaturas]
 
 1. Lee el JSON y rellena lo que falte. Lo que no entiende lo apunta en `informe.json` y sigue: una palabra rara no tira la escena.
@@ -9,6 +9,7 @@
    Lo que no existe sale como un bulto rayado con su etiqueta y una línea en `pendientes.log`; `reemplaza.py` lo cambia luego.
 3. Monta: clima, suelo, reparto con su barro/mojado/polvo, acción, herramienta en la mano y cámaras.
 4. Mide lo montado (medidas.py), y lo apunta en la memoria de la fábrica (herramientas/memoria.py).
+5. Antes de pintarla en final (`--render`), la revisa (revisor.py): con algo flotando, clavado o atravesado no se pinta. `--acepta`: quien la ve la da por buena.
 
 Antes de generar mira esa memoria: una escena igual no se vuelve a montar; quien se aprobó con la misma petición vuelve a salir; la ropa que nadie ha
 pedido se elige de la que ya está hecha; lo que el guion no dice del clima sale de una plantilla validada; y la primera vez que se renderiza una clase de
@@ -34,6 +35,7 @@ from mathutils import Matrix, Vector
 
 AQUI = Path(__file__).resolve().parent; sys.path.insert(0, str(AQUI))
 import acciones as AC      # noqa: E402
+import agarrado as AD      # noqa: E402
 import actuacion as AT      # noqa: E402
 import agarre as G      # noqa: E402
 import agua as AL      # noqa: E402
@@ -73,9 +75,27 @@ from formas import bulto, material, pintada      # noqa: E402
 
 POSTURAS = {"peso_izquierda", "peso_derecha", "mano_en_la_cadera", "relajado"}
 SUPERFICIE = {"tierra_apisonada": "tierra_batida", "tierra_mojada": "tierra", "tierra_seca": "tierra", "lodo": "barro", "fango": "barro", "cesped": "hierba", "pasto": "hierba", "concreto": "hormigon", "cemento": "hormigon", "baldosas": "losas", "enlosado": "losas", "adoquinado": "adoquines", "empedrado": "adoquines", "pavimento": "asfalto", "calle": "asfalto", "arena_seca": "arena"}
-HUESO = {"mano_derecha": ("R", None), "mano_izquierda": ("L", None), "cabeza": (None, "DEF-spine.006"), "espalda": (None, "DEF-spine.003")}
+HUESO = {"mano_derecha": ("R", None), "mano_izquierda": ("L", None), "las_dos_manos": ("RL", None), "dos_manos": ("RL", None), "ambas_manos": ("RL", None), "cabeza": (None, "DEF-spine.006"), "espalda": (None, "DEF-spine.003")}
 FPS = 30
-CODIGO = MM.huella(V.VERSION, *(f.read_text(encoding="utf-8") for f in sorted(AQUI.glob("*.py")) if not f.stem.startswith("comprueba") and f.stem not in ("maestro", "medidas", "modela", "obra", "reemplaza", "rueda")), AT.LB.BOCA_JS.read_text(encoding="utf-8"))      # si cambia, las escenas guardadas no valen
+CODIGO = MM.huella(V.VERSION, *(f.read_text(encoding="utf-8") for f in sorted(AQUI.glob("*.py")) if not f.stem.startswith("comprueba") and f.stem not in ("revisor", "maestro", "medidas", "modela", "obra", "reemplaza", "rueda")), AT.LB.BOCA_JS.read_text(encoding="utf-8"))      # si cambia, las escenas guardadas no valen
+
+
+def lo_aprendido(mira=True, J=None):
+    """Los agarres que el revisor ha ido corrigiendo (memoria.py), para esta escena. Devuelve los que le tocan a `J`: si cambian, se vuelve a montar."""
+    AG.AJUSTES = x = MM.agarres() if mira else {}; t = MM.slug(json.dumps(J or {}, ensure_ascii=False)); return [x.get("categorias"), {n: q for n, q in (x.get("objetos") or {}).items() if n in t}]
+
+
+def pinta_en_final(F, sal, nombre, por_que=""):
+    """La puerta del render final de una escena suelta: si el revisor no la aprueba, no se pinta (la de un vídeo está en herramientas/realista.py). `por_que`: lo que dice quien la da por buena de todos modos."""
+    import revisor as RV
+    f = sal / "revision.json"; sello = str(F.stat().st_mtime_ns); r = json.loads(f.read_text(encoding="utf-8")) if f.is_file() else {}
+    if r.get("sello") != sello or r.get("version") != RV.VERSION:
+        r = {**RV.revisa(), "sello": sello}; bpy.ops.wm.open_mainfile(filepath=str(F))
+        try: MM.aprende_agarres(r, nombre)
+        except (OSError, TimeoutError) as e: print("  aviso: no se ha podido apuntar lo aprendido:", e)
+    if por_que: r["aceptada"] = por_que
+    f.write_text(json.dumps(r, ensure_ascii=False, indent=1) + "\n", encoding="utf-8", newline="\n"); [print("REVISOR ✗", x) for x in RV.frases(r)]; print("REVISOR", r["estado"])
+    if r["estado"] != RV.BIEN and not r.get("aceptada"): raise SystemExit(f"La escena «{nombre}» {r['estado']}: no se pinta en final. Lo que falla está arriba y en {f}. Con --previa sí se puede pintar")
 
 
 def miradas(p):
@@ -302,7 +322,7 @@ def resuelve_objetos(J, ind, S, col, avisos, inf, sal, estado0):
         crece = None if n and ind[n].get("propio") or o.get("_lleva") or asig else LU.planta(o.get("asset") or oid)      # un árbol no se saca de un cajón: crece aquí (arboles.py), con sus hojas; salvo que alguien haya dejado el suyo en la librería
         if crece: n = None; t_ = o.get("tamano"); c, q = PJ.suelta(crece, MV.semilla_de(f"{S.id}|{oid}") % 99991, t_[2] if isinstance(t_, (list, tuple)) and len(t_) == 3 else None, V.hexa(o["color"], None, avisos, oid) if o.get("color") else None)
         elif n: c = pintada(enlazada(ind[n]["blend"], n), V.hexa(o["color"], None, avisos, oid) if o.get("color") else None); q = np.array(ind[n].get("caja") or [[-0.5] * 3, [0.5] * 3])
-        elif n := o.get("_modelo"): c = del_catalogo(n, ind); q = np.array(LB._caja(c)); c = pintada(c, V.hexa(o["color"], None, avisos, oid) if o.get("color") else None)      # tiene receta, aunque esta librería sea de antes
+        elif n := o.get("_modelo") or con_receta(o.get("asset") or oid, ind): c = del_catalogo(n, ind); q = np.array(LB._caja(c)); c = pintada(c, V.hexa(o["color"], None, avisos, oid) if o.get("color") else None)      # tiene receta, aunque esta librería sea de antes
         else:
             if o.get("accion_si_no_existe", "placeholder") in ("omitir", "ignorar", "skip"): avisos.append(f"{oid}: no existe y el JSON pide omitirlo"); inf["objetos"].append({"id": oid, "estado": "omitido"}); continue
             tag = o.get("placeholder_tag") or f"PENDIENTE_{V.limpio(oid)}"; tam, forma = tamano_de(o); c = bulto_pendiente(tag, tam, V.limpio(oid).split("_"), forma, not o.get("_lleva")); q = np.array([[-tam[0] / 2, -tam[1] / 2, 0], [tam[0] / 2, tam[1] / 2, tam[2]]]); pend.append((oid, tag, o.get("descripcion") or ", ".join(str(o[q]) for q in ("categoria", "color") if o.get(q))))
@@ -311,7 +331,9 @@ def resuelve_objetos(J, ind, S, col, avisos, inf, sal, estado0):
         if lleva: x, y, z = 0, 0, 0
         elif isinstance(p, list) and len(p) >= 2: x, y, z = (float(v) for v in (*p, 0)[:3])
         else: x, y = donde_va(o, i, r, float(np.ptp(q[:, 2])) * es, S); z = 0
-        e = pon(oid, col, c, (x, y, z + (0 if lleva else S.alto(x, y))), gi, es); e["mide"] = [float(v * es) for v in np.ptp(q, axis=0)]; e["objeto_id"] = oid; e["categoria"] = str(o.get("categoria", ""))
+        e = pon(oid, col, c, (x, y, z + (0 if lleva else S.alto(x, y))), gi, es); e["mide"] = [float(v * es) for v in np.ptp(q, axis=0)]; e["objeto_id"] = oid; e["categoria"] = str(o.get("categoria", "")); e["que"] = str(o.get("asset") or oid)
+        for k in ("interactuable", "no_revisa"):               # para el revisor: si es algo con lo que se hace algo, y si flota o atraviesa a propósito (con su porqué)
+            if o.get(k) is not None: e[k] = bool(o[k]) if k == "interactuable" else str(o[k])
         if tag: e["pendiente"] = tag
         if lleva: S.sin_sitio.append(e)
         if not lleva: centro = Matrix.Rotation(np.radians(gi), 2) @ Vector(q[:, :2].mean(axis=0) * es); S.sitios.c.append((x + centro.x, y + centro.y, float(np.hypot(*np.ptp(q[:, :2], axis=0)) * 0.42 * es))); S.sin_hierba.append(S.sitios.c[-1])
@@ -478,6 +500,8 @@ def cabe(sitio, d, largo, S):
 def planea(P, hechos, col, S, total, avisos, inf):
     """La acción, con su herramienta, o por dónde va y cuándo (`P.plan`). Antes que `actua`: quien mira a otro tiene que saber dónde va a estar."""
     rig = P.rig; suyas = {k: v for k, v in hechos.items() if v[1].get("asignado_a_personaje") == P.id}; P.fija = []; P.plan = None; P.gestos = [(n, t, d or max(1.0, min(2.4, total / FPS - t)), *q) for n, t, d, *q in P.gestos]
+    for g in P.gestos:                                         # «apoya» en la mesa: a su altura
+        if g[3:] and isinstance(g[3], dict) and isinstance(g[3].get("en"), str) and (o := hechos.get(g[3]["en"])): g[3]["en"] = float(o[0].location.z + (o[0].get("mide") or (0, 0, 0.75))[2])
     if P.accion in AC.HERRAMIENTA:
         d = json.loads(rig.override_library.reference["accion_" + P.accion]); her = next(((k, v) for k, v in suyas.items() if v[2] == d["objeto"]), None) or next(((k, v) for k, v in suyas.items() if V.limpio(v[1].get("constraint", "")).startswith("mano")), None); pista(rig, P.lib, "accion_" + P.accion, total); g = P.cosas["Guia_herramienta"]; pista(g, P.lib, "guia_" + P.accion, total)
         for n, v in (("alcance", 1), ("alcance_izq", 1), ("agarre", 1), ("agarre_izq", 1), ("herramienta", 1), ("radio_objeto", d["radio"]), ("radio_objeto_izq", d["radio"])): rig[n] = float(v)
@@ -502,13 +526,13 @@ def planea(P, hechos, col, S, total, avisos, inf):
     P.suyas = suyas
 
 
-def a_la_mano(P, lado, info=None, delante=0.34, baja=0.42, grosor=0.018):
-    """El sitio de la mano que lleva algo, respecto a su hombro (metros, para alguien de 1,70): ahí va el Empty «Agarre_objeto», y la mano detrás, por IK. Si anda, va con el cuerpo, sin mecerse con el brazo."""
-    rig = P.rig; z = "" if lado == "R" else "_izq"; a = P.cosas["Agarre_objeto" + z]; s = rig["alto"] / 1.7; B = rig.data.bones["ORG-upper_arm." + lado].head_local; p = Vector((B.x * 1.25, B.y - delante * s, B.z - baja * s)); a.location = rig.matrix_world @ p; a.rotation_euler.z = np.radians(P.giro)
-    if info:
-        g = info["h"]; A = bpy.data.actions.new(f"obra · {P.id} · {a.name}"); ra, bo = MV.canal(A, a); ad = a.animation_data or a.animation_data_create(); ad.action = A; ad.action_slot = ra; W = info["raiz"] + np.einsum("nij,j->ni", MV._rot("z", g), np.array(p) * rig.scale[0]); [MV.curva(bo, "location", x, W[:, x]) for x in range(3)]; MV.curva(bo, "rotation_euler", 2, np.radians(g)); a.location = W[0]; a.rotation_euler.z = np.radians(g[0])
-    for m, v in (("alcance", 1), ("agarre", 1), ("radio_objeto", grosor)): rig[m + z] = float(v)
-    return a
+def en_la_mano(P, suyas, S, total):
+    """Lo que el JSON le da en una mano, medido y cogido por donde pida su forma (agarrado.py). `delante`, `baja` (metros desde el hombro), `inclina` [[segundo, grados]…], `hasta`, `por` (dónde se coge), `margen` y `pulgar`, como en `lleva` de obra.py; con `"constraint": "las_dos_manos"`, una a cada lado."""
+    r = []; t = None
+    for k, (e, o, n) in suyas.items():
+        lados = HUESO.get(V.limpio(o.get("constraint") or "mano_derecha"), HUESO["mano_derecha"])[0] or ""
+        for l in lados: t = t or FA.Talle.de(P.rig); e.rotation_euler = (0, 0, 0); r.append(AD.Sostiene(P, l, e, total, gestos=P.gestos, dice=AT.palabras_de(P.dichos), p=o.get("por") or (S.ind.get(n, {}).get("agarre") or {}).get("abajo", [0, 0, 0] if len(lados) > 1 or AG.busca(e["que"]) else [0, 0, 0.05]), t=t, dos=(next((x for x in r if x.cosa is e), None) or True) if len(lados) > 1 else None, **{q: o[q] for q in ("delante", "baja", "hasta", "inclina", "margen", "pulgar") if o.get(q) is not None}))
+    return r
 
 
 def actua(P, per, S, total, avisos):
@@ -520,7 +544,7 @@ def actua(P, per, S, total, avisos):
         isinstance(a, str) and not o and avisos.append(f"{P.id}: mira a «{a}», que no está en la escena")
         if o: q = o.plan[0]["p"][min(o.plan[0]["n0"] + int(t * FPS), len(o.plan[0]["p"]) - 1)] if o.plan else o.sitio[:2]; a = (float(q[0]), float(q[1]), S.alto(*q) + 0.93 * o.alto) if not o.apoyo else tuple(float(v) for v in o.apoyo.p[min(int(t * FPS) + EQ.MARGEN * (len(o.apoyo.p) > total), len(o.apoyo.p) - 1)] + [0, 0, 0.8 * o.alto])
         if a is None or not isinstance(a, str): mira.append((t, a, *x))
-    manos = {HUESO.get(V.limpio(o.get("constraint") or "mano_derecha"), HUESO["mano_derecha"])[0] for _, o, _ in suyas.values()} - {None}
+    manos = {l for _, o, _ in suyas.values() for l in HUESO.get(V.limpio(o.get("constraint") or "mano_derecha"), HUESO["mano_derecha"])[0] or ""}
     if P.trabajo and not P.jefe:                               # lo que hace con las manos sale de su frase (trabajos.py) y se calcula entero antes de moverlo (faena.py); y con él, el de quienes le ayudan
         q = {"indicacion": P.trabajo} if isinstance(P.trabajo, str) else dict(P.trabajo); suyo = lambda P: (P.trabajo.get("animo") if isinstance(P.trabajo, dict) else None) or (P.animo if isinstance(P.animo, str) else None); q["animo"] = q.get("animo") or TR.frase(str(q.get("indicacion") or ""), []).get("animo") or suyo(P)
         P.faena, av, pend = FA.de_indicacion(q, None, rig, P.sitio, P.giro, total / FPS, None, MV.semilla_de(P.id), [c for c in S.cortes if c > 0] if S.cortes else None, S.aprobado, [(o.rig, suyo(o), MV.semilla_de(o.id)) for o in P.ayudan], S.suelo_del_agua, S.calidad, pisa=S.pisa); avisos += [f"{P.id}: {x}" for x in av]; S.no_sabe += pend
@@ -528,14 +552,12 @@ def actua(P, per, S, total, avisos):
             for o, d in zip(P.ayudan, P.faena.otros): o.faena = d
         if P.faena and not S.cortes: S.cortes = [f0 / FPS for f0, *_ in P.faena.partes]      # los demás, a los mismos cortes
     if P.faena and not P.caras: P.caras = FA.caras(P.faena)
-    Q, c = P.plan or (None, None); info = AT.interpreta(P.id, rig, P.cosas["Cara_mandos"], total, Q, c, HU.Blando(S.alto, None if P.faena or P.sobre else S.pisa, c) if c else None, mira, P.gestos, P.caras, P.dichos, lleva=manos, idioma=P.idioma, cortes=S.cortes, faena=P.faena, manejo=S.manejo if P.maneja else None, apoyo=EQ.sube(P.apoyo, rig) if P.apoyo else None); P.info = info
+    Q, c = P.plan or (None, None); P.llevan = en_la_mano(P, suyas, S, total); reposan = AD.las_que_reposan(P, Q if not P.faena else None, P.gestos, total, None, set(manos) | {x.l for x in P.llevan} | set(MJ.ocupadas(S.manejo, P.id) if P.maneja else ())); info = AT.interpreta(P.id, rig, P.cosas["Cara_mandos"], total, Q, c, HU.Blando(S.alto, None if P.faena or P.sobre else S.pisa, c) if c else None, mira, P.gestos, P.caras, P.dichos, lleva=manos, idioma=P.idioma, cortes=S.cortes, faena=P.faena, manejo=S.manejo if P.maneja else None, apoyo=EQ.sube(P.apoyo, rig) if P.apoyo else None, sostiene=[*P.llevan, *reposan]); P.info = info; [x.monta(info) for x in (*P.llevan, *reposan)]; avisos += [f"{P.id}: {a}" for x in P.llevan for a in x.avisos]
     if info: avisos += [f"{P.id}: {x}" for x in info["avisos"]]
     if suyas: bpy.context.view_layer.update()                  # el casco se pone donde está ahora su cabeza, no donde estaba antes de colocarlo
-    for k, (e, o, n) in suyas.items():                       # lo demás: a la mano que diga, a la cabeza o a la espalda
+    for k, (e, o, n) in suyas.items():                       # lo demás, a la cabeza o a la espalda
         q = V.limpio(o.get("constraint") or "mano_derecha"); lado, hueso = HUESO.get(q, HUESO["mano_derecha"]); q in HUESO or avisos.append(f"{k}: no conozco el sitio «{q}»; va a la mano derecha")
-        if lado:
-            a = a_la_mano(P, lado, info); ag = (S.ind.get(n, {}).get("agarre") or {}).get("abajo", [0, 0, 0.05])
-            e.matrix_world = Matrix.LocRotScale(a.location - Vector((0, 0, ag[2])), a.rotation_euler, e.scale); P.fija.append([e.name, rig.name, lado, None, None])
+        if lado: continue
         elif hueso.endswith("006"): k = rig["escala"]; e.scale = (k * 0.98 * rig.scale[0],) * 3; e.location = rig.matrix_world @ Vector((0, rig.data.bones["DEF-spine.006"].head_local.y - 0.010 * k, rig["alto"] - 0.098 * k)); e.rotation_euler = (np.radians(-6), 0, np.radians(P.giro)); P.fija.append([e.name, rig.name, None, hueso, None])
         else: e.location = rig.matrix_world @ (rig.data.bones[hueso].head_local + Vector((0, 0.16, -0.2))); P.fija.append([e.name, rig.name, None, hueso, None])
 
@@ -627,6 +649,12 @@ def del_catalogo(nombre, ind, tam=None, forma=None):
         if n := LB.busca(nombre, ind): return enlazada(ind[n]["blend"], n)
         return al_dia(bulto_pendiente(f"PENDIENTE_{V.limpio(nombre)}", tam, V.limpio(nombre).split("_"), forma, False))
     c = bpy.data.collections.new("Objeto · " + nombre); objetos.CATALOGO[nombre]["monta"](c); al_dia(c); estados.en_objeto(list(c.objects)); return c
+
+
+def con_receta(que, ind):
+    """El objeto del catálogo (objetos.py) que es eso, si la librería, que es de antes, aún no lo tiene. Lo dice igual que `valida.py`: ahí una botella «salía», y al montar era una caja a rayas, que además no se revisa (31-12-2026)."""
+    import objetos
+    n = LB.busca(que, {k: d for k, d in objetos.CATALOGO.items() if k not in ind}); return n if n and (V.limpio(que) == n or LB._cuadra(V.limpio(que), {"caja": LB._caja(del_catalogo(n, ind))})) else None
 
 
 def ficha_de(nombre, ind):
@@ -802,7 +830,7 @@ def monta(ruta, sal, lib, piezas, quienes_=None, mira=True, mide=True):
             except ValueError as e: avisos.append(f"{pid}: {e}"); ex.remove(x)      # una expresión rara no tira la escena
         di = [(0.5, di)] if isinstance(di, str) else [(0, di)] if di and isinstance(di[0], dict) else di      # un texto, las palabras de la voz (palabras.json) o varias cosas, cada una con su segundo
         P = SimpleNamespace(id=pid, capa=q["capa"], animo=animo, ordenes=orden, gestos=ges, caras=ex, dichos=di if p.get("habla", True) is not False else [], miradas=miradas(p), hacia=p.get("hacia"), libre=not {"rotacion_z", "rotacion_y", "hacia"} & p.keys(), idioma=str(p.get("idioma") or J.get("idioma") or ""), accion=ac, postura=po, trabajo=p.get("trabajo") if ac == "esperar" else None, faena=None, jefe=None, ayudan=[], rig=None, hace=hace_de(p, avisos, pid), lleva=p.get("lleva"), mano=p.get("mano"), en=p.get("en"), maneja=False, grupo=p.get("_grupo"), charla=bool(p.get("_charla")), con=None, desvio=(0.0, 0.0), sobre=p.get("_sobre"), apoyo=None, objeto=None, info=None, giro=float(p.get("rotacion_z", p.get("rotacion_y", 0)) or 0), pos=p.get("posicion"), estado=est, carga=None); per.append(P); pedidos.append((q["cuerpo"], q["capa"], [ac] if ac in AC.HERRAMIENTA else [], False)); inf["personajes"].append({"id": pid, "tipo": q["tipo"], "base": q["base"], "cuerpo": V.huella(q["cuerpo"]), "seed": q["seed"], "recurrente": q["recurrente"], "lleva": V.piezas(q["capa"]), "capa": q["capa"], "accion": ac, "actuacion": animo, "estado": est, **({"principal": q["principal"]} if q["tipo"] == "fijo" else {"de_memoria": True} if q["memoria"] else {})}); inf["acciones"][pid] = pedidos[-1][2]
-    en_grupo(per, avisos); clave = MM.huella(J, [[q["cuerpo"], q["capa"]] for _, q in gente], [LB.busca(o.get("asset") or o.get("objeto_id") or "", ind) for o in J["objetos"]], M.otra_vez(), CODIGO)
+    en_grupo(per, avisos); clave = MM.huella(J, [[q["cuerpo"], q["capa"]] for _, q in gente], [LB.busca(o.get("asset") or o.get("objeto_id") or "", ind) for o in J["objetos"]], M.otra_vez(), CODIGO, lo_aprendido(mira, J))
     if mira and (r := MM.escena_igual(clave)) and (F := recupera(r, sal, J["escena_id"], t0)): Rep.guarda(); return F
     mul = bool(J["multitud"].get("activa")); print(f"PERSONAJES {len(per)}" + (f" y {V.ARQUETIPOS} cuerpos de extras" if mul else "")); Rep.guarda(); arq, de_bano = de_fondo(J["multitud"], avisos) if mul else ([], False); hizo = {}; hechos = fabrica(pedidos + arq, lib, piezas, hizo); inf["segundos_personajes"] = round(time.monotonic() - t0, 1)
     for P, b in zip(per, hechos): P.blend = b
@@ -921,7 +949,7 @@ def monta(ruta, sal, lib, piezas, quienes_=None, mira=True, mide=True):
         else: avisos.append(f"cámara «{q}»: no la conozco; va una estática"); modos.append("estatica")
     if per: foco, alto, gi = per[0].rig, per[0].alto, np.radians(per[0].giro)
     else: foco, alto, gi = objeto("Foco", None, C["Camaras"]), 1.7, 0.0
-    ocultos = [o for o in C["Reparto"].all_objects if o not in quita and o.type != "ARMATURE"] + [bpy.data.objects[f[0]] for f in fijas] + [P.objeto for P in per if P.apoyo] + [o for o in C["Objetos"].objects if o.name.startswith(("Terron", "Tierra_removida", "Monton_")) or S.manejo and o.name.split(" · ")[0] in S.manejo.cosas] + (list(bpy.data.collections["Trabajo"].objects) if "Trabajo" in bpy.data.collections else []); tra = sorted((P for P in per if P.faena), key=lambda P: P.jefe is not None)
+    ocultos = [o for o in C["Reparto"].all_objects if o not in quita and o.type != "ARMATURE"] + [bpy.data.objects[f[0]] for f in fijas] + [x.cosa for P in per for x in getattr(P, "llevan", ())] + [P.objeto for P in per if P.apoyo] + [o for o in C["Objetos"].objects if o.name.startswith(("Terron", "Tierra_removida", "Monton_")) or S.manejo and o.name.split(" · ")[0] in S.manejo.cosas] + (list(bpy.data.collections["Trabajo"].objects) if "Trabajo" in bpy.data.collections else []); tra = sorted((P for P in per if P.faena), key=lambda P: P.jefe is not None)
     al_ras = (lambda x, y: max([float(S.alto(x, y)) + 0.22] + [z for A_ in S.parajes if (z := A_.sobre_el_agua(x, y)) is not None])) if S.parajes or sitio else None      # la cámara, nunca debajo del agua ni dentro de una ladera
     if maq and not J["camara"].get("planos") and not J["camara"].get("secuencia") and not J["camara"].get("modo") and not tra: J["camara"]["planos"] = MAQUINAS[maq[0].que].planos(maq[0].D, maq[0].id, w / h, maq[0].sitio, maq[0].giro)      # se mira a la máquina
     if (per or maq) and (J["camara"].get("planos") or J["acto"] or (tra or S.manejo or S.corros or any(P.apoyo or P.con for P in per) or crudo.get("indicacion") and any(P.accion in MV.VELOCIDAD for P in per)) and not J["camara"].get("secuencia") and not J["camara"].get("modo")):       # los de un vídeo, corte a corte (encuadre.py); si nadie los pide, a quien trabaja o a quien habla
@@ -976,8 +1004,9 @@ def foto(gid, d):
     fs = sorted(d.glob("f*.png")); im = bpy.data.images.load(str(fs[len(fs) // 2])); w, h = im.size; k = 640 / max(w, h); im.scale(max(1, round(w * k)), max(1, round(h * k))); im.file_format = "JPEG"; tmp = d / "foto.jpg"; im.save(filepath=str(tmp), quality=85); bpy.data.images.remove(im); MM.pon_foto(gid, tmp); tmp.unlink()
 
 
-def renderiza(F, sal, previa, desde, hasta, cada=1, mira=True):
+def renderiza(F, sal, previa, desde, hasta, cada=1, mira=True, acepta=""):
     if bpy.data.filepath != str(F): bpy.ops.wm.open_mainfile(filepath=str(F))
+    if not previa: pinta_en_final(F, sal, F.stem, acepta)
     esc = bpy.context.scene; r = esc.render; print("RENDER con", gpu(esc)); d = sal / ("previa" if previa else "fotogramas"); d.mkdir(exist_ok=True); inf = json.loads((sal / "informe.json").read_text(encoding="utf-8")); gid, clase = inf.get("generacion"), inf.get("clase"); a, b = desde or esc.frame_start, hasta or esc.frame_end; de_antes = [f for f in d.glob("f*.png") if f.stat().st_mtime < F.stat().st_mtime]; [f.unlink() for f in de_antes]; de_antes and print(f"  {len(de_antes)} fotogramas eran de otro montaje de esta escena: se rehacen")
     if previa: r.resolution_percentage = max(10, round(100 * 854 / max(r.resolution_x, r.resolution_y))); esc.cycles.samples = 24; esc.cycles.adaptive_threshold = 0.08; r.use_motion_blur = False; r.use_simplify = True; r.simplify_subdivision_render = 1; r.simplify_child_particles_render = 0.5
     r.image_settings.file_format = "PNG"; hay = len(list(d.glob("f*.png"))); x = None
@@ -998,5 +1027,5 @@ if __name__ == "__main__":
     a = sys.argv[sys.argv.index("--") + 1:]; arg = lambda n, d=None: a[a.index(n) + 1] if n in a else d; SAL = Path(a[1]).resolve(); SAL.mkdir(parents=True, exist_ok=True); LIB = Path(arg("--libreria", str(Path.home() / "estudio3d/libreria"))).expanduser().resolve(); LIB.mkdir(parents=True, exist_ok=True)
     if "--solo-render" in a: FF = SAL / f"{V.limpio(json.loads(Path(a[0]).read_text(encoding='utf-8')).get('escena_id') or Path(a[0]).stem)}.blend"
     else: FF = monta(a[0], SAL, LIB, Path(arg("--piezas", str(Path.home() / "taller-3d/bajadas"))).expanduser().resolve(), arg("--reparto"), "--sin-memoria" not in a, "--sin-medir" not in a)
-    if "--render" in a or "--previa" in a: renderiza(FF, SAL, "--previa" in a, int(arg("--desde", 0)), int(arg("--hasta", 0)), int(arg("--cada", 1)), "--sin-memoria" not in a)
+    if "--render" in a or "--previa" in a: renderiza(FF, SAL, "--previa" in a, int(arg("--desde", 0)), int(arg("--hasta", 0)), int(arg("--cada", 1)), "--sin-memoria" not in a, arg("--acepta", ""))
     if "--sin-miniaturas" not in a and "--solo-render" not in a: miniaturas(FF.stem, LIB)

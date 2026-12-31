@@ -40,7 +40,7 @@ y todos los avisos) y, si falta algo, `pendientes.log`. Un render cortado sigue 
 | `trabajo` | De una persona: lo que hace con las manos durante la escena, con una frase o con campos. El suelo se abre de verdad: *Un trabajo, desde una frase* |
 | `animacion` | Con herramienta, un gesto que se repite sin que el suelo se abra: `excavar_con_pala`, `picar`. De moverse: `pasear`, `caminar`, `trotar`, `correr`, `esprintar`, `saltar`, `agacharse`, `sentarse`, `esperar`, `caminar de lado izquierda` (o `derecha`), `cruza izquierda`, `retroceder`, solas o con su actuación (`correr asustada`). De gesto: `saludar`, `explicar`, `celebrar`, `pensar` |
 | `ordenes` | En vez de `animacion`, varias cosas seguidas: `[["camina", {"metros": 3}], ["espera", {"seg": 1}], ["corre", {"a": [0, -8]}]]`. Todo lo de `mueve` en `OBRAS.md` vale, también `dirige` con su vector |
-| `gestos`, `expresion` | `[["saluda", 0.5, 1.6]]`; `"sorpresa"` o `[[0, "neutro"], [2, "sorpresa"]]`. Sin decir nada, la cara está neutra y parpadea |
+| `gestos`, `expresion` | `[["saluda", 0.5, 1.6]]`; `"sorpresa"` o `[[0, "neutro"], [2, "sorpresa"]]`. Sin decir nada, la cara está neutra y parpadea. Los de una conversación, y cómo tienen las manos en la mesa: *Las manos de quien conversa* |
 | `dice` | `"Hola."`, `[[1.0, "Hola."]]` o las palabras de la voz grabada, tal cual las deja `voz.py`: `[{"texto", "ini", "fin"}…]`, o `[[1.0, [{…}]]]` si van desde otro segundo. Los labios hacen cada letra, en cualquier alfabeto |
 | `habla` | `false`: se le oye, pero no mueve la boca. `[["p3", "p7f"]]`: imita al narrador en esas palabras (en el acto de un vídeo) |
 | `mira`, `hacia` | A quién o a qué mira: `"regi"`, `[x, y, z]`, `"frente"`, o por momentos, `[[0, "regi"], [2.4, "frente"]]`. `hacia`: hacia quién tiene el cuerpo, de tres cuartos. Los que hablan entre ellos se miran sin decirlo |
@@ -54,7 +54,9 @@ y todos los avisos) y, si falta algo, `pendientes.log`. Un render cortado sigue 
 | `objetos[].donde` | `al fondo`, `a la izquierda`, `a la derecha`, `en medio`, `cerca`. Sin decirlo, a un lado de la gente, más lejos cuanto más abulta, y en lo seco si hay agua |
 | `objetos[].velocidad`, `rumbo` | Pasa por delante, en m/s y en grados desde la derecha (180, hacia la izquierda) |
 | `objetos[].en` | `agua`: flota, cabecea y deja estela. Una barca, una lancha o un barco lo hacen sin decirlo, si hay agua |
-| `objetos[].constraint` | `mano_derecha`, `mano_izquierda`, `cabeza`, `espalda`. Si anda, la mano ocupada no se mece y lo que lleva va con el cuerpo |
+| `objetos[].constraint` | `mano_derecha`, `mano_izquierda`, `las_dos_manos`, `cabeza`, `espalda`. Si anda, la mano ocupada no se mece y lo que lleva va con el cuerpo |
+| `objetos[].por`, `margen`, `pulgar` | Lo que va en la mano, por dónde se coge: `"arriba"`, `"abajo"`, `"el lado"`, `"la esquina"` o `[x, y, z]` en sus ejes. En lo plano, cuánto entran los dedos desde el borde (0,016 m: no tapan lo impreso) y por qué cara va el pulgar (`"delante"`, `"detrás"`). Sin decirlo, se elige lo más cómodo. También `delante`, `baja`, `inclina` y `hasta`, como `lleva` en `OBRAS.md` |
+| `objetos[].interactuable`, `no_revisa` | Para el revisor: `true`, se mira de cerca aunque nadie la coja; `false`, es decorado. `no_revisa: "es un fantasma"`: flota o atraviesa a propósito, y queda escrito por qué |
 | `multitud` | Mucha gente detrás de los personajes: `activa`, `cantidad` (30; hasta 400), `descripcion` («turistas», «niños», «soldados»), `ropa` (un estilo, una prenda o una frase; si no, la del sitio), `zona` [x0, x1, y0, y1] (si no, donde la ven las cámaras), `miran`: `"a ellos"`, `rango_seeds`. O en la frase: *La gente* |
 | `superficie` | `tipo`: tierra, tierra_batida, tierra_mojada, barro, asfalto, hormigon, losas, adoquines, hierba, arena, grava, roca, nieve. `charcos` y `barro_en_piso` 0–1. Sin decirlo, el del sitio |
 | `maquinas[]` | Las que trabajan solas: `["excavadora"]`, o con su `trabajo`, `posicion` y `rotacion_z` |
@@ -224,7 +226,10 @@ faldas y pareos; pantalonetas, bermudas, bóxer, slip y jammer; neoprenos, malla
 
 `lleva`: lo que ya tiene al empezar, `"caja"` o `{"que": "saco", "modo": "hombro"}` (`delante`, `colgando`, `hombro`, `lado`, `costado` —bajo el brazo—, `mano`, `abrazo`, `palma`, `alto`). `mano`: `izquierda`, para un zurdo.
 
-Cada cosa dice **por dónde se coge** (`agarres.COSAS`: el punto, la mano, el tipo de agarre, lo que pesa y lo que mide). Los dedos se cierran uno a uno hasta tocarla, la mano va abierta antes de llegar y la cosa no se mueve hasta que está cogida. **A por algo que está bajo, el brazo va estirado**: es el cuerpo el que lo acerca, echándose hacia delante si la cosa es ligera o
+**De una cosa que nadie conoce se mide su malla, y la mano también** (`agarrado.py`): lo que se rodea, en el puño; un asa, por dentro; una hoja o una ficha, por el margen; una pieza menuda, con tres dedos y desde arriba. Se prueban varias maneras y se queda la más cómoda que de verdad vale.
+Lo que se corrige una vez queda aprendido para ese objeto y, si dos coinciden, para los que se cogen igual (`python herramientas/memoria.py agarres`).
+
+Cada cosa conocida dice **por dónde se coge** (`agarres.COSAS`: el punto, la mano, el tipo de agarre, lo que pesa y lo que mide). Los dedos se cierran uno a uno hasta tocarla, la mano va abierta antes de llegar y la cosa no se mueve hasta que está cogida. **A por algo que está bajo, el brazo va estirado**: es el cuerpo el que lo acerca, echándose hacia delante si la cosa es ligera o
 doblando las piernas si pesa, y no baja más de lo que hace falta. Con falda, vestido o pareo, con las rodillas juntas. Al levantarlo y al dejarlo, lo mismo: sube y baja el cuerpo, no el codo; y lo que cuelga de la mano se lleva con el brazo casi recto. Un asa se coge desde arriba, con los cuatro dedos centrados en ella, y lo que cuelga no se da la vuelta. Lo que pesa inclina el cuerpo; lo que es demasiado para uno solo se avisa. Lo que no está en la tabla se mide de su malla y se avisa; se corrige en el JSON, con `objetos[].agarre`, o añadiendo su línea. Lo que pesan de verdad las cosas corrientes está en `tipos.PESAN`: una tabla de surf, 3,5 kg, y no lo que diría su tamaño.
 
 **Una pala, una azada, un pico** se cogen de lado, sin dejarlos entre los pies; se pasan de una mano a la otra cruzados por delante, y se dejan por la cara que menos retuerza la muñeca.
@@ -234,6 +239,22 @@ doblando las piernas si pesa, y no baja más de lo que hace falta. Con falda, ve
 **Empujándolo**, uno solo mueve lo que no puede levantar («empuja un sofá por la calle», «empuja un piano»): con las palmas en el canto de arriba y el cuerpo echado encima; si es muy alto, contra su cara, y si es muy bajo, doblado. Donde para, se queda. Una carretilla, por sus varas.
 
 **Bajo el brazo** va lo largo y plano (una tabla de surf, un cuadro). En la arena, la nieve o el barro espera clavado de pie: se coge por el canto sin agacharse, y al dejarlo se vuelve a clavar. En suelo duro está de canto, y se sube con el brazo recto.
+
+## Las manos de quien conversa
+
+Una familia más de lo que alguien hace (`conversa.py`), como andar o trabajar. Se piden con una frase («ella gesticula mientras él cuenta con los dedos», «charlan con las manos entrelazadas sobre la mesa»), en `gestos`, con su segundo y lo que dura: `[["gesticula", 0.5, 2], ["cuenta_con_los_dedos", 3, 2]]`; o dentro de `hace`, cuando le toque: `[{"sienta": "silla"}, {"gesticula": 3}]`.
+Un cuarto dato dice cómo: `["gesticula", 0.5, 2, {"fuerza": 0.6, "mano": "izquierda", "ritmo": 1.2}]`.
+
+| Gesto | Qué hace |
+|---|---|
+| `gesticula` | Mueve las manos con lo que dice: caen en las palabras que pesan |
+| `abre_las_manos`, `encoge_los_hombros`, `mano_al_pecho` | Explicarse, no saber, decir que es de corazón |
+| `cuenta_con_los_dedos`, `niega`, `para` | Enumerar, decir que no con el dedo, pedir calma |
+| `apoya` | Las manos en la mesa o en el mostrador (`en`: cuál, o a qué altura) |
+| `muestra` | Lo que tiene en la mano, hacia quien le escucha |
+| `señala`, `explica`, `piensa`… | Los de siempre, que admiten los mismos campos |
+
+Quien está a una mesa tiene las manos encima, **cada uno a su manera** y siempre la misma: `juntas`, `entrelazadas`, `sueltas` o `planas`. Se elige con `{"sienta": "silla", "manos": "entrelazadas"}`. Con algo en la mano, el gesto lo hace la otra, y lo que sostiene acompaña un poco lo que dice.
 
 ## Sentarse
 
@@ -258,6 +279,22 @@ Nadie se sienta en el aire: `asientos.py` busca el asiento entre los objetos de 
 
 `"sobre": "tabla de surf"`, o `"animacion": "surfear"`, o en la frase. Hay `tabla_surf`, `tabla_remo`, `monopatin`, `tabla_nieve` y `barca`; en otra cosa se va de pie según su forma. No hay una animación de surf: hay una ola que lleva la tabla y un cuerpo que no se cae
 si su peso queda sobre los pies, así que se agacha, se inclina y compensa con los brazos según le pida la ola (`equilibrio.py`). Si hace falta agua y la escena no la dice, se pone, y se avisa.
+
+## El revisor: comprobar una escena ya montada
+
+`python herramientas/realista.py revisa <vídeo> [acto]`, o para una escena suelta, `blender -b <escena.blend> --python motor/taller/estudio/revisor.py -- --a revision.json`. Lo pasa solo quien monta, y antes de pintar en final. Mide mallas, no la historia: vale para cualquier escena y cualquier objeto.
+
+| Fallo | Qué ha visto |
+|---|---|
+| `objeto_flotante` | Los dedos no llegan a tocar lo que se sostiene (más de 0,8 cm) |
+| `objeto_incrustado` | La mano y la cosa se atraviesan (más de 0,7 cm), o algo fino cruza un dedo de lado a lado |
+| `orientacion_incoherente` | La cosa gira o se corre sola en una mano quieta, va cruzada respecto a los nudillos o por el dorso, o la muñeca no da |
+| `solapamiento` | Manos, cuerpos, cosas y muebles que se atraviesan |
+| `apoyo_flotante`, `apoyo_hundido`, `apoyo_inestable` | Lo que descansa en algo está en el aire, hundido, o donde se caería |
+
+Con un solo fallo que se vea, la escena **requiere corrección** y no se pinta en final. `revision.json` dice de cada uno el fotograma, el objeto, cuánto y cómo se arregla; lo que falla fuera de cuadro va a `avisos` y no para nada.
+Si lo que falla es cómo se coge algo y se sabe corregir, el vídeo se vuelve a montar solo, una vez, y si sale bien se aprende. Los topes están en `TOPES`, en metros, y son los mismos para todas.
+`--primeros-planos <carpeta>` hace fotos de cerca de cada mano por seis lados: el revisor mide, pero si una mano parece de verdad se ve mirándola.
 
 ## Comprobar una escena antes de montarla
 
@@ -453,8 +490,8 @@ libre; lo que tiene `posicion` se queda donde está. A quien haya salido mal se 
 ## Los ficheros
 
 `pedido.py` lee el JSON · `indicacion.py` de la frase a los campos · `lugares.py` y `tipos.py` de la descripción a las piezas de un sitio, y lo que mide cada cosa · `valida.py` la comprobación previa · `escena.py` lo monta todo · `paisaje.py` el sitio y `arboles.py` lo que crece ·
-`agua.py`, `mar.py` y `parajes.py` las cuentas del agua; `superficie.py`, el agua y sus gotas en Blender, y `ribera.py`, lo que tiene alrededor · `retoques.py` lo que se le arregla a alguien al traerlo de la librería, y `melena.py` cómo se le mueve el pelo · `corros.py` la gente que está o anda junta · `huellas.py` las pisadas · `agarres.py` y `manejo.py` coger y llevar · `equilibrio.py` ir de pie encima de algo · `cortes.py` la ropa a medida · `variacion.py` del JSON a la ficha, y las semillas · `prendas.py` vestido y reloj · `estados.py` barro, mojado y
+`agua.py`, `mar.py` y `parajes.py` las cuentas del agua; `superficie.py`, el agua y sus gotas en Blender, y `ribera.py`, lo que tiene alrededor · `retoques.py` lo que se le arregla a alguien al traerlo de la librería, y `melena.py` cómo se le mueve el pelo · `corros.py` la gente que está o anda junta · `huellas.py` las pisadas · `agarres.py` y `manejo.py` coger y llevar, `agarrado.py` cómo se coge lo que nadie conoce · `conversa.py` las manos de quien habla · `revisor.py` lo que se comprueba antes del render final, y `solidos.py` sus cuentas · `equilibrio.py` ir de pie encima de algo · `cortes.py` la ropa a medida · `variacion.py` del JSON a la ficha, y las semillas · `prendas.py` vestido y reloj · `estados.py` barro, mojado y
 polvo · `libreria.py` y `objetos.py` los objetos · `formas.py` piezas y materiales · `modulos.py` escenarios · `clima.py` cielo, lluvia y suelo, y `tiempo.py` sus cifras: las horas del día y el tiempo que hace · `gotas.py` la lluvia en la ropa · `nube.py` ·
 `trabajos.py` de la frase al trabajo, `tierra.py` el hoyo y el montón, `faena.py` el cuerpo y la pala, `golpes.py` pico, azada y rastrillo, `escarba.py` las manos y `cazo.py` la excavadora · `acciones.py` · `extras.py` · `reemplaza.py` · `maestro.py` los principales · `medidas.py` lo que se mide de cada escena · `comprueba_escena.py` · fuera de aquí,
 `herramientas/principales.py` (la galería) y `herramientas/memoria.py` · las pruebas sin Blender, en `panel/pruebas/`: `prueba_estudio_escena.py`, `prueba_descripcion.py`, `prueba_trabajos.py`, `prueba_agarres.py`, `prueba_camara.py`, `prueba_agua.py`, `prueba_arboles.py`, `prueba_huellas.py`, `prueba_suelo.py` (lo que se quita, lo enterrado y el agua del hoyo), `prueba_sitios.py` (dónde queda cada cosa y cada persona), `prueba_melena.py`, `prueba_ropa.py` (que ninguna prenda se asome por otra),
-`prueba_lenguaje.py` (cómo se dicen las cosas: frases hechas, gestos en su orden, colores y tamaños), `prueba_frases.py` (de la frase a la escena, entera: las del encargo y doscientas más, combinadas), `prueba_principales.py` y `prueba_memoria.py`. Las que necesitan un módulo que abre Blender usan uno de mentira, `bpy_falso.py`.
+`prueba_lenguaje.py` (cómo se dicen las cosas: frases hechas, gestos en su orden, colores y tamaños), `prueba_frases.py` (de la frase a la escena, entera: las del encargo y doscientas más, combinadas), `prueba_principales.py`, `prueba_memoria.py` y `prueba_revisor.py` (los fallos que ve el revisor, cómo se coge cada forma y lo que se aprende). Las que necesitan un módulo que abre Blender usan uno de mentira, `bpy_falso.py`.

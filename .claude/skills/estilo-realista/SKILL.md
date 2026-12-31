@@ -159,6 +159,7 @@ ajusta el paso, y `monta` avisa si no le da tiempo. A quien se le oye y no se le
 python herramientas/realista.py plan V                                 # qué le toca a cada acto, lo que no cuadra y, de los que van en JSON, lo que no va a salir. Sin Blender: lo primero
 python herramientas/realista.py valida "una cala con palmeras"         # cómo se entiende una frase antes de ponerla: qué sale, qué queda con su bulto y qué no
 python herramientas/realista.py monta V [acto]                         # de 10 a 20 s por acto; la primera vez, medio minuto más por persona nueva
+python herramientas/realista.py revisa V [acto] [--primeros-planos]    # que nada flote, se clave ni se atraviese. Ya lo pasa `monta`; con las fotos de cerca de cada mano, para mirarlas
 python herramientas/realista.py fotos V --nombre todos                 # una foto por plano, con su subtítulo, y su hoja
 python herramientas/realista.py fotos V --at p12,p31+0.3 --nombre dudas
 python herramientas/realista.py fotos V --de 3 --a 5 --fps 6 --nombre anda     # el movimiento de un tramo
@@ -173,6 +174,20 @@ espaldas. **Mira la hoja entera** con la lista de `short-animado` § 5.4, y adem
 - nadie tiene los brazos colgando durante todo el acto: un gesto por frase importante;
 - el sitio se reconoce y no está vacío: algo en primer término, algo a media distancia y el fondo. La hora y el tiempo son los de la historia;
 - no queda ningún bulto a rayas (un objeto que no existe): hazlo en tu acto con las piezas de `formas.py`, o cámbialo por otro. No lances `modelar.py`: gasta cupo y lo decide una persona.
+
+### Si un acto «requiere corrección»
+
+`monta` pasa el revisor, y con un solo fallo que se vea ese acto **no se pinta en final** (la previa y las fotos, sí). No es un aviso: se arregla en el acto y se monta otra vez. Cada línea dice el fotograma, el objeto, cuánto y qué hacer; el registro entero, en
+`renders/realista/<acto>/revision.json`. Lo que más sale:
+
+- **`objeto_flotante` u `objeto_incrustado`**: que lo coja `lleva` (o `hace`), que lo mide, y no una clave puesta a mano. Si ya lo hace, dile por dónde: `por="el lado"`, `pulgar="detrás"`.
+- **`orientacion_incoherente`**: la cosa gira sola en una mano quieta. Para verter o enseñar, `inclina=`: gira la muñeca. Nada de claves de giro en el objeto mientras alguien lo lleva.
+- **`solapamiento` con un mueble**: sepáralo, o sube la mano (`baja`). Una mano que descansa en la mesa se pide con `sienta` y `manos`, no con el brazo a ojo.
+- **`apoyo_*`**: ponlo a la altura que dice la línea.
+- Algo que atraviesa **a propósito** (un fantasma, un chorro): `ob.no_revisa(cosa, "por qué")`. Varias piezas de una misma cosa: `ob.junta(a, b)`. Ni lo uno ni lo otro para callar un fallo: lo que se declara queda escrito y lo leen los críticos.
+
+`acepta` da por bueno un acto que el revisor rechaza, y **no es tuyo**: lo decide quien encarga el vídeo. Si crees que el revisor se equivoca, apúntalo en `ESTADO.md` y en `INFORME.md`, con la foto de cerca.
+Que apruebe no quita mirar: mide si se atraviesan, no si la mano parece de verdad.
 
 **Un solo Blender a la vez**: ocupa casi 4 GB, y los demás esperan su turno solos. Por eso aquí repartir ahorra poco. Con hasta tres actos, hazlos tú. Con más, un
 `montador-acto` por acto, y tú los platós que compartan. Un acto se vuelve a montar solo si cambia su fichero, su plató, su gente o sus palabras.
@@ -200,6 +215,8 @@ puerta a medias. La fábrica pinta sin gastar cupo y te vuelve a llamar. Entonce
 ## Trampas
 
 - El público está en `-y` y el fondo en `+y`. Un `giro` de 0 mira a cámara; positivo, hacia la derecha.
+- Lo plano (una ficha, una carta, una foto) se coge por el margen, sin tapar lo impreso: ya sale solo. Con las dos manos, `mano="las dos"`.
+- Quien habla mueve las manos: `gesticula`, `abre_las_manos`, `cuenta_con_los_dedos` (`ESCENAS.md` § Las manos de quien conversa). Con algo en una, gesticula la otra.
 - `señala` pide un punto que la persona tenga delante o al lado. Si le queda a la espalda, `monta` avisa.
 - Dos que hablan, a un metro, que es donde los pone `ob.charla`: más cerca se rozan al mover las manos, y más lejos sobra aire en medio.
 - Andar y correr piden sitio: son 1,25 y 3,8 m por segundo. Si no lo hay, acorta el plano, no el paso.

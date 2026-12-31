@@ -9,6 +9,8 @@ modelo: es un registro de esta instalación y unas cuentas sobre él, que `escen
     python herramientas/memoria.py encargo <objeto>             lo que hay que saber para modelar uno
     python herramientas/memoria.py plantillas                   los climas, los suelos y los trabajos validados
     python herramientas/memoria.py plantilla <id de escena> <nombre>  ·  olvida <plantilla>
+    python herramientas/memoria.py agarres                      lo aprendido de cómo se coge cada cosa: lo que el revisor encontró mal, y ya salió bien
+    python herramientas/memoria.py olvida-agarre <objeto>       que ese objeto se vuelva a coger como al principio
 
 Con `--json`, para leerlo desde otro programa. Vive en `<datos del panel>/aprendizaje/generaciones/` (NOCTURNO_DATOS, o panel/datos):
     registro.jsonl        una línea por generación (lo pedido, segundos, qué se reutilizó y qué se hizo) y otra por medida u opinión
@@ -16,6 +18,7 @@ Con `--json`, para leerlo desde otro programa. Vive en `<datos del panel>/aprend
     plantillas.json       combinaciones de clima, suelo y suciedad de escenas aprobadas, y cómo se describió su sitio (una playa, un bosque…)
     trabajos.json         cómo se hizo cada trabajo aprobado (cavar un hoyo en barro…): sus medidas, su ritmo y su fuerza
     muestras.json         con cuántas muestras basta en cada clase de escena, medido contra el render completo
+    agarres.json          cuánto hubo que corregir la mano para coger bien cada objeto (separarla, girarla, cerrar los dedos), y de qué manera se cogía
     fotos/<id>.jpg        un fotograma de cada escena renderizada, para poder opinar sin abrir nada
     objetos/<objeto>/     los que se han modelado desde aquí: su código, sus fotos y en qué están (`modelar.py`)
 
@@ -624,6 +627,122 @@ def olvida_muestras(clase: str) -> None:
         _escribe(carpeta() / "muestras.json", d)
 
 
+# ------------------------------------------------------------------------------------------------ cómo se coge cada cosa
+#
+# El revisor (motor/taller/estudio/revisor.py) mide cada mano contra lo que sostiene. Lo que salía mal y se corrigió, si la escena corregida pasa la
+# revisión, se queda aquí: la próxima vez que salga ese objeto se coge así desde el principio, y con lo de varios objetos se corrige su manera de
+# coger (con asa, en pinza, rodeándolo), que vale para uno que nadie ha cogido aún. Quien lo usa es motor/taller/estudio/agarres.py (`AJUSTES`).
+
+MANERAS = ("asa", "pinza", "cilindrico", "palma")
+DEDOS = ("f_index", "f_middle", "f_ring", "f_pinky", "thumb")
+HACEN = 2                   # objetos distintos corregidos hacia el mismo lado para que la corrección valga para todos los que se cogen así
+TOPE_AGARRE = {"palma_mm": 45.0, "cierre": 50.0, "mueve": (25.0, 30.0)}      # más que esto no es corregir un agarre: es otro, y no se guarda
+
+
+def objeto_de(nombre) -> str:
+    """«Botella.001» y «botella 2» son la misma cosa: el nombre con que se aprende (el mismo de agarres.py, `nombre_de`)."""
+    return re.sub(r"_\d+$", "", slug(re.sub(r"\.\d+$", "", str(nombre or ""))))
+
+
+def _correccion(c) -> dict | None:
+    """Solo lo que se sabe usar, y dentro de lo razonable. None si no dice nada, o si dice un disparate."""
+    if not isinstance(c, dict):
+        return None
+    num = lambda x: isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x)      # noqa: E731
+    p, ci, mu = c.get("palma_mm") or 0.0, c.get("cierre") or {}, c.get("mueve") or []
+    if not num(p) or abs(p) > TOPE_AGARRE["palma_mm"] or not isinstance(ci, dict) or not all(k in DEDOS and num(v) and abs(v) <= TOPE_AGARRE["cierre"] for k, v in ci.items()):
+        return None
+    if mu and (not isinstance(mu, list) or len(mu) != 6 or not all(num(x) for x in mu) or max(map(abs, mu[:3])) > TOPE_AGARRE["mueve"][0] or max(map(abs, mu[3:])) > TOPE_AGARRE["mueve"][1]):
+        return None
+    r = {**({"palma_mm": round(p, 1)} if p else {}), **({"cierre": {k: round(v, 1) for k, v in ci.items() if v}} if any(ci.values()) else {}), **({"mueve": [round(x, 1) for x in mu]} if any(mu) else {})}
+    return r or None
+
+
+def _agarres() -> dict[str, dict]:
+    d = _lee(carpeta() / "agarres.json", {})
+    return {n: m for n, m in d.items() if isinstance(m, dict)} if isinstance(d, dict) else {}
+
+
+def _a_medias(v: list) -> float:
+    """Lo que tienen en común varias correcciones: la del medio si van todas hacia el mismo lado; si unas dicen una cosa y otras la contraria, nada."""
+    v = sorted(v)
+    return 0.0 if v[0] <= 0 <= v[-1] else (v[len(v) // 2] + v[(len(v) - 1) // 2]) / 2
+
+
+def agarres() -> dict:
+    """Lo aprendido, como lo quiere agarres.py: {"objetos": {nombre: {manera: corrección}}, "categorias": {manera: corrección}}."""
+    d = _agarres()
+    ob = {n: {c: y for c, x in m.items() if (y := _correccion(x))} for n, m in d.items()}
+    ca = {}
+    for c in MANERAS:
+        l = [y for m in d.values() if (x := m.get(c)) and x.get("estado") == "probado" and (y := _correccion(x))]
+        if len(l) < HACEN:
+            continue
+        x = {"palma_mm": _a_medias([y.get("palma_mm", 0.0) for y in l]), "cierre": {k: _a_medias([(y.get("cierre") or {}).get(k, 0.0) for y in l]) for k in DEDOS}, "mueve": [_a_medias([(y.get("mueve") or [0.0] * 6)[i] for y in l]) for i in range(6)]}
+        if y := _correccion(x):
+            ca[c] = y
+    return {"objetos": {n: m for n, m in ob.items() if m}, "categorias": ca}
+
+
+def aprende_agarres(rev: dict, escena: str = "") -> dict[str, list[str]]:
+    """Lo que enseña el registro de una escena revisada: lo que se corrigió y ha salido bien, `probado`; lo que se propone corregir, `a prueba`, para que se vuelva a
+    montar con ello; y lo que estaba a prueba y sigue mal, fuera. Devuelve {"aprende": […], "prueba": […], "olvida": […]}, por nombre de objeto."""
+    malos = {(x.get("objeto_id"), x.get("personaje_id")) for t in ("objeto_flotante", "objeto_incrustado", "orientacion_incoherente") for z in ("fallas", "avisos") for x in (rev.get(z) or {}).get(t) or []}
+    cogidos = [x for x in rev.get("sostenidos") or [] if isinstance(x, dict)]
+    r: dict[str, list[str]] = {"aprende": [], "prueba": [], "olvida": []}
+    if not rev.get("agarres") and not any(x.get("estado") == "a prueba" for m in _agarres().values() for x in m.values()):
+        return r
+    with candado(carpeta() / "agarres.cerrojo", espera=30, viejo=60):
+        d = _agarres()
+        quien = {objeto_de(x.get("que") or x.get("objeto_id")): (x.get("objeto_id"), x.get("personaje_id")) for x in cogidos}
+        for n, m in list(d.items()):                           # lo que se estaba probando, y sale en esta escena
+            for c, x in list(m.items()):
+                if x.get("estado") != "a prueba" or n not in quien or x.get("escena") != escena:
+                    continue
+                if quien[n] in malos:
+                    del m[c]
+                    r["olvida"].append(n)
+                else:
+                    x.update(estado="probado", veces=1, cuando=_ahora())
+                    r["aprende"].append(n)
+            if not m:
+                del d[n]
+        for x in rev.get("agarres") or []:
+            n, c, y = objeto_de(x.get("objeto")), x.get("agarre"), _correccion(x.get("corrige"))
+            if not n or c not in MANERAS or n in r["olvida"]:
+                continue
+            ya = d.get(n, {}).get(c)
+            mal = (x.get("objeto_id"), x.get("personaje_id")) in malos
+            if x.get("sabido"):                                # se cogió con lo aprendido: cuenta si ha vuelto a valer
+                if ya and not mal:
+                    ya["veces"] = ya.get("veces", 0) + 1
+                continue
+            if not y or (mal and not x.get("a_prueba")):
+                continue
+            d.setdefault(n, {})[c] = {**y, "estado": "a prueba" if x.get("a_prueba") else "probado", "tipo": x.get("tipo"), "antes": x.get("antes"), "despues": x.get("despues"), "veces": 0 if x.get("a_prueba") else 1, "escena": escena, "cuando": _ahora()}
+            r["prueba" if x.get("a_prueba") else "aprende"].append(n)
+        _escribe(carpeta() / "agarres.json", d)
+    return {k: list(dict.fromkeys(v)) for k, v in r.items()}
+
+
+def olvida_agarre(objeto: str) -> None:
+    with candado(carpeta() / "agarres.cerrojo", espera=30, viejo=60):
+        d = _agarres()
+        if objeto_de(objeto) not in d:
+            raise KeyError(f"no hay nada aprendido de «{objeto}»; hay: {', '.join(d) or 'nada todavía'}")
+        del d[objeto_de(objeto)]
+        _escribe(carpeta() / "agarres.json", d)
+
+
+def _dice_agarre(x: dict) -> str:
+    """Una corrección, dicha para leerla."""
+    p, ci, mu, a = x.get("palma_mm"), x.get("cierre") or {}, x.get("mueve"), x.get("antes") or {}
+    r = [f"la palma, {abs(p):g} mm más {'lejos' if p > 0 else 'cerca'}"] if p else []
+    r += [f"la mano corrida {max(map(abs, mu[:3])):g} mm y girada {max(map(abs, mu[3:])):g}°"] if mu else []
+    r += [f"dedos {'más cerrados' if sum(ci.values()) > 0 else 'más abiertos'} (hasta {max(map(abs, ci.values())):.0f}°)"] if ci else []
+    return ", ".join(r) + (f" · fallaba: {a['falta']:g} cm sin tocar y {a['hondo']:g} cm clavados" if {"falta", "hondo"} <= set(a) else "")
+
+
 # ------------------------------------------------------------------------------------------------ para enseñarlo
 
 def foto(gid: str) -> Path | None:
@@ -738,6 +857,13 @@ def main() -> int:
         elif que == "plantilla" and len(a) == 3:
             n = plantilla_de(a[1], a[2])
             di({"plantilla": n}, f"guardada: `\"plantilla\": \"{n}\"` en el JSON de una escena")
+        elif que == "agarres" and len(a) == 1:
+            d, sabe = _agarres(), agarres()
+            di({**sabe, "detalle": d}, "\n".join([f"{n:24} {c:11} {x.get('estado', ''):9} {x.get('veces', 0)} veces · {_dice_agarre(x)}" for n, m in d.items() for c, x in m.items()]
+                                                + [f"{'(todos)':24} {c:11} {_dice_agarre(x)}" for c, x in sabe["categorias"].items()]) or "nada todavía: se aprende cuando el revisor encuentra un agarre mal y la escena corregida pasa")
+        elif que == "olvida-agarre" and len(a) == 2:
+            olvida_agarre(a[1])
+            di({"ok": True}, "olvidado")
         elif que == "olvida" and len(a) == 2:
             olvida(a[1])
             di({"ok": True}, "olvidada")

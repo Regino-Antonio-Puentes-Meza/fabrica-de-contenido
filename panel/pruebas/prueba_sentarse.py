@@ -101,10 +101,32 @@ def cadera(g): s = g.S; c = 0.5 * (s.q["cadera"]["L"] + s.q["cadera"]["R"]); ret
 
 J, G, S, D = mueve("Dos ancianos sentados en una banca", [("alto", 1.76), ("baja", 1.58)]); c = [cadera(g) for g in G]; comprueba("dos en una banca: la cadera encima del asiento, uno a cada lado y quietos", all(0.05 < x[0, 2] - 0.465 < 0.16 and abs(x[0, 1] - 0.0) < 0.20 and np.ptp(x, axis=0).max() < 0.03 for x in c) and abs(abs(c[0][0, 0] - c[1][0, 0]) - 0.52) < 0.03, [x[0] for x in c])
 comprueba("y el plano dura lo bastante para verlos", D.n / 30 >= 6.0, D.n / 30)
-J, G, S, D = mueve("Un hombre camina hasta una banca y se sienta", [("alto", 1.78)]); x = cadera(G[0]); se = G[0].S.info["sentado"]; comprueba("quien llega: empieza lejos y de pie, y acaba en el asiento", np.hypot(*x[0, :2]) > 2.5 and se[0] == 0 and se[-1] > 0.98 and abs(x[-1, 1]) < 0.2 and abs(x[-1, 2] - 0.565) < 0.06, (x[0], x[-1]))
+modos, era = [], MJ.MV._reposan
+MJ.MV._reposan = lambda c, l, J_, K, k, modo, *r: (modos.append(modo), era(c, l, J_, K, k, modo, *r))[1]
+J, G, S, D = mueve("Un hombre camina hasta una banca y se sienta", [("alto", 1.78)])
+MJ.MV._reposan = era
+comprueba("sus manos, en los muslos o en el regazo: delante de las rodillas las pone quien se sienta en el suelo, y no quien antes estaba de pie", modos and "rodillas" not in modos, set(modos))
+x = cadera(G[0]); se = G[0].S.info["sentado"]; comprueba("quien llega: empieza lejos y de pie, y acaba en el asiento", np.hypot(*x[0, :2]) > 2.5 and se[0] == 0 and se[-1] > 0.98 and abs(x[-1, 1]) < 0.2 and abs(x[-1, 2] - 0.565) < 0.06, (x[0], x[-1]))
 J, G, S, D = mueve("Un hombre se levanta de la silla y se va", [("alto", 1.78)]); x = cadera(G[0]); se = G[0].S.info["sentado"]; comprueba("quien se levanta: empieza sentado, se pone de pie y se va", se[0] > 0.98 and se[-1] == 0 and np.hypot(*(x[-1] - x[0])[:2]) > 2.0 and x[-1, 2] > 0.85, (x[0], x[-1]))
 J, G, S, D = mueve("Una mujer sentada a la mesa bebe agua", [("baja", 1.64)], ["vaso"]); v = D.cosas["vaso"].P; comprueba("a la mesa: el vaso sale de encima de ella, no la atraviesa y llega a la boca", v[:, 2].min() > 0.755 and v[:, 2].max() > 1.0 and G[0].S.info["sentado"].min() > 0.98, (v[:, 2].min(), v[:, 2].max()))
 p = MJ.planos(D, D.n); comprueba("sin pedir cámara, los planos salen solos", len(p) >= 1 and p[0]["de"] == 0, p)
+
+# una librería de antes no tiene lo que se ha añadido luego al catálogo: se hace con su receta, como dice `valida.py`, y no con una caja a rayas (31-12-2026)
+import libreria as LB  # noqa: E402
+import valida as VA  # noqa: E402
+
+cat = VA.catalogo()
+comprueba("lo que el catálogo sabe hacer sale aunque la librería sea de antes", [n for n in cat if E.con_receta(n, {}) != LB.busca(n, cat)] == [])
+comprueba("lo que ya está en la librería, de ella; y lo que nadie ha modelado, pendiente", E.con_receta("mesa", {"mesa": {}}) is None and E.con_receta("tubo_concreto_grande", {}) is None)
+monta, caja = E.del_catalogo, LB._caja
+try:
+    E.del_catalogo = lambda n, ind: n
+    LB._caja = lambda c: [[-0.22, -0.22, 0.0], [0.22, 0.22, 0.4]]
+    comprueba("con su número y con sus otros nombres también", [E.con_receta(n, {}) for n in ("botella_01", "paquete_02")] == ["botella", "caja_carton"])
+    LB._caja = lambda c: [[-4.0, -4.0, 0.0], [4.0, 4.0, 9.0]]
+    comprueba("y si no mide como lo que se pide, no es eso", E.con_receta("paquete_02", {}) is None)
+finally:
+    E.del_catalogo, LB._caja = monta, caja
 
 print("\nTODO BIEN" if not fallos else f"\nFALLAN {len(fallos)}: " + "; ".join(fallos))
 sys.exit(1 if fallos else 0)

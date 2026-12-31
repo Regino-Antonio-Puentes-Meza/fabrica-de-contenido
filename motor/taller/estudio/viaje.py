@@ -54,7 +54,7 @@ def suelta():
 def limpia(esc):
     for t in list(bpy.data.texts): bpy.data.texts.remove(t)
     for s in list(bpy.data.sounds): bpy.data.sounds.remove(s)
-    for k in ("voz", "personajes", "fijas"): esc.pop(k, None)
+    for k in ("voz", "personajes", "fijas", "sostiene", "apoyan", "manejo", "trabajos", "cosas"): esc.pop(k, None)
     for _ in range(4): bpy.data.orphans_purge(do_recursive=True)
     for i in bpy.data.images:
         if i.source in ("FILE", "TILED") and not i.packed_file:

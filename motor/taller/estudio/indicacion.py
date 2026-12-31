@@ -27,6 +27,7 @@ import equilibrio as EQ
 import gentio as GT
 import mar as M
 import asientos as AS
+import conversa as CV
 import movimiento as MV
 import tipos as TP
 import trabajos as TR
@@ -49,6 +50,7 @@ _DAR, _ECHAR, _HACER, _TOMAR, _SALIR, _PONER = (rf"(?:se )?(?:{x})(?:se)?" for x
 _UNOS = r"(?:(?:un|una|uno|unos|unas|otro|otra|dos|tres|cuatro|cinco|varios|varias|algunos|su|sus|la|el|los|las|un par de|muchos|muchas) )?(?:\w+ )?"
 # lo que se dice con varias palabras y es un solo verbo. Lo que ahí se da, se echa o se hace no es una cosa que se pueda coger: (de qué clase es, qué verbo, cómo se dice, lo que ya dice de él). «nose», lo que aún no se sabe hacer
 HECHAS = (
+    *(("gesto", n, d["otras"], {}) for n, d in CV.CONVERSA.items() if d.get("otras")),      # lo que se hace con las manos al hablar (conversa.py): «se encoge de hombros», «cuenta con los dedos»
     ("pies", "gira", rf"{_DAR} (?:la|media) vuelta(?! (?:a|al|por) )", {}),
     ("pies", "camina", rf"{_DAR} (?:un|otro) (?:\w+ )?(?:paso|zancada)", {"metros": 0.8}), ("pies", "camina", rf"{_DAR} {_UNOS}(?:pasos|pasitos|zancadas)", {"metros": 2.6}), ("pies", "pasea", rf"{_DAR} {_UNOS}(?:paseos?|paseitos?|vueltas?|vueltecitas?|caminatas?|garbeo)(?! de campana)", {}),
     ("pies", "camina", rf"{_PONER} (?:en|de) (?:camino|marcha)", {}), ("pies", "esprinta", rf"{_SALIR} (?:pitando|disparad[oa]s?|huyendo|en estampida)", {}), ("pies", "corre", rf"{_ECHAR} {_UNOS}carreras?", {}),
@@ -60,7 +62,7 @@ HECHAS = (
     ("manos", "cambia", r"(?:cambian?|cambiar|cambiando|pasan?|pasar|pasando|pasandose)(?:se)?(?:la|lo|las|los)?(?= (?:\w+ ){0,4}?(?:de mano|a la otra mano|de una (?:mano )?a (?:la )?otra(?: mano)?) )", {}),
     ("nose", None, rf"{_DAR} de (?:comer|beber|cenar|desayunar|almorzar|merendar|mamar)", {}), ("nose", None, rf"{_DAR} {_UNOS}(?:abrazos?|besos?|besitos?|manos?|gritos?|golpes?|patadas?|punetazos?|empujon(?:es)?|volteretas?|masajes?)|{_TOMAR} (?:el|un) (?:sol|bano|fotos?)|(?:sacan?|sacar|sacando) (?:(?:una|unas|la|las|el|los|muchas) )?(?:fotos?|fotografias?|selfis?|selfies?|lengua|pecho|cuentas?|brillo|entradas?)|{_TOMAR} {_UNOS}(?:fotos?|fotografias?|selfis?|selfies?|notas?|medidas?)|{_HACER} {_UNOS}(?:fotos?|fotografias?|selfis?|selfies?|yoga|ejercicios?|deporte|gimnasia|flexiones|abdominales|castillos? de arena|punto|cola|fila|picnic|picnics|meriendas?)|{_ECHAR} {_UNOS}(?:siestas?|cabezadas?|partidas?)", {}), ("nose", None, r"(?:suben?|subir|subiendo|bajan?|bajar|bajando)(?= (?:por |a |al |de )*(?:un |una |el |la |las |los |unas )*(?:escaleras?|arbol|tejado|poste|andamio|muro|cuerda) )", {}),
 )
-GESTOS = {"saluda": (("saludar",), ""), "explica": (("explicar", "charlar", "conversar", "platicar"), "hablan?|hablar|hablando|discuten?|discutir|discutiendo|cuentan?|contando"), "celebra": (("celebrar", "festejar"), "aplauden?|aplaudir|aplaudiendo"), "piensa": ((), "piensan?|pensar|pensando|reflexionan?|reflexionando|dudan?|dudando"), "se_protege": ((), "se protegen?|protegiendose"), "se_frota": ((), "se frotan?|frotandose")}      # con las manos libres: los de movimiento.GESTOS
+GESTOS = {**{n: (d["dicen"], "") for n, d in CV.CONVERSA.items() if d.get("dicen")}, "saluda": (("saludar",), ""), "explica": (("explicar", "charlar", "conversar", "platicar"), "hablan?|hablar|hablando|discuten?|discutir|discutiendo|cuentan?|contando"), "celebra": (("celebrar", "festejar"), "aplauden?|aplaudir|aplaudiendo"), "piensa": ((), "piensan?|pensar|pensando|reflexionan?|reflexionando|dudan?|dudando"), "se_protege": ((), "se protegen?|protegiendose"), "se_frota": ((), "se frotan?|frotandose")}      # con las manos libres: los de movimiento.GESTOS
 CARAS = {"sonrisa": ((), "sonrien?|sonreir|sonriendo"), "risa": ((), "rien?|reir|riendo|carcajean?"), "llorando": (("llorar", "sollozar"), ""), "grito": (("gritar", "chillar"), ""), "sorpresa": ((), "se (?:sorprenden?|asombran?)"), "miedo": ((), "se asustan?"), "enfado": ((), "se (?:enfadan?|enojan?|enfurecen?)"), "guino": ((), "guinan?")}      # la cara que ponen: las de actuacion.EXPRESIONES
 # lo que la gente hace y aquí no se sabe aún: sale, se dice y se apunta y, si lo que nombra cabe en una mano, lo tiene en ella («lee un libro»). Solo como se cuenta: «como», «cosa» o «barro» son otras palabras
 AUN_NO = "(?:" + "|".join([f"{i[:-2]}(?:{dict(ar='ar|a|an|ando|aba|aban|aron', er='er|e|en|iendo|ia|ian|ieron', ir='ir|e|en|iendo|ia|ian|ieron')[i[-2:]]})" for i in "pintar bailar cocinar lavar limpiar cortar tocar cantar comprar pescar remar nadar trabajar arreglar reparar fotografiar grabar besar abrazar pelear disparar cabalgar escalar trepar dibujar manejar estudiar rezar ensayar practicar entrenar patinar esquiar bucear brindar cenar desayunar almorzar merendar ordenar montar martillar clavar atar planchar peinar afeitar maquillar tumbar acostar comer coser vender barrer tejer encender tender aprender abrir escribir conducir".split()]
@@ -112,7 +114,7 @@ VACIAS = TR.VACIAS | CLITICOS | SEPARA | set("alli aqui ahi tambien aun mucho mu
 def _fichas(texto):
     """Las palabras, como se han escrito y llanas; lo que separa, «|»."""
     r = []
-    for x in re.sub(r"([;:()¡!¿?«»\"“”]|[,.](?!\d))", r" \1 ", texto).split(): q = llano(x).replace("|", " ").split(); r.append((x, q[0] if q else "|"))
+    for x in re.sub(r"([;:()¡!¿?«»\"“”]|[,.](?!\d))", r" \1 ", texto).split(): q = ["ello"] if x.lower() == "él" else llano(x).replace("|", " ").split(); r.append((x, q[0] if q else "|"))      # «él» no es «el»: es alguien
     return r
 
 
@@ -137,7 +139,7 @@ def _verbos(t, w):
     def apunta(m, clase, v, ayuda="", de=0):
         i, j = en[m.start() - de], en.get(m.end() - de + 1, len(w)); r.append((i, i + len((ayuda or "").split()), j, clase, v))
     for clase, v, p, mas in HECHAS:
-        for m in re.finditer(rf"(?<= ){no}(?:{TR.AUXILIAR} )?(?:{p})(?= )", " " + t + " "): i, j = en[m.start() - 1], en.get(m.end(), len(w)); any(a < j and i < b for a, _, b, *_ in r) or r.append((i, j, j, clase, v or " ".join(w[i:j]))); mas and hechas.setdefault(i, mas)
+        for m in re.finditer(rf"(?<= ){'' if v in CV.CONVERSA else no}(?:{TR.AUXILIAR} )?(?:{p})(?= )", " " + t + " "): i, j = en[m.start() - 1], en.get(m.end(), len(w)); any(a < j and i < b for a, _, b, *_ in r) or r.append((i, j, j, clase, v or " ".join(w[i:j]))); mas and hechas.setdefault(i, mas)
     for clase, T in _VERBOS.items():
         for v, p in T.items():
             for m in re.finditer(rf"(?<= ){no}(?:({TR.AUXILIAR}) )?{p}(?= )", " " + t + " "): v in ("llena", "vacia") and _es_como_esta(w, en[m.start() - 1]) or apunta(m, clase, v, m[1], 1)
@@ -167,7 +169,7 @@ def _nucleo(q):
     return q[0] if q else None
 
 
-def _es_gente(q): return bool(q) and (q[1] in GENTE or _persona(q[1]) or q[0][:1].isupper() and q[1] not in TR.DELANTE | EMPIEZA | AGUADO | BARCAS | TR.SIN_QUIEN and singular(q[1]) not in DEL_CIELO and not MV.estilo(q[1]) or q[1] in ("alguien", "ella", "ellos", "ellas"))
+def _es_gente(q): return bool(q) and (q[1] in GENTE or _persona(q[1]) or q[0][:1].isupper() and q[1] not in TR.DELANTE | EMPIEZA | AGUADO | BARCAS | TR.SIN_QUIEN and singular(q[1]) not in DEL_CIELO and not MV.estilo(q[1]) or q[1] in ("alguien", "ella", "ello", "ellos", "ellas"))
 
 
 def _gente():
@@ -302,11 +304,14 @@ class Reparto_:
 
     def de(s, dice, cuantos=1, nuevo=False):
         """Esa persona: la que ya estaba, si se la vuelve a nombrar; si no, una nueva. Siempre una lista."""
-        d = dice.strip(" ,"); q = llano(d).replace("|", " ").split(); art = q[0] if q else ""; nu = _nucleo([(x, x) for x in q]); nu = singular(nu[1]) if nu else ""; n = next((n for n in s.nombres if llano(n) == llano(re.sub(r"(?i)^(?:el|la)\s+", "", d.split(",")[0]))), None)
+        d = dice.strip(" ,"); q = llano(d).replace("|", " ").split(); art = q[0] if q else ""; nu = _nucleo([(x, x) for x in q]); nu = "el" if d.lower() == "él" else singular(nu[1]) if nu else ""; n = next((n for n in s.nombres if llano(n) == llano(re.sub(r"(?i)^(?:el|la)\s+", "", d.split(",")[0]))), None)
         if not nuevo or n:
             ya = [p for p in s.p if n and p.dice == n or not n and p.nucleo == nu and (art in ("el", "la", "los", "las", "al", "del", "su", "sus") or q[:1] == [nu])]
             if ya: return ya
-            if nu in ("el", "ella", "ellos", "ellas") and s.p: return s.p[-1:]
+            if nu in ("ellos", "ellas") and len(s.p) > 1: return s.p[-2:]
+            if nu in ("el", "ella", "ellos", "ellas") and s.p:      # «un médico habla con una mujer; ella… y él…»: a cada uno, el suyo
+                import reparto as RP
+                es = lambda p: "ella" if p.nucleo in RP.MUJER else "el" if p.nucleo in RP.HOMBRE else nu; return ([p for p in s.p if es(p) == nu] or s.p)[-1:]
         from reparto import mezcla
         cada = [n or x for x in mezcla(re.sub(r"(?i)^(?:su|sus|mi|al|del)\s+", "", d), cuantos)]; ids = [s._id(n or d)] if cuantos == 1 else [f"{s._id(x)}_{i + 1}" for i, x in enumerate(cada)]
         r = [SimpleNamespace(id=ids[i], dice=cada[i], nucleo=nu, de=None, hace=[], lleva=[], animo=None, trabajo=None, mira=None, mano=None, en=None, suya=None, sobre=None, gestos=[], anda=False, giro=None) for i in range(cuantos)]; s.p += r; return r
@@ -553,6 +558,9 @@ def lee(texto, nombres=(), avisos=None):
         ve(a, b)
     if sueltos and not C: C = [SimpleNamespace(clase="nose", i=0, hasta=0)]; S["_no_hace"] = " ".join(x_[0] for x_ in F[sueltos[0][0]:sueltos[0][1]])
     if isinstance(S["agua"], dict) and S["agua"].get("puente") and re.search(r" (?:en|sobre|desde) (?:\w+ ){0,2}?(?:puente|puentecito|pasarela) ", t): [setattr(p, "en", p.en or "puente") for p in R.p if not p.hace and not p.trabajo]      # «dos amigos charlan en un puente»
+    if m := re.search(rf" (?:con )?(?:las |sus )?manos (?:bien |muy )?({'|'.join(sorted({*CV.EN_LA_MESA, *CV.SE_DICE}, key=len, reverse=True))})(?: (?:sobre|en|encima de) (?:la |una )?(?:mesa|barra|mostrador))?(?= )", t):      # «sentados a la mesa con las manos entrelazadas»: cómo las posan
+        si = [h for p in R.p for h in p.hace if "sienta" in h or h.get("verbo") == "sienta"]; [h.__setitem__("manos", CV.SE_DICE.get(m[1], m[1])) for h in si]; si and ve_dice(m[0].strip())
+    if m := re.search(r" con (?:la|una) mano (?:en|sobre) (?:el|su) (?:pecho|corazon)(?= )", t): [p.gestos.append(("mano_al_pecho", None)) for p in R.p[:1]]; ve_dice(m[0].strip())
     for p in R.p:
         if p.anda and not p.hace and not p.trabajo and not p.en: p.hace.append({"verbo": "camina", "metros": 4.5, "sigue": True})
     # lo que vale para toda la frase

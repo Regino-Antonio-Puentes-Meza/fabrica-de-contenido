@@ -288,6 +288,40 @@ try:
     r = corre("herramientas/fotos.py", "videos/charla", "--comprobar")
     comprueba("las herramientas de fotos de siempre también valen: se lo piden a Blender", r.returncode == 0 and "ya estaba montado" in r.dice, r.dice[-400:])
 
+    print("2b. El revisor: lo que flota o se atraviesa no llega al render final")
+    rr = v / "renders" / "realista"
+    comprueba("al montar un acto se revisa, y su registro va con ese montaje", all(lee(rr / k / "revision.json")["estado"] == "aprobada" and lee(rr / k / "revision.json")["sello"] == lee(rr / k / "montado.json")["sello"] for k in ("tienda", "calle")))
+    r = realista("revisa", "charla", "calle", FALSO_FLOTA="calle")
+    f = lee(rr / "calle" / "revision.json")["fallas"]["objeto_flotante"][0]
+    comprueba("si algo flota, el acto «requiere corrección», con el fotograma, el objeto y a cuánto le queda la mano", r.returncode == 1 and "calle: requiere corrección, 1 fallo" in r.dice and (f["frame"], f["objeto_id"], f["distancia_mano"]) == (12, "Botella", 4.2), r.dice[-500:])
+    r = realista("render", "charla", FALSO_FLOTA="calle")
+    comprueba("y el render final no empieza: ni un fotograma", r.returncode == 1 and "no se pinta en final" in r.dice and "«calle» requiere corrección" in r.dice and "Botella" in r.dice and not pintados(v, "final")["calle"] and not pintados(v, "final")["tienda"] and not (v / "renders" / "render.mp4").exists(), r.dice[-600:])
+    r = realista("render", "charla", FALSO_FLOTA="calle", FABRICA_PINTA_LUEGO="1", FABRICA_AHORA_S="0")
+    comprueba("en una sesión de la fábrica, ni queda pedido", r.returncode == 1 and not (rr / "pedido.json").exists() and "requiere corrección" in r.dice, r.dice[-400:])
+    est = lambda: corre("-c", "import sys; sys.path.insert(0, 'herramientas'); import entrega; from pathlib import Path; print(entrega.por_corregir(Path('videos/charla')))").stdout.strip()      # noqa: E731
+    comprueba("y consta en el vídeo, para el panel", est() == "['calle']", est())
+    r = realista("acepta", "charla", "calle", "flota: es un globo", FABRICA_PINTA_LUEGO="1")
+    comprueba("quien hace el vídeo no puede darlo por bueno", r.returncode == 1 and "quien encarga el vídeo" in r.dice and not (rr / "calle" / "aceptado.json").exists(), r.dice[-300:])
+    r = realista("acepta", "charla", "calle", "la botella flota a propósito")
+    comprueba("quien lo encarga, sí, diciendo por qué, y solo para ese montaje", r.returncode == 0 and lee(rr / "calle" / "aceptado.json")["por_que"] == "la botella flota a propósito" and est() == "[]", r.dice[-300:])
+    r = realista("monta", "charla", "calle", "--rehacer", FALSO_FLOTA="calle")
+    comprueba("montado otra vez, se revisa otra vez", r.returncode == 0 and "requiere corrección" in r.dice and est() == "['calle']", r.dice[-300:])
+    r = realista("revisa", "charla", "calle", "--primeros-planos", "--cuadros", "5,9")
+    comprueba("de cada mano, sus fotos de cerca", r.returncode == 0 and len(list((rr / "calle" / "cerca").glob("*.png"))) == 2, r.dice[-300:])
+    r = realista("monta", "charla", "calle", "--rehacer", FALSO_AGARRE="calle")
+    sabe = json.loads(corre("herramientas/memoria.py", "agarres", "--json").stdout)
+    comprueba("si lo que falla es cómo se coge algo y se sabe corregir, se corrige, se monta otra vez y pasa", r.returncode == 0 and "corrijo cómo se coge «frasco»" in r.dice and r.dice.count("calle: montando") == 2 and lee(rr / "calle" / "revision.json")["estado"] == "aprobada" and est() == "[]", r.dice[-600:])
+    comprueba("y se aprende para las siguientes escenas", sabe["objetos"].get("frasco", {}).get("cilindrico", {}).get("palma_mm") == 12.0 and sabe["detalle"]["frasco"]["cilindrico"]["estado"] == "probado", sabe)
+    r = realista("monta", "charla", "tienda", "--rehacer", FALSO_AGARRE="tienda")
+    comprueba("que ya salen bien a la primera", r.dice.count("tienda: montando") == 1 and lee(rr / "tienda" / "revision.json")["estado"] == "aprobada", r.dice[-400:])
+    r = realista("render", "charla", FALSO_NO_REVISA="calle") if (rr / "calle" / "revision.json").unlink() is None else None
+    comprueba("si el revisor se cae, tampoco se pinta: sin revisar no es aprobado", r.returncode == 1 and "no se ha podido revisar" in r.dice and not pintados(v, "final")["calle"], r.dice[-400:])
+    r = realista("render", "charla", "--previa", FALSO_NO_REVISA="calle")
+    comprueba("la previa sí se puede pintar", r.returncode == 0 and (v / "renders" / "previa.mp4").is_file(), r.dice[-400:])
+    shutil.rmtree(rr / "calle" / "previa", ignore_errors=True)
+    shutil.rmtree(rr / "tienda" / "previa", ignore_errors=True)
+    (v / "renders" / "previa.mp4").unlink()
+
     print("3. Pintar aquí: se corta, sigue por donde iba, y cada fotograma acaba en su sitio")
     r = realista("render", "charla", FALSO_MUERE="calle:31!", FABRICA_RESPIRO_S="0")
     comprueba("si Blender se cae siempre en el mismo sitio, lo intenta tres veces, lo dice y no une nada a medias", r.returncode == 1 and r.dice.count("Lo abro otra vez y sigo") == 2 and "vuelve a lanzarlo y sigue" in r.dice
