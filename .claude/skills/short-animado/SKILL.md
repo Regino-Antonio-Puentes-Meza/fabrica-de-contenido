@@ -95,20 +95,25 @@ otro lado o se cambia, y se dice en el informe), o el hecho central tiene una so
    `python herramientas/formatos.py` los enseña): `narrador` (lo de siempre, sin etiquetas), `dialogo` (solo los personajes)
    o `dialogo_narrador` (`[NARRADOR]` y los personajes). En un diálogo, cada línea empieza por `[PERSONAJE]` (el mismo nombre
    que el actor del plano, en minúsculas y sin tildes: `[LUCÍA]` es `lucia`), **habla cada personaje del reparto al menos dos
-   veces**, y los nombres que trae el encargo se usan tal cual (`formato/CONTENIDOS.md` § Varios personajes). Un encargo de
+   veces**, y los nombres que trae el encargo se usan tal cual (`formato/CONTENIDOS.md` § Varios personajes). **Con `dialogo` no
+   se narra: se actúa.** Es una escena, no la historia repartida entre voces; lee antes `formato/CONTENIDOS.md` § Un diálogo se
+   actúa, no se narra, y manda sobre la tabla del § 3.3 de la biblia en cómo se dice cada tramo. Un encargo de
    antes, sin `voces`, es de narrador. **Las expresiones** (sorpresa, risa, duda…) se marcan en la etiqueta,
    `[LUCÍA · sorpresa]`, y la risa también dentro de la frase, `[risa]` (`formato/CONTENIDOS.md` § Expresiones); un narrador
    también puede marcarlas (`[NARRADOR · duda]`). Solo valen las de la casa.
-   **Si hablan personajes, `V/personajes.json`** dice quién es cada uno (sexo, edad, papel y carácter): de ahí sale su voz, de
+   **Si hablan personajes, `V/personajes.json`** dice quién es cada uno (sexo, edad, papel, carácter y, si es de otro sitio, `acento`): de ahí sale su voz, de
    mujer o de hombre, en la puerta 3. De los principales, solo el papel (`formato/CONTENIDOS.md` § Varios personajes).
 5. `V/guion.md`: los tres ganchos y por qué ganó uno, el guion con su tramo al lado de cada frase (gancho, situación, burla,
    escalada, pregunta, mecanismo, remate) y la cuenta de palabras (`wc -w V/guion.txt`: se cuenta con la orden, no a ojo).
-6. Llama al **`verificador`** con el nombre del vídeo y aplica sus correcciones (`V/verificacion.md`).
+6. En un diálogo, `python herramientas/voz.py V --solo-reparto` (no graba ni gasta): dice quién llevaría cada voz y si el guion
+   está narrado en vez de actuado.
+7. Llama al **`verificador`** con el nombre del vídeo y aplica sus correcciones (`V/verificacion.md`).
 
 **No pasa si**: las palabras no están dentro de las de tu vídeo (`formatos.py`; en el short de siempre, de 190 a 220, y en
 español de Latinoamérica, de 185 a 212); la primera frase no se entiende sola o no es un hecho paradójico; en una historia,
 falta la burla en boca de un personaje, la pregunta, el mecanismo con su comparación o el remate (en otro contenido, un
-tramo de su guía); la última frase no es el remate; o el verificador dice «no se sostiene».
+tramo de su guía); en un `dialogo`, queda alguna línea que valdría como voz de un documental, o nadie quiere nada y solo se
+comenta; la última frase no es el remate; o el verificador dice «no se sostiene».
 
 ## Puerta 3 · La voz (deja `V/voz/voz.wav` y `V/voz/palabras.json`)
 
@@ -123,7 +128,7 @@ python herramientas/voz.py V --idioma <el del encargo>        # la voz de la cas
 ```
 
 En un diálogo, `voz.py` **sale con 4 sin grabar ni gastar** si una voz del reparto no habla en el guion (o si el guion no
-lleva etiquetas): se arregla el guion (puerta 2) y se vuelve a lanzar. **Sale con 5**, también sin gastar, si una voz no es
+lleva etiquetas, o es una narración por turnos: tiradas de más de 40 palabras o muy pocas intervenciones): se arregla el guion (puerta 2) y se vuelve a lanzar. **Sale con 5**, también sin gastar, si una voz no es
 del sexo de quien la lleva o no se sabe cuál es el de alguien: se arregla en `V/personajes.json` o con `--voces`. Los avisos (un personaje que habla una sola vez, un
 narrador que se come el diálogo) no paran, pero se arreglan si el guion lo permite.
 
@@ -268,13 +273,15 @@ avisa de nada. Si al montar los actos cambió dónde pasa algo, corrige su `pala
 
 ```bash
 python herramientas/manos.py render V --previa       # en una máquina alquilada: de 4 a 12 minutos. En primer plano, timeout 2400000
-python herramientas/mezcla.py V --render V/renders/previa.mp4       # deja V/renders/<nombre>.mp4 con su sonido
-python herramientas/hoja.py V/renders/<nombre>.mp4 --fps 2 -o V/renders/hojas
+python herramientas/mezcla.py V --render V/renders/previa.mp4       # deja V/renders/previa-con-sonido.mp4
+python herramientas/hoja.py V/renders/previa-con-sonido.mp4 --fps 2 -o V/renders/hojas
 ```
+
+La previa **nunca** lleva el nombre del máster (`V/renders/<nombre>.mp4`): ese solo lo pone la mezcla del render final.
 
 1. Mira **todas** las hojas de la previa (cada fila, 4 s) con la lista de la puerta 5, y ahora además el ritmo: ¿cambia la
    imagen casi cada segundo?, ¿algún tramo se queda quieto?, ¿la luz acompaña a la historia?
-2. **Tres críticos a la vez** (un solo mensaje), cada uno con el nombre del vídeo, el fichero (`renders/<nombre>.mp4`), su
+2. **Tres críticos a la vez** (un solo mensaje), cada uno con el nombre del vídeo, el fichero (`renders/previa-con-sonido.mp4`), su
    enfoque y la vuelta (`vuelta 1`): `guion` (gancho, guion y ritmo), `imagen` (personajes, platós, luz, cámara y
    subtítulos) y `tecnico` (fallos, sincronía, labios y sonido). Cada uno deja `V/critica-<enfoque>.json` con su `vuelta`.
 3. Junta sus cambios en una sola lista, de lo que más espectadores salva a lo que menos, sin repetidos, y **aplícalos tú**,
@@ -303,6 +310,12 @@ python herramientas/hoja.py qa V/renders/<nombre>.mp4     # el control de calida
 python herramientas/hoja.py V/renders/<nombre>.mp4 --fps 2 -o V/renders/hojas
 python herramientas/manos.py limpiar                 # ninguna máquina se queda viva
 ```
+
+**Un vídeo está terminado cuando su render final está pintado entero y mezclado**, no antes: `python herramientas/entrega.py V` lo dice (tamaño, fotogramas contra
+los del vídeo entero, y que sea el de la escena de ahora). Sin eso `mezcla.py` no hace el máster y la fábrica no cierra esta puerta. Si el render está pedido o
+espera permiso, en `ESTADO.md` y en `INFORME.md` pone **pendiente de render final**, y el informe no habla del vídeo como hecho. La línea «Render final (lo apunta la
+fábrica)» de `ESTADO.md` no la toques: la pone ella. Pedir otra vez el render de una escena que no ha cambiado no alquila nada (`--rehacer`, si hay que repetirlo).
+Las previas tampoco las borres: se borran solas a los tres días de terminar el vídeo.
 
 Mira las hojas del máster una última vez y escribe **los textos para publicar** en `V/publicacion.json`: uno por cada
 plataforma de `plataformas` en `V/encargo.json` (si no lo dice, las cuatro; si es una lista vacía, el vídeo no va a ninguna

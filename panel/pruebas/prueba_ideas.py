@@ -2,7 +2,7 @@
 
 El generador de ideas sin gastar Claude: la llamada al modelo se cambia por una de mentira y se comprueba lo que no depende
 de él: las barajas (pasan todas las cartas antes de repetirse ninguna), el troceado de la respuesta, la memoria de lo ya
-hecho y que una idea repetida se pide otra vez."""
+hecho, que una idea repetida se pide otra vez y que lo escrito en la caja manda sobre la categoría."""
 import json
 import os
 import re
@@ -100,7 +100,7 @@ def de_mentira(claude, modelo, entorno, prompt, limite=0):
     return respuestas[min(len(pedidos), len(respuestas)) - 1], {"total_cost_usd": 0.05}
 
 
-ideas._llama = de_mentira
+llama_de_verdad, ideas._llama = ideas._llama, de_mentira
 ya = ["Él quería estrellar un cohete con pólvora en la Luna. En 1920, el físico Robert Goddard publicó la idea y…"]
 r = ideas.genera(Path("."), "claude", {}, "espacio", "es-ES", "claude-opus-5-5", ya)
 comprueba("devuelve la segunda, no la repetida", r["idea"].startswith("Él frenó") and r["ficha"]["protagonista"] == "Buzz Aldrin", r)
@@ -120,7 +120,7 @@ comprueba("la que dio el generador se recuerda sin que nadie se la pase", len(pe
 
 print("Los temas de un nicho no se repiten hasta haber pasado todos")
 pedidos.clear()
-ideas._llama = lambda c, m, e, p, limite=0: (pedidos.append(p) or f"IDEA\nIdea {len(pedidos)}.\nFICHA\nprotagonista: Persona Número{len(pedidos)}x\nsuceso: s{len(pedidos)}\nmecanismo: m", {})
+ideas._llama = lambda c, m, e, p, limite=0, red=False: (pedidos.append(p) or f"IDEA\nIdea {len(pedidos)}.\nFICHA\nprotagonista: Persona Número{len(pedidos)}x\nsuceso: s{len(pedidos)}\nmecanismo: m", {})
 n = len(ideas.NICHOS["inventos"][4])
 for _ in range(n):
     ideas.genera(Path("."), "claude", {}, "inventos", "es-ES", "claude-opus-5-5", [])
@@ -131,6 +131,60 @@ comprueba("y los empujones también rotan", len(set(angulos)) >= min(n, len(idea
 pedidos.clear()
 vistos = {ideas.genera(Path("."), "claude", {}, "sorpresa", "es-ES", "claude-opus-5-5", [])["nicho"] for _ in range(len(ideas.NICHOS))}
 comprueba("«sorpresa» pasa por todos los nichos", vistos == set(ideas.NICHOS), vistos)
+
+print("Lo actual, con internet; lo demás, sin él")
+visto = []
+ideas._llama = lambda c, m, e, p, limite=0, red=False: (visto.append((red, p)) or f"IDEA\nVa {len(visto)}.\nFICHA\nprotagonista: Otra Gente{len(visto)}z\nsuceso: t{len(visto)}\nmecanismo: m", {})
+for k in ("actualidad", "viral", "ia", "historia"):
+    ideas.genera(Path("."), "claude", {}, k, "es-ES", "claude-opus-5-5", [])
+comprueba("solo «Actualidad» y «Tendencias virales» buscan en internet, y saben qué día es", [r for r, _ in visto] == [True, True, False, False]
+          and all(ideas.time.strftime("%d-%m-%Y") in p for _, p in visto[:2]) and "Busca en internet" not in visto[2][1], [r for r, _ in visto])
+comprueba("a lo actual no se le pide una historia de hace un siglo", not any("190" in a or "siglo" in a or "años 50" in a for k in ideas.DE_AHORA for a in ideas._angulos(k)))
+orden = []
+ideas_run, ideas.subprocess.run = ideas.subprocess.run, lambda cmd, **k: orden.append(cmd) or ideas.subprocess.CompletedProcess(cmd, 0, '{"result": "IDEA\\nx"}', "")
+try:
+    llama_de_verdad("claude", "m", {}, "p", red=True)
+    llama_de_verdad("claude", "m", {}, "p")
+finally:
+    ideas.subprocess.run = ideas_run
+comprueba("con internet solo lleva la búsqueda; sin él, ninguna herramienta", orden[0][orden[0].index("--tools") + 1] == "WebSearch"
+          and orden[0][orden[0].index("--allowedTools") + 1] == "WebSearch" and orden[1][orden[1].index("--tools") + 1] == "" and "--allowedTools" not in orden[1], orden)
+
+print("Lo escrito en la caja manda")
+
+
+def pide(texto, nicho="mente", evitar=(), contesta="IDEA\nUna.\nFICHA\nprotagonista: Zoe Quintela\nsuceso: q\nmecanismo: w"):
+    pedidos.clear()
+    ideas._llama = lambda c, m, e, p, limite=0, red=False: (pedidos.append(p) or contesta, {})
+    return ideas.genera(Path("."), "claude", {}, nicho, "es-ES", "claude-opus-5-5", list(evitar), texto)
+
+
+def barajas():
+    return {k: v for k, v in json.loads(ideas.BARAJAS.read_text(encoding="utf-8")).items() if k != "candidata"}
+
+
+antes = barajas()
+r = pide("por qué dejamos todo para el último día")
+comprueba("el texto va en el encargo, con la categoría elegida", "por qué dejamos todo para el último día" in pedidos[0]
+          and "La categoría elegida es «Psicología»" in pedidos[0] and r["nicho"] == "mente", pedidos[0][:600])
+comprueba("sin un tema de la baraja que tire para otro lado, y sin gastarlo", "hoy toca" not in pedidos[0] and antes == barajas())
+r = pide("por qué dejamos todo para el último día", "sorpresa")
+comprueba("con «Sorpréndeme», el texto sin ninguna categoría al azar", "para un canal de" not in pedidos[0]
+          and "La categoría elegida" not in pedidos[0] and r["nicho"] == "", pedidos[0][:600])
+pide("  \n ")
+comprueba("una caja en blanco es una caja vacía: sale de la categoría", "hoy toca «" in pedidos[0] and "<escrito>" not in pedidos[0]
+          and "canal de «Psicología»" in pedidos[0], pedidos[0][:600])
+goddard = "IDEA\nÉl.\nFICHA\nprotagonista: Robert Goddard\nsuceso: el Times se burla en 1920\nmecanismo: x"
+pide("la historia de Robert Goddard y su cohete", "espacio", ya, goddard)
+comprueba("si lo escrito pide justo una historia ya hecha, se respeta", len(pedidos) == 1, len(pedidos))
+pide("un cohete del que se rieron", "espacio", ya, goddard)
+comprueba("si no la nombra, se pide otra que siga saliendo del texto", len(pedidos) == 2 and "siga saliendo de lo que" in pedidos[1]
+          and "un cohete del que se rieron" in pedidos[1], len(pedidos))
+try:
+    pide("https://ejemplo.com/articulo")
+    comprueba("de solo un enlace no se inventa una idea", False)
+except RuntimeError as e:
+    comprueba("de solo un enlace no se inventa una idea: se avisa sin llamar a Claude", not pedidos and "enlaces" in str(e), e)
 
 print("\n" + ("TODO BIEN" if not fallos else f"{len(fallos)} FALLOS: " + "; ".join(fallos)))
 sys.exit(1 if fallos else 0)

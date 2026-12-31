@@ -188,6 +188,9 @@ python herramientas/realista.py render V                 # deja V/renders/render
 Si contesta que el render **queda pedido**, es lo normal: apunta en `V/ESTADO.md` qué toca al volver y **acaba tu turno**. Es la única vez que se acaba con una
 puerta a medias. La fábrica pinta sin gastar cupo y te vuelve a llamar. Entonces sigue `short-animado` donde lo dejaste: `mezcla.py`, `hoja.py`, los críticos.
 
+**Con el render final pedido, o esperando permiso para alquilar (`⏸`), el vídeo está pendiente de render final, no terminado**: ni en `ESTADO.md`, ni en
+`INFORME.md`, ni en lo que digas al acabar. Lo que hay hasta entonces es la previa (`V/renders/previa-con-sonido.mp4`).
+
 - **Cada cambio en un acto obliga a pintarlo entero otra vez**: junta las correcciones de los tres críticos y hazlas de una vez. Una sola previa, y otra solo si
   un crítico dijo `rehacer`.
 - Lo que no tocas no se repite, y un render cortado sigue por donde iba.

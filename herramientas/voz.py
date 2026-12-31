@@ -9,6 +9,7 @@
                                                             cada uno, por orden de aparición (con un guion de un solo narrador, vale la 1.ª)
     python voz.py <carpeta del vídeo> --idioma es-MX --solo-reparto                    quién llevará qué voz y por qué, y cuánto durará, sin
                                                             grabar ni gastar
+    … --guion-a-mano                                        el guion lo ha escrito una persona: si un diálogo suena narrado, avisa y graba
     python voz.py voces [--idioma es-ES]                    las voces de la casa para cada idioma
     python voz.py catalogo es-MX [palabra] [--genero f|m|n] [--cuantas 15] [--actualizar]
                                                             todas las voces de Cartesia de un idioma o acento (es, es-MX, en-GB...),
@@ -520,10 +521,33 @@ def reparto_del_encargo(video: Path) -> dict:
     return salida
 
 
+# Un diálogo se actúa, no se narra (el dueño, 30-12-2026: salía la historia contada, repartida entre dos voces). Lo que se puede contar sin entender el
+# texto, en cualquier idioma: cuánto habla cada uno sin que nadie le conteste. En una escena de 200 palabras hay de 14 a 25 intervenciones.
+TIRADA_MAX, MEDIA_MAX, ESCENA_MIN = 40, 22, 80      # palabras seguidas de uno; de media por intervención; y desde cuántas se mira
+
+
+def narrado(turnos: list[dict]) -> list[str]:
+    """Por qué este diálogo no es una escena, sino una narración repartida; [] si no lo parece."""
+    tiradas: list[list] = []
+    for t in turnos:                                  # dos líneas seguidas del mismo, aunque cambie de expresión, son una tirada
+        n = len(t["texto"].split())
+        if tiradas and tiradas[-1][0] == t["personaje"]:
+            tiradas[-1][1] += n
+        else:
+            tiradas.append([t["personaje"], n])
+    total = sum(n for _, n in tiradas)
+    if total < ESCENA_MIN:
+        return []
+    que = [f"{p} suelta {n} palabras seguidas sin que nadie le conteste (como mucho, {TIRADA_MAX})" for p, n in tiradas if n > TIRADA_MAX]
+    if total / len(tiradas) > MEDIA_MAX:
+        que.append(f"son {len(tiradas)} intervenciones para {total} palabras, y eso es narrar por turnos: hacen falta {math.ceil(total / MEDIA_MAX)} o más, cortas")
+    return que
+
+
 def comprueba_reparto(modo: str, esperadas: list[tuple[str, str, str]], turnos: list[dict], voces: dict[str, tuple[str, str]],
-                      idioma: str, sobran=()) -> tuple[list[str], list[str]]:
+                      idioma: str, sobran=(), a_mano: bool = False) -> tuple[list[str], list[str]]:
     """(lo que falta, avisos). Falta: alguien del reparto que no habla, una voz que nadie dice (menos las `sobran`, que no pueden
-    sonar: voces.reparte) o un diálogo de uno solo. Avisos: un personaje que habla una sola vez y un narrador que se come el
+    sonar: voces.reparte), un diálogo de uno solo o uno narrado (`narrado`; si lo ha escrito una persona, `a_mano`, solo se avisa). Avisos: un personaje que habla una sola vez y un narrador que se come el
     diálogo (más de 6 de cada 10 palabras). Antes de llamar a Cartesia: no se gasta en un guion que no vale."""
     if modo == "narrador":
         return [], []
@@ -535,6 +559,8 @@ def comprueba_reparto(modo: str, esperadas: list[tuple[str, str, str]], turnos: 
     if not falta and len([p for p in voces if p != "narrador"]) < (2 if modo == "dialogo" else 1):
         falta = ["un diálogo necesita al menos dos personajes que hablen" if modo == "dialogo" else "solo habla el narrador, y el encargo pide personajes que hablen"]
     avisos = []
+    if modo == "dialogo" and not falta:
+        (avisos if a_mano else falta).extend(narrado(turnos))
     veces: dict[str, int] = {}
     palabras: dict[str, int] = {}
     for t in turnos:
@@ -568,8 +594,9 @@ def _hecho(turno: dict, n: int, voz_id: str, idioma: str, carpeta: Path) -> tupl
     return clave, hecho if hecho.get("clave") == clave else None
 
 
-def ensambla(turnos: list[dict], voces: dict[str, tuple[str, str]], idioma: str, dvoz: Path, rehacer: bool) -> tuple[bytes, list[dict], int]:
-    """Una llamada a Cartesia por intervención (la que no cambió sale de voz/turnos/), todas unidas. Devuelve el audio, las
+def ensambla(turnos: list[dict], voces: dict[str, tuple[str, str]], idioma: str, dvoz: Path, rehacer: bool,
+             acentos: dict[str, str] | None = None) -> tuple[bytes, list[dict], int]:
+    """Una llamada a Cartesia por intervención (la que no cambió sale de voz/turnos/), todas unidas. `acentos`: el de quien no habla con el del vídeo. Devuelve el audio, las
     palabras con su tiempo (y en `turnos`, de qué palabra a qué palabra va cada una: `desde`, `hasta`) y cuántas llamadas hizo."""
     carpeta = dvoz / "turnos"
     carpeta.mkdir(exist_ok=True)
@@ -578,9 +605,10 @@ def ensambla(turnos: list[dict], voces: dict[str, tuple[str, str]], idioma: str,
     for n, t in enumerate(turnos):
         _, voz_id = voces[t["personaje"]]
         wav, ficha = carpeta / f"{n:02d}.wav", carpeta / f"{n:02d}.json"
-        clave, hecho = _hecho(t, n, voz_id, idioma, carpeta)
+        suyo = (acentos or {}).get(t["personaje"], idioma)
+        clave, hecho = _hecho(t, n, voz_id, suyo, carpeta)
         if rehacer or not hecho:
-            pcm, pal = locuta(t["texto"], voz_id, idioma, t.get("emocion"))
+            pcm, pal = locuta(t["texto"], voz_id, suyo, t.get("emocion"))
             _wav(wav, pcm)
             ficha.write_text(json.dumps({"clave": clave, "palabras": pal}, ensure_ascii=False), encoding="utf-8")
             llamadas += 1
@@ -755,13 +783,13 @@ def main() -> None:
         r = elige.reparte(idioma, list(dict.fromkeys(t["personaje"] for t in turnos)), quien, {**de_antes, **rep["pedidas"], **a_mano},
                           ficha.get("voces") or {}, grupo, set(rep["pedidas"]) - set(a_mano))
         reparto, voces, avisos_voces = r["voces"], {p: (x["voz"], x["id"]) for p, x in r["voces"].items()}, dudas + r["avisos"]
-        falta, avisos = comprueba_reparto(rep["modo"], rep["esperadas"], turnos, voces, idioma, r["sobran"])
+        falta, avisos = comprueba_reparto(rep["modo"], rep["esperadas"], turnos, voces, idioma, r["sobran"], "--guion-a-mano" in sys.argv)
         for a in avisos_voces + avisos:
             print(f"  ⚠ {a}")
         if falta:
             print(f"✗ {video.name}: el encargo pide un diálogo y este guion no lo cumple: " + "; ".join(falta) + ". No se ha "
                   "grabado nada (ni gastado): cada personaje del reparto tiene que tener líneas con su etiqueta en guion.txt "
-                  "(formato/CONTENIDOS.md § Varios personajes). Arregla el guion y vuelve a lanzar.")
+                  "(formato/CONTENIDOS.md § Varios personajes), y la escena se actúa, no se narra (§ Un diálogo se actúa). Arregla el guion y vuelve a lanzar.")
         if r["problemas"]:
             print(f"✗ {video.name}: las voces no cuadran con quien habla, y no se ha grabado nada (ni gastado):\n"
                   + "\n".join(f"  · {x}" for x in r["problemas"])
@@ -770,10 +798,11 @@ def main() -> None:
             sys.exit(4 if falta else 5)
     objetivo = float(_arg("--pps", str(ficha.get("pps_objetivo") or PPS.get(idioma) or 0)))
     tope, rehacer = _tope(video), "--rehacer" in sys.argv
+    acentos = {p: x["acento"] for p, x in reparto.items() if x.get("acento")}
     if turnos:
         nombre, voz_id = " + ".join(f"{p}: {n}" for p, (n, _) in voces.items()), "dialogo"
         texto, dichos = " ".join(t["texto"] for t in turnos), [(voces[t["personaje"]][1], t["texto"]) for t in turnos]
-        pedidas = [n for n, t in enumerate(turnos) if rehacer or not _hecho(t, n, voces[t["personaje"]][1], idioma, dvoz / "turnos")[1]]
+        pedidas = [n for n, t in enumerate(turnos) if rehacer or not _hecho(t, n, voces[t["personaje"]][1], acentos.get(t["personaje"], idioma), dvoz / "turnos")[1]]
         pedir = bool(pedidas)
     else:
         nombre, voz_id = _voz_de(idioma, (_arg("--voz") or "").split(",")[0].strip() or ficha.get("voz_id"))   # con varias, la primera
@@ -801,7 +830,7 @@ def main() -> None:
         print(f"  ⚠ {dice}. Es una cuenta aproximada: se graba.")
     dvoz.mkdir(exist_ok=True)
     if turnos:
-        pcm, palabras, _ = ensambla(turnos, voces, idioma, dvoz, rehacer)
+        pcm, palabras, _ = ensambla(turnos, voces, idioma, dvoz, rehacer, acentos)
         _wav(cruda, pcm)
         crudas.write_text(json.dumps(palabras, ensure_ascii=False, indent=1), encoding="utf-8")
     elif pedir:

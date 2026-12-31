@@ -16,10 +16,30 @@ procedimiento con **puertas**: no pasa a la siguiente hasta que lo suyo está bi
 
 Al acabar, el máster está en su ficha, con un texto para cada plataforma y un informe de lo hecho y lo gastado.
 
+## La prueba y el vídeo final
+
+Hasta que el vídeo final está pintado entero, lo que enseña la ficha es la **prueba**: lleva su letrero, y no se puede publicar ni pedirle cambios. Si ya
+no falta más que pintarlo, el vídeo sale como **Pendiente de render final** y dice por qué: espera tu permiso, se paró, o faltan fotogramas. «Terminado» quiere decir
+que la fábrica ha contado los fotogramas del máster y son los del vídeo entero, todos pintados y de la última versión de la escena.
+
+Cuando el final está listo **ocupa el sitio de la prueba él solo**: no hay que volver a mezclar ni a pedir nada, y te llega el aviso de vídeo terminado. Los
+fotogramas de la prueba no valen para el final, porque se pintan con menos calidad. A los **tres días** se borra lo que dejó, y en la carpeta del vídeo queda apuntado qué y cuándo
+(`limpieza.log`). Los fotogramas del vídeo final se guardan: con ellos, un cambio en una escena no obliga a pintar las demás.
+
 ## Revisar el guion
 
-Si encargas con «Revisar el guion», el vídeo se para con el guion y la voz hechos: los lees, cambias lo que quieras y
-pulsas **Generar vídeo**. Es lo que hace también la programación por defecto: nada se gasta en imagen sin que lo veas.
+Al encender «Revisar guion» eliges qué se prepara antes de pararse:
+
+- **Solo texto**: escribe y comprueba el guion, y se para sin gastar en la voz. En su ficha lo cambias, eliges voces y pulsas
+  **Guardar texto**, **Guardar y grabar voz** (para oírlo antes) o **Generar vídeo**, que graba la voz y sigue hasta el final.
+- **Texto y voz**: se para con las dos cosas hechas. Es lo que hace también la programación por defecto.
+
+De las dos maneras, nada se gasta en imagen sin que lo veas.
+
+## Los tiempos de la tarjeta
+
+Cada vídeo lleva a la vista lo **transcurrido** (solo el trabajo, sin las esperas), lo **restante**, con el total estimado debajo, y la
+hora a la que **termina**. Lo que falta es una estimación: sale de lo que tardaron aquí los vídeos anteriores y se corrige sola.
 
 ## Quién habla: narrador, diálogo o diálogo con narrador
 
@@ -27,12 +47,13 @@ En el Estudio, el menú de las voces empieza por **quién habla**; el perfil del
 Canal → Voces):
 
 - **Narrador**: una voz cuenta la historia (sin elegir ninguna, la de la casa).
-- **Diálogo**: los personajes hablan entre ellos.
+- **Diálogo**: los personajes actúan la escena y hablan entre ellos. No es una historia narrada y repartida entre voces; si el guion
+  sale así, no se graba y el agente lo reescribe.
 - **Diálogo con narrador**: la primera voz es la del narrador y las demás, de los personajes.
 
 En un diálogo **no hace falta elegir voces**. Los [personajes principales](#/ayuda/personajes) llevan la suya, y a los demás
 se les busca una de su sexo, su edad y su papel: una mujer habla con voz de mujer y un hombre, con voz de hombre. El menú
-enseña quién habla y con qué voz; el triángulo toca una muestra, que no gasta. Si eliges alguna, **habla seguro**: si el guion se
+enseña quién habla y con qué voz. Si un personaje es de otro sitio, lleva una voz con su acento, dentro del idioma del vídeo; el triángulo toca una muestra, que no gasta. Si eliges alguna, **habla seguro**: si el guion se
 la deja, el vídeo se para al grabar la voz, antes de gastar nada en imagen, y el agente arregla el guion.
 
 En **Guion y voz**, cada personaje tiene su fila, con la voz que lleva y por qué. Ahí se cambia, y **Guardar y regrabar voz**
@@ -61,7 +82,7 @@ Lo pinta Blender, fotograma a fotograma, y eso son horas y no minutos. Hay dos s
   tapa abierta. Si aun así se para, al volver sigue por donde iba.
 - **En máquinas alquiladas** de Vast.ai, varias a la vez. Cuántas lo decide la fábrica según lo que dura el vídeo: unas 3 para 5 segundos, 5 para 15 y 10 para un minuto.
   Uno de un minuto son alrededor de media hora y de medio dólar, contando la previa. **No se alquila nada hasta que dices que
-  sí**. Con la escena hecha, el vídeo se para en «Espera tu permiso» y su ficha enseña lo que costaría y lo que tardaría. Pones
+  sí**. Con la escena hecha, el vídeo se para («Espera tu permiso», o «Pendiente de render final» si ya solo falta el final) y su ficha enseña lo que costaría y lo que tardaría. Pones
   lo más que puede gastar y pulsas **Alquilar y pintar**, o **Pintar en este equipo**. Con la previa te dice también lo que
   será luego el vídeo final: si el permiso da para los dos, no vuelve a preguntar.
 

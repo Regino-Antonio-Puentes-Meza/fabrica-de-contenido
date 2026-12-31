@@ -2,7 +2,8 @@
 no puede. Hecho orden de consola: aquí no hay servicio, cada orden alquila o reutiliza, trabaja y se va.
 
     python manos.py render <carpeta del vídeo> [--previa] [--workers N]   el render de <carpeta>/escena en una máquina alquilada;
-                                                                          deja <carpeta>/renders/render.mp4 (o previa.mp4)
+                                                                          deja <carpeta>/renders/render.mp4 (o previa.mp4). Si la escena es la
+                                                                          misma que la del que hay, no alquila nada (--rehacer: lo repite)
     python manos.py fotos <carpeta del vídeo> --at 1.2,8,15.5             fotogramas sueltos pintados con tarjeta, en renders/fotos/
     python manos.py pinta <tanda.json>                                    los fotogramas de «3D realista» que le tocan a una máquina: la
                                                                           lanza cuadrilla.py, una vez por máquina, y solo con permiso
@@ -95,6 +96,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import despierto  # noqa: E402
+import entrega  # noqa: E402
 from claves import clave  # noqa: E402
 
 AQUI = Path(__file__).resolve().parent
@@ -1565,16 +1567,17 @@ def _modelos_que_sobran(escena: Path) -> set[Path]:
     return {m.resolve() for m in modelos if m.stem not in ("lola", "mateo") and not re.search(rf"\b{re.escape(m.stem)}\b", texto)}
 
 
+def _viajan(carpeta: Path, fuera: set[Path]) -> list[tuple[str, Path]]:
+    return [(f.name, f.resolve()) for f in sorted(carpeta.iterdir()) if f.name not in NO_VIAJA and not f.name.startswith(".") and f.resolve() not in fuera]
+
+
 def _empaqueta(t: tarfile.TarFile, carpeta: Path, prefijo: str, fuera: set[Path] | None = None) -> None:
     fuera = _modelos_que_sobran(carpeta) if fuera is None else fuera
-    for f in sorted(carpeta.iterdir()):
-        if f.name in NO_VIAJA or f.name.startswith(".") or f.resolve() in fuera:
-            continue
-        real = f.resolve()
+    for nombre, real in _viajan(carpeta, fuera):
         if real.is_dir():
-            _empaqueta(t, real, f"{prefijo}/{f.name}", fuera)
+            _empaqueta(t, real, f"{prefijo}/{nombre}", fuera)
         elif real.is_file():
-            t.add(str(real), f"{prefijo}/{f.name}", recursive=False)
+            t.add(str(real), f"{prefijo}/{nombre}", recursive=False)
 
 
 def _paquete(escena: Path, receta: str, destino: Path) -> float:
@@ -1585,12 +1588,39 @@ def _paquete(escena: Path, receta: str, destino: Path) -> float:
     return destino.stat().st_size / 1e6
 
 
-def render(video: Path, previa: bool = False, workers: int = 0) -> Path:
+def _version(escena: Path) -> str:
+    """La huella de lo que viaja a la máquina para pintar un vídeo: con la misma, sale el mismo render."""
+    h, fuera = hashlib.sha1((RECETAS / "render.sh").read_bytes()), _modelos_que_sobran(escena)
+
+    def mira(carpeta: Path, prefijo: str) -> None:
+        for nombre, real in _viajan(carpeta, fuera):
+            if real.is_dir():
+                mira(real, f"{prefijo}/{nombre}")
+            elif real.is_file():
+                h.update(f"{prefijo}/{nombre}:{real.stat().st_size}:".encode())
+                h.update(real.read_bytes())
+
+    mira(escena, "video")
+    return h.hexdigest()
+
+
+def render(video: Path, previa: bool = False, workers: int = 0, rehacer: bool = False) -> Path:
+    if not (video / "escena").is_dir():
+        raise Fallo(f"{video} no tiene su carpeta escena/")
+    with entrega.uno_a_la_vez(video):
+        return _render(video, previa, workers, rehacer)
+
+
+def _render(video: Path, previa: bool, workers: int, rehacer: bool) -> Path:
     escena = video / "escena"
     if (escena / "historia.json").is_file():
         raise Fallo(f"{video.name} es de «3D realista»: python herramientas/realista.py render {video.name}{' --previa' if previa else ''}")
     if not (escena / "index.html").is_file():
         raise Fallo(f"{escena} no tiene index.html")
+    destino, version = video / "renders" / ("previa.mp4" if previa else "render.mp4"), _version(escena)
+    if not rehacer and entrega.ficha(destino).get("version") == version:
+        _di(f"✓ {destino} ya es el render de esta escena, que no ha cambiado: no alquilo nada (--rehacer para repetirlo)")
+        return destino
     salida = video / "renders" / ("manos-previa" if previa else "manos-render")
     if salida.exists():
         for f in salida.iterdir():
@@ -1608,8 +1638,7 @@ def render(video: Path, previa: bool = False, workers: int = 0) -> Path:
         if (salida / "manos.log").exists():
             cola = "\n" + "\n".join((salida / "manos.log").read_text(encoding="utf-8", errors="replace").splitlines()[-25:])
         raise Fallo(f"el render de {video.name} no salió ({fila.get('estado')}, rc {fila.get('rc')}): {salida / 'manos.log'}{cola}")
-    destino = video / "renders" / ("previa.mp4" if previa else "render.mp4")
-    os.replace(mp4, destino)
+    entrega.pon(mp4, destino, version=version, previa=previa)
     tiempos = (salida / "tiempos.txt").read_text(encoding="utf-8", errors="replace").strip().replace("\n", " · ") if (salida / "tiempos.txt").exists() else ""
     _di(f"✓ {destino} ({destino.stat().st_size / 1e6:.1f} MB) · {tiempos} · {fila.get('coste', 0):.3f} $ hasta ahora")
     return destino
@@ -1873,7 +1902,7 @@ def main() -> int:
                       f"{int(float(o.get('cpu_ram') or 0) // 1024):3} GB  {o.get('geolocation')}")
         elif orden == "render":
             with despierto.mientras("cuidar las máquinas alquiladas"):
-                render(Path(sys.argv[2]).resolve(), previa="--previa" in sys.argv, workers=int(_arg("--workers", "0") or 0))
+                render(Path(sys.argv[2]).resolve(), previa="--previa" in sys.argv, workers=int(_arg("--workers", "0") or 0), rehacer="--rehacer" in sys.argv)
         elif orden == "pinta":
             return pinta(Path(sys.argv[2]).resolve())
         elif orden == "fotos":

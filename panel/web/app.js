@@ -12,9 +12,9 @@ const logo = () => `<svg viewBox="0 0 32 32" aria-hidden="true"><use href="#i-lo
 const S = {
   ini: null, videos: [], costes: null, vista: null, filtro: "todos", abierto: null, detalle: null, pestana: "progreso",
   pestanaPedida: null, detTimer: null, es: null, conectado: true, paso: 0, guionSucio: false, cuentasLocales: null, login: null,
-  borrador: { ideas: [""], nichos: ["sorpresa"], ids: [1], idioma: null, modelo: null, voz: "", seguido: true, perfil: "" },
+  borrador: { ideas: [""], nichos: ["sorpresa"], ids: [1], idioma: null, modelo: null, voz: "", seguido: true, conVoz: true, perfil: "" },
   ideaSeq: 1, pensando: {}, relojIdeas: null,
-  ideasHechas: [], indic: {}, lateralPrimera: true, dir: null,
+  ideasHechas: [], textoDe: new Map(), nichoElegido: new Set(), indic: {}, lateralPrimera: true, dir: null,
 };
 const EJEMPLOS = ["Una historia curiosa de la Segunda Guerra Mundial", "El chaval que se coló en la red de la NASA",
   "El atraco más absurdo de la historia", "Un error de imprenta que hizo millonario a alguien",
@@ -214,6 +214,12 @@ function falta(ts) {
 const durCorta = (min) => (min == null ? "" : min < 1 ? "<1 min" : dur(min));
 // las horas, siempre en el reloj de quien mira (el servidor manda instantes, no horas ya escritas en su huso)
 const hora = (ts) => (ts ? new Date(ts * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "");
+// el día de una hora que ya se dice: hoy, mañana, ayer o «3 ene»
+function diaDe(ts) {
+  const d = new Date(ts * 1000), hoy = new Date(), solo = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate());
+  const n = Math.round((solo(d) - solo(hoy)) / 86400000);
+  return { "-1": "ayer", 0: "hoy", 1: "mañana" }[n] ?? d.toLocaleDateString("es-ES", { day: "numeric", month: "short" });
+}
 const horaFin = (min) => new Date(Date.now() + min * 60000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 
 /* ------------------------------------------------------------------ arranque y puerta */
@@ -288,7 +294,7 @@ async function entra() {
   S.borrador.modelo = S.borrador.modelo || p.modelo;
   S.borrador.esfuerzo = S.borrador.esfuerzo || p.esfuerzo || "high";
   S.borrador.voz = S.borrador.voz || (p.voces || {})[S.borrador.idioma] || "";
-  S.borrador.seguido = !p.revisar;
+  S.borrador.seguido = !p.revisar; S.borrador.conVoz = p.revisar_voz !== false;
   // si el modelo del perfil no entra en el plan de la cuenta (Fable con Pro), el Estudio empieza con el primero que sí
   if (S.borrador.modelo && fueraDelPlan(S.borrador.modelo)) S.borrador.modelo = Object.keys(S.ini.modelos).find((k) => !fueraDelPlan(k)) || S.borrador.modelo;
   if (location.search) history.replaceState(null, "", "/" + location.hash);
@@ -534,8 +540,8 @@ function nichoInicial(i, pf = perfilDe(S.borrador.perfil)) {
   const c = (pf?.categorias || []).filter((k) => (S.ini.nichos || []).some((n) => n.clave === k));
   return c.length ? c[i % c.length] : "sorpresa";
 }
-// las ideas aún vacías toman el nicho del perfil; las que ya tienen texto se quedan como están
-const nichosDelPerfil = (pf) => { const b = S.borrador; b.nichos = b.ideas.map((t, i) => (String(t).trim() ? b.nichos[i] || "sorpresa" : nichoInicial(i, pf))); };
+// las ideas aún vacías toman el nicho del perfil; las que ya tienen texto o un nicho elegido a mano se quedan como están
+const nichosDelPerfil = (pf) => { const b = S.borrador; b.nichos = b.ideas.map((t, i) => (String(t).trim() || S.nichoElegido.has(b.ids?.[i]) ? b.nichos[i] || "sorpresa" : nichoInicial(i, pf))); };
 function eligePerfil(id) {
   const pf = perfilDe(id); if (!pf) return;
   Object.assign(S.borrador, { perfil: pf.id, idioma: pf.idioma, modelo: fueraDelPlan(pf.modelo) ? S.borrador.modelo : pf.modelo, esfuerzo: pf.esfuerzo || S.borrador.esfuerzo,
@@ -545,6 +551,9 @@ function eligePerfil(id) {
   pintaCompositor(); pintaLateral(); pintaTop();
 }
 
+// revisar el guion: solo el texto (la voz se graba al aprobarlo) o el texto con su voz
+const htmlRevQue = () => [["texto", "Solo texto", "Escribe el guion y se para. No gasta en la voz: se graba cuando lo apruebes"], ["voz", "Texto y voz", "Escribe el guion, graba la voz y se para, para que lo oigas"]]
+  .map(([k, t, que]) => { const si = (k === "voz") === S.borrador.conVoz; return `<button type="button" role="radio" data-rev="${k}" class="${si ? "si" : ""}" aria-checked="${si}" title="${que}">${t}</button>`; }).join("");
 function pintaCompositor() {
   const b = S.borrador, I = S.ini;
   // cada idea lleva un número propio que no cambia aunque se añadan o se quiten otras: por él se sabe cuál está pensando
@@ -560,6 +569,7 @@ function pintaCompositor() {
       <div class="segm acento estilo-segm" id="selEstilo" role="radiogroup" aria-label="Estilo de imagen">${htmlEstilo()}</div>
       <div class="sel-pop" id="selPersonajes"><button type="button" class="idioma-btn sel-btn" id="personajesBtn" aria-haspopup="dialog" aria-expanded="false" title="Personajes principales que salen en el vídeo">${htmlBtnPersonajes()}</button></div>
       <label class="rev-chip" title="Para leer y cambiar el guion antes de hacer el vídeo"><span class="interruptor"><input type="checkbox" id="revisar" ${b.seguido ? "" : "checked"}><span></span></span><span>Revisar guion</span></label>
+      <div class="segm acento rev-que" id="revQue" role="radiogroup" aria-label="Qué se prepara para revisar" ${b.seguido ? "hidden" : ""}>${htmlRevQue()}</div>
       <span class="chip peq" id="formaChip" hidden></span>
       <button class="btn fant peq" id="otraIdea">${ico("mas")}Otra idea</button>
       <span class="estim" id="estim"></span>
@@ -571,13 +581,17 @@ function pintaCompositor() {
     const t = e.target.closest("button[data-estilo]"); if (!t || t.disabled) return;
     b.estilo = t.dataset.estilo; $("#selEstilo").innerHTML = htmlEstilo(); pintaSelectores(); actualizaEstimacion();
   };
+  $("#revQue").onclick = (e) => {
+    const t = e.target.closest("button[data-rev]"); if (!t) return;
+    b.conVoz = t.dataset.rev === "voz"; recuerda({ revisar_voz: b.conVoz }); $("#revQue").innerHTML = htmlRevQue(); $(`#revQue [data-rev="${t.dataset.rev}"]`).focus(); actualizaEstimacion();
+  };
   const repinta = () => { $("#ideas").innerHTML = b.ideas.map(htmlIdea).join(""); $$("#ideas textarea").forEach(ajustaAlto); actualizaEstimacion(); };
   comp.oninput = (e) => {
     const t = e.target;
     if (t.matches("textarea[data-i]")) { b.ideas[+t.dataset.i] = t.value; ajustaAlto(t); $("#pista" + t.dataset.i).innerHTML = pistaIdea(t.value); actualizaEstimacion(); }
   };
   comp.onchange = (e) => {
-    if (e.target.id === "revisar") { b.seguido = !e.target.checked; recuerda({ revisar: e.target.checked }); actualizaEstimacion(); pintaSelectores(); }
+    if (e.target.id === "revisar") { b.seguido = !e.target.checked; $("#revQue").hidden = b.seguido; recuerda({ revisar: e.target.checked }); actualizaEstimacion(); pintaSelectores(); }
   };
   comp.onclick = (e) => {
     const t = e.target.closest("button"); if (!t) return;
@@ -615,7 +629,7 @@ function htmlIdea(t, i) {
       <div class="velo-idea" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
       <div class="barra-idea">
         <button type="button" class="nicho-btn" data-nicho="${i}" aria-haspopup="listbox" aria-expanded="false" title="Nicho"><span class="em">${n.emoji}</span><span class="nom">${esc(n.nombre)}</span>${ico("abajo")}</button>
-        <button type="button" class="genera-idea" data-genidea="${i}" ${p ? "disabled" : ""}>${p ? htmlPensando(p) : `${ico("chispa")}<span>Generar idea</span>`}</button>
+        <button type="button" class="genera-idea" data-genidea="${i}" title="Si has escrito algo, la idea sale de ahí; si no, de la categoría" ${p ? "disabled" : ""}>${p ? htmlPensando(p) : `${ico("chispa")}<span>Generar idea</span>`}</button>
       </div></div>
     ${S.borrador.ideas.length > 1 ? `<button class="btn fant peq quita" data-q="${i}" aria-label="Quitar esta idea">${ico("x")}</button>` : ""}
     <div class="pista" id="pista${i}">${pistaIdea(t)}</div></div>`;
@@ -699,6 +713,7 @@ function cierraNichos() {
 document.addEventListener("click", (e) => { if (!e.target.closest(".menu-nichos, .nicho-btn")) cierraNichos(); });
 function eligeNicho(i, clave) {
   S.borrador.nichos[i] = clave;
+  S.nichoElegido.add(S.borrador.ids[i]);
   cierraNichos();
   const b = $(`[data-nicho="${i}"]`), n = nicho(clave); if (!b) return;
   $(".em", b).textContent = n.emoji; $(".nom", b).textContent = n.nombre;
@@ -730,13 +745,17 @@ async function generaIdea(i) {
   if (faltan().includes("Claude")) return tostada("Conecta Claude primero", "warn", () => abreBienvenida(1));
   cierraNichos();
   const antes = b.ideas[i] || "";
+  // lo escrito es el punto de partida. Si lo que hay es una idea del generador sin tocar, se parte de lo que se escribió para
+  // ella (o de nada, si salió de la categoría): así, volver a pulsar da otra idea y no la misma
+  const escrito = antes.trim(), texto = S.textoDe.has(escrito) ? S.textoDe.get(escrito) : escrito;
   S.pensando[id] = { t0: Date.now() };
   pintaPensando(id);
   relojIdeas();
   try {
     // que no repita ni las de antes ni las que ya hay escritas en las otras cajas
     const evitar = [...S.ideasHechas, ...b.ideas.filter((x, k) => k !== i && x.trim()).map((x) => x.slice(0, 140))];
-    const r = await api("/api/idea", { nicho: b.nichos[i] || "sorpresa", idioma: b.idioma, modelo: b.modelo, evitar });
+    const r = await api("/api/idea", { nicho: b.nichos[i] || "sorpresa", idioma: b.idioma, modelo: b.modelo, evitar, texto });
+    S.textoDe.set(r.idea.trim(), texto);
     if (!S.pensando[id]) return;                       // esa idea se quitó (o se lanzó el vídeo) mientras pensaba
     delete S.pensando[id];
     S.ideasHechas.push(r.idea.slice(0, 140));
@@ -981,8 +1000,8 @@ function htmlMenuVoz() {
   if (!hayF && f !== "todas") S.vozFiltro = f = "todas";          // un filtro que se queda sin voces (al cambiar de idioma) vuelve a «todas»
   const m = modoVoces(b), modos = S.ini.modos_voces || {};
   const ayudaModo = { narrador: "Una voz cuenta la historia. Elige una (o ninguna: la de la casa).",
-    dialogo: "Los personajes hablan entre ellos. Las voces que elijas suenan todas; a quien no le elijas, se le busca una de su sexo y su edad.",
-    dialogo_narrador: "La 1.ª voz es la del narrador; las demás, de los personajes. A quien no le elijas, se le busca una de su sexo y su edad." }[m];
+    dialogo: "Los personajes actúan la escena: hablan entre ellos y nadie narra. Las voces que elijas suenan todas; a los demás se les busca una de su sexo, su edad y su acento.",
+    dialogo_narrador: "La 1.ª voz es la del narrador; las demás, de los personajes. A quien no le elijas, se le busca una de su sexo, su edad y su acento." }[m];
   const genero = (v) => GENERO[info[v]?.g] || "";
   // en un diálogo, además de las elegidas, quién más habla y con qué voz
   const otros = hablanSinElegir(b).map((q) => `<li>${q.x ? `<span class="pj-cara">${retrato(q.x)}</span>` : `<span class="mv-g g-?" aria-hidden="true">·</span>`}
@@ -1136,7 +1155,7 @@ function actualizaEstimacion() {
     const pts = (b.seguido ? t.video : t.guion) * n, dol = (b.seguido ? t.usd : t.usd_guion) * n;
     const enCupo = t.video != null ? `≈ ${usd(dol)} (${pct(pts, 1)} ${cupo === "fable" ? "del uso de Fable" : "del uso semanal"})` : `≈ ${usd(dol)}`;
     const fable = cupo === "fable";
-    const min = S.ini.tiempos?.[b.modelo]?.[b.seguido ? "video" : "guion"] ?? (b.seguido ? (fable ? 160 : 60) : (fable ? 25 : 10));
+    const min = S.ini.tiempos?.[b.modelo]?.[b.seguido ? "video" : b.conVoz ? "guion" : "texto"] ?? (b.seguido ? (fable ? 160 : 60) : (fable ? 25 : 10));
     // «3D realista» lo pinta Blender: a lo que tarda Claude se le suman las horas de tarjeta, que no gastan cupo y van de un vídeo en un vídeo
     const pf = perfilActivo(), [fijo, porS] = S.ini.estilos?.[b.estilo]?.[pf?.pintar === "maquinas" ? "pinta_fuera" : "pinta"] || [0, 0];
     const pinta = b.seguido ? n * (fijo + porS * (pf?.formato?.duracion || 58)) : 0;
@@ -1149,7 +1168,7 @@ function actualizaEstimacion() {
   el.textContent = txt;
   const varias = b.ideas.length > 1;                // con varias cajas el botón habla en plural, aunque aún estén vacías
   $("#txtGenerar").textContent = b.seguido ? (n > 1 ? `Generar ${n} vídeos` : varias ? "Generar vídeos" : "Generar vídeo")
-    : (n > 1 ? `Generar ${n} guiones` : varias ? "Generar guiones y voces" : "Generar guion y voz");
+    : n > 1 ? `Generar ${n} guiones` : (varias ? "Generar guiones" : "Generar guion") + (b.conVoz ? (varias ? " y voces" : " y voz") : "");
   const f = faltan(b), g = $("#generar");
   const yt = b.ideas.some((x) => /youtube\.com|youtu\.be|tiktok\.com|instagram\.com|facebook\.com|fb\.watch/i.test(x));
   g.disabled = !n || f.length > 0 || yt;
@@ -1159,7 +1178,7 @@ async function generar() {
   const b = S.borrador;
   const ideas = b.ideas.map((t, i) => [t.trim(), b.nichos[i]]).filter(([t]) => t).map(([texto, n]) => ({ texto, perfil: b.perfil, idioma: b.idioma, modelo: b.modelo, esfuerzo: b.esfuerzo,
     nicho: n && n !== "sorpresa" ? nicho(n).nombre : "", voz: b.voz, modo_voces: modoVoces(b), personajes: nombresPersonajes(b),
-    estilo: b.estilo || "2d", modo: b.seguido ? "todo" : "guion", principales: elegidos(b),
+    estilo: b.estilo || "2d", modo: b.seguido ? "todo" : b.conVoz ? "guion" : "texto", principales: elegidos(b),
     guardar: Object.fromEntries(elegidos(b).filter((id) => b.guardar?.[id]?.si).map((id) => [id, b.guardar[id].nombre ?? personaje(id).nombre_sugerido])) }));
   const g = $("#generar");
   g.disabled = true; g.innerHTML = `<span class="giro"></span>Creando…`; $("#errComp").textContent = "";
@@ -1293,16 +1312,30 @@ function htmlBarra(v) {
   const viva = CORRIENDO.includes(v.estado) && v.estado !== "atascado";
   return `<div class="barra1 ${viva ? "viva" : "parada"} ${v.tono === "err" ? "error" : ""}" data-c="barra" aria-hidden="true"><b style="width:${Math.min(100, v.pct).toFixed(1)}%"></b></div>`;
 }
+const conVoz = (v) => (v.hitos || []).includes(3);
+// Los tiempos, siempre a la vista: lo que lleva, lo que falta y a qué hora acaba, con el total debajo. Parado, en cola o por revisar también se dice lo que falta.
+function htmlTiempos(v) {
+  const m = v.minutos || 0, f = v.falta_min, celda = (et, valor, sub, cls = "") => `<div class="${cls}"><span>${et}</span><b class="num">${valor}</b><small>${sub}</small></div>`;
+  const lleva = m >= 1 ? dur(m) : v.empezo ? "< 1 min" : "0 min", desde = v.empezo ? `desde ${diaDe(v.empezo) === "hoy" ? "" : `${diaDe(v.empezo)}, `}${hora12(new Date(v.empezo * 1000))}` : "sin empezar";
+  if (v.estado === "terminado") return m >= 1 || v.acabo ? celda("Tardó", m >= 1 ? dur(m) : "—", "de trabajo") + (v.acabo ? celda("Terminó", hora12(new Date(v.acabo * 1000)), diaDe(v.acabo), "fin") : "") : "";
+  const total = f != null ? `total ≈ ${dur(m + f)}` : "sin calcular";
+  const guion = v.estado !== "revision" && (v.hasta === 2 || v.hasta === 3) ? " · el guion" : "";
+  let fin = null, nota = { en_cola: "según la cola", borrador: "al empezar", revision: "cuando lo apruebes", permiso: "con tu permiso", atascado: "sin avances" }[v.estado] || "al reanudar";
+  if (f != null && ["trabajando", "voz"].includes(v.estado)) fin = Date.now() / 1000 + f * 60;
+  else if (f != null && v.estado === "sin_cupo" && v.espera?.hasta) fin = Math.max(v.espera.hasta, Date.now() / 1000) + f * 60;
+  else if (v.estado === "voz") nota = "en un momento";
+  return celda("Transcurrido", lleva, desde) + celda("Restante", f != null ? `<i>≈ </i>${dur(f)}` : "—", total)
+    + celda("Termina", fin ? `<i>≈ </i>${hora12(new Date(fin * 1000))}` : "—", fin ? diaDe(fin) + guion : nota, fin ? "fin" : "");
+}
 function lineaAhora(v) {
   if (CORRIENDO.includes(v.estado)) {
-    const eta = v.eta_min != null && v.estado !== "atascado" ? ` · faltan ≈ ${dur(v.eta_min)}` : "";
     const quieto = v.estado === "atascado" ? `<span class="warn">${haceSeg(v.hace).replace("hace ", "")} sin avances</span>`
       : v.ocupado ? `<span class="faint">lleva ${haceSeg(v.hace).replace("hace ", "")}</span>` : "";
-    return `<span class="giro"></span><span>${esc(v.ahora || v.fase_desc || "Trabajando")}</span>${quieto}<span class="faint">${eta}</span>`;
+    return `<span class="giro"></span><span>${esc(v.ahora || v.fase_desc || "Trabajando")}</span>${quieto}`;
   }
   if (v.estado === "en_cola") return `${ico("reloj")}<span>${esc(v.motivo || "En cola")}</span>`;
-  if (v.estado === "revision") return `${ico("editar")}<span>Revisa el guion y la voz</span>`;
-  if (v.estado === "permiso") return `${ico("moneda")}<span>Pintarlo en máquinas alquiladas: ≈ ${usd(v.presupuesto?.dolares || 0)}</span>`;
+  if (v.estado === "revision") return `${ico("editar")}<span>${conVoz(v) ? "Revisa el guion y la voz" : "Revisa el guion: la voz aún no se ha grabado"}</span>`;
+  if (v.estado === "permiso") return `${ico("moneda")}<span>${v.pendiente ? "Falta pintar el vídeo final" : "Pintarlo"} en máquinas alquiladas: ≈ ${usd(v.presupuesto?.dolares || 0)}</span>`;
   if (v.estado === "terminado") return `${ico("check", "ok")}<span>Listo para publicar</span>`;
   if (v.estado === "detenido") return `${ico("check", "ok")}<span>Lo hecho está guardado</span>`;
   if (v.estado === "sin_cupo") {
@@ -1341,6 +1374,7 @@ function htmlTarjeta(v) {
       <div class="vmeta">${chipIdioma(v)}<span class="chip ${v.modelo.includes("fable") ? "fable" : "opus"}">${esc(v.modelo_txt)}${v.esfuerzo && v.esfuerzo !== "high" ? ` · ${esc(v.esfuerzo_txt)}` : ""}</span><span>${hace(v.creado)}</span></div>
       <div class="vestado">${pildora(v)}${textoPct(v)}</div>
       ${htmlBarra(v)}
+      <div class="vtiempos" data-c="tiempos">${htmlTiempos(v)}</div>
       <div class="vahora" data-c="ahora">${lineaAhora(v)}</div>
       ${v.ayudantes?.length ? `<div class="ayudantes" data-c="ayud">${htmlAyudantes(v)}</div>` : ""}
       ${v.motivo && !corr && v.estado !== "en_cola" ? `<div class="vmotivo">${esc(v.motivo)}</div>` : ""}
@@ -1350,6 +1384,7 @@ function htmlTarjeta(v) {
 function actualizaTarjeta(n, v) {
   const p = $('[data-c="pct"]', n); if (p) { const h = `${Math.floor(v.pct)} %<small>${esc(v.paso_txt || "")}</small>`; if (p.innerHTML !== h) p.innerHTML = h; }
   const barra = $('[data-c="barra"] b', n); if (barra && v.pct != null) barra.style.width = Math.min(100, v.pct).toFixed(1) + "%";
+  const tp = $('[data-c="tiempos"]', n); if (tp) { const h = htmlTiempos(v); if (tp._h !== h) { tp._h = h; tp.innerHTML = h; } }
   const a = $('[data-c="ahora"]', n); if (a) { const h = lineaAhora(v); if (a.innerHTML !== h) a.innerHTML = h; }
   const ay = $('[data-c="ayud"]', n); if (ay) { const h = htmlAyudantes(v); if (ay.innerHTML !== h) ay.innerHTML = h; }
   const c = $('[data-c="coste"]', n);
@@ -1510,8 +1545,10 @@ async function accion(n, a, boton) {
   const antes = boton?.innerHTML;
   if (boton) { boton.disabled = true; boton.innerHTML = `<span class="giro"></span>`; }
   try {
+    // un guion aún sin voz, cambiado y sin guardar: se guarda antes de seguir con él
+    if (a === "generar_video" && S.abierto === n && S.guionSucio && S.detalle && !S.detalle.archivos.voz && $("#guionTxt")) await guardaTexto(n);
     const r = await api(`/api/videos/${n}/accion`, { accion: a });
-    const textos = { generar_guion: "En cola", generar_todo: "En cola", generar_video: "¡A por el vídeo!",
+    const textos = { generar_guion: "En cola", generar_texto: "En cola", generar_todo: "En cola", generar_video: "¡A por el vídeo!",
       reanudar: "Reanudando", detener: "Detenido: lo hecho está guardado", quitar_cola: "Fuera de la cola", borrar: "Movido a la papelera", duplicar: "Idea duplicada" };
     tostada(textos[a] || "Hecho", a === "detener" || a === "borrar" ? "idle" : "run");
     if (a === "borrar") cierraDetalle();
@@ -1607,7 +1644,7 @@ function pon(el, html) {
 
 function pestanas(d) {
   const p = [["progreso", "Progreso"]];
-  if ((d.hitos || []).includes(2) || d.guion) p.push(["guion", "Guion y voz"]);
+  if ((d.hitos || []).includes(2) || d.guion) p.push(["guion", conVoz(d) ? "Guion y voz" : "Guion"]);
   if ((d.registro || []).length) p.push(["actividad", "Actividad"]);
   if (d.publicacion?.length || d.descripcion) p.push(["desc", "Publicar"]);
   if (d.informe) p.push(["informe", "Informe"]);
@@ -1779,14 +1816,14 @@ function pintaReproductor(d) {
     rep.classList.toggle("ancho", !!ancha);
   }
   // debajo: las descargas (cuando ya hay vídeo), qué son las fotos y las fuentes de la historia
-  const pie = src ? `<div class="rep-acc"><a class="btn peq" href="${esc(src)}?descargar=1">${ico("descargar")}Descargar MP4</a>
+  const pie = src ? `<div class="rep-acc"><a class="btn peq" href="${esc(src)}&descargar=1">${ico("descargar")}${d.archivos.master ? "Descargar MP4" : "Descargar la prueba"}</a>
       ${d.archivos.descripcion ? `<a class="btn fant peq" href="${esc(d.archivos.descripcion)}?descargar=1" title="Títulos, descripción y créditos">${ico("libro")}Descripción</a>` : ""}</div>`
     : fotos.length ? `<span class="rep-pie">${corr ? "Las últimas fotos que ha mirado de la escena" : "La escena, en fotos"}</span>` : "";
   const fuentes = (d.fuentes || []).length ? `<div class="rep-fuentes"><b>Fuentes</b><div class="fuentes">${d.fuentes.map((x) => `<a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer" title="${esc(x.url)}">${ico("externo")}${esc(x.sitio)}</a>`).join("")}</div></div>` : "";
   pon($("#repExtra"), pie + fuentes);
   if (src) return;
   if (!fotos.length) {
-    const t = $("#repTxt"), txt = d.estado === "revision" ? "Guion y voz listos" : corr ? "Aquí irán saliendo las fotos de la escena" : "Aquí saldrá el vídeo";
+    const t = $("#repTxt"), txt = d.estado === "revision" ? (conVoz(d) ? "Guion y voz listos" : "Guion listo") : corr ? "Aquí irán saliendo las fotos de la escena" : "Aquí saldrá el vídeo";
     if (t && t.textContent !== txt) t.textContent = txt;
     return;
   }
@@ -1827,8 +1864,8 @@ function pintaEstadoGrande(d) {
   const lleva = d.minutos >= 1 ? `lleva ${dur(d.minutos)}` : "";
   const linea = d.estado === "terminado" ? `<b>Terminado</b>${d.duracion ? ` · ${Math.round(d.duracion)} s` : ""}${d.minutos >= 1 ? ` · hecho en ${dur(d.minutos)}` : ""}`
     : d.estado === "borrador" ? `<b>Sin empezar</b>`
-    : d.estado === "revision" ? `<b>Guion y voz listos</b> · revísalos y dale a <b>Generar vídeo</b>`
-    : d.estado === "permiso" ? `<b>Todo listo para pintar</b> · dime dónde`
+    : d.estado === "revision" ? conVoz(d) ? `<b>Guion y voz listos</b> · revísalos y dale a <b>Generar vídeo</b>` : `<b>Guion listo</b> · revísalo y graba la voz para oírlo, o dale a <b>Generar vídeo</b>`
+    : d.estado === "permiso" ? `<b>${d.pendiente ? "Pendiente de render final" : "Todo listo para pintar"}</b> · dime dónde`
     : corr ? `<b>${esc(d.paso_txt || d.estado_txt)}</b>${d.eta_min != null && vivo ? ` · faltan ≈ <b>${dur(d.eta_min)}</b> · acaba a las <b>${horaFin(d.eta_min)}</b>` : ""}${lleva ? ` <span class="faint">· ${lleva}</span>` : ""}`
     : `<b>${esc(d.estado_txt)}</b>${d.paso_txt ? ` · iba por ${esc(d.paso_txt)}` : ""}${lleva ? ` <span class="faint">· ${lleva}</span>` : ""}`;
   pon($("#detCab"), `<div class="fila">${pildora(d)}${chipIdioma(d)}<span class="chip ${d.modelo.includes("fable") ? "fable" : "opus"}">${esc(d.modelo_txt)}${d.esfuerzo && d.esfuerzo !== "high" ? ` · esfuerzo ${esc(d.esfuerzo_txt).toLowerCase()}` : ""}</span><span class="faint creado">Creado ${hace(d.creado)}</span></div>
@@ -1837,7 +1874,7 @@ function pintaEstadoGrande(d) {
     + (d.ayudantes?.length ? `<div class="ayudantes una">${htmlAyudantes(d)}</div>` : ""));
   pon($("#detAvisos"), d.motivo && !corr && d.estado !== "en_cola" ? `<div class="aviso ${d.tono === "err" ? "rojo" : "amar"}">${ico("alerta")}<div>${esc(d.motivo)}</div></div>` : "");
   pon($("#detBotones"), (d.acciones || []).map((a) => {
-    const m = { generar_guion: ["Generar guion y voz", "chispa", "prim"], generar_todo: ["Todo seguido", "rayo", ""], generar_video: ["Generar vídeo", "film", "prim"],
+    const m = { generar_guion: ["Generar guion y voz", "chispa", "prim"], generar_texto: ["Solo el guion", "pluma", ""], generar_todo: ["Todo seguido", "rayo", ""], generar_video: ["Generar vídeo", "film", "prim"],
       reanudar: [d.estado === "sin_cupo" ? "Reintentar ahora" : "Reanudar", "play", "prim"], detener: ["Detener", "stop", "peligro"], quitar_cola: ["Sacar de la cola", "x", ""],
       borrar: ["Borrar", "papelera", "fant"], duplicar: ["Duplicar", "duplicar", ""] }[a];
     return m ? `<button class="btn peq ${m[2]}" data-a="${a}" title="${m[0]}">${ico(m[1])}<span>${m[0]}</span></button>` : "";
@@ -1849,11 +1886,11 @@ const ICONO_PASO = { historia: "pluma", voz: "mic", animacion: "cubo", sonido: "
 function pintaPasos(d) {
   const el = $("#detPasos"); if (!el) return;
   const pasos = d.pasos || [];
-  const forma = pasos.map((p) => p.clave).join() + "|" + (d.revisa ? 1 : 0);
+  const forma = pasos.map((p) => p.clave).join() + "|" + (d.revisa || "");
   if (el.dataset.forma !== forma) {
     el.dataset.forma = forma;
     el.innerHTML = pasos.map((p) => `<div class="paso-fila" data-paso="${p.clave}"><span class="pn">${ico(ICONO_PASO[p.clave] || "rayo")}<b>${esc(p.nombre)}</b></span>
-      <span class="pb"><i></i></span><span class="pt num"></span></div>${p.clave === "voz" && d.revisa ? `<div class="paso-rev">${ico("editar")}<span>Aquí revisas el guion</span></div>` : ""}`).join("");
+      <span class="pb"><i></i></span><span class="pt num"></span></div>${d.revisa && p.clave === (d.revisa === "texto" ? "historia" : "voz") ? `<div class="paso-rev">${ico("editar")}<span>Aquí revisas el guion</span></div>` : ""}`).join("");
   }
   const vivo = CORRIENDO.includes(d.estado) && d.estado !== "atascado";
   pasos.forEach((p) => {
@@ -1882,7 +1919,7 @@ function pintaPestanas() {
   const d = S.detalle, barra = $("#detPest"), cont = $("#detPaneles"); if (!d || !barra) return;
   const pes = pestanas(d);
   if (!pes.some(([k]) => k === S.pestana)) S.pestana = "progreso";
-  const forma = pes.map(([k]) => k).join() + (d.editable ? "|e" : "");
+  const forma = pes.map(([k, t]) => k + t).join() + (d.editable ? "|e" : "");
   if (barra.dataset.forma !== forma) {
     barra.dataset.forma = forma;
     barra.innerHTML = pes.map(([k, t]) => `<button role="tab" data-p="${k}">${t}${k === "guion" && d.editable ? " ✎" : ""}</button>`).join("");
@@ -1940,7 +1977,7 @@ function htmlProgreso(d) {
         <span class="t">${p.estado === "hecha" ? `${ico("check")}${p.real != null ? durCorta(p.real) : "hecho"}` : p.estado === "en_curso" ? `${Math.round(p.fraccion * 100)} %` : p.falta != null ? `≈ ${durCorta(p.falta)}` : ""}</span></header>
       <ul class="partes">${p.partes.map(parte).join("")}</ul>
       ${ahora ? `<p class="ahora-p"><span class="giro"></span><span>${esc(d.ahora)}</span></p>` : ""}
-      ${p.clave === "voz" && d.revisa ? `<div class="revision">${ico("editar")} Aquí revisas el guion</div>` : ""}</section>`;
+      ${d.revisa && p.clave === (d.revisa === "texto" ? "historia" : "voz") ? `<div class="revision">${ico("editar")} Aquí revisas el guion</div>` : ""}</section>`;
   };
   const largos = ["animacion", "revision"], pasos = d.pasos || [];
   return `<div class="pasos-det"><div>${pasos.filter((p) => !largos.includes(p.clave)).map(tarjeta).join("")}</div>
@@ -1984,6 +2021,14 @@ function htmlReparto(d, texto, elegidas = {}, ocupado = false) {
       ${htmlOir(d.idioma, v)}<select class="entrada" data-gv="${esc(k)}" aria-label="Voz de ${esc(nombre(k))}" ${ocupado ? "disabled" : ""}><option value="">${esc(x ? nombreVoz(x.voz) : ya ? "La de ahora" : "Automática")}</option>${ops}</select></li>`;
   }).join("");
 }
+const textoGrabar = (d) => (d.archivos.voz ? "Guardar y regrabar voz" : "Guardar y grabar voz");
+// guarda el guion escrito a mano (y las voces elegidas) sin grabar nada
+async function guardaTexto(n) {
+  const t = $("#guionTxt").value, hay = hablanEn(t);
+  const voces = Object.fromEntries($$("#gvReparto [data-gv]").filter((s) => s.value && hay[s.dataset.gv]).map((s) => [s.dataset.gv, s.value]));
+  await api(`/api/videos/${n}/guion`, { texto: t, grabar: false, ...(Object.keys(hay).length ? { voces } : {}) });
+  S.guionSucio = false;
+}
 function htmlGuion(d) {
   const tope = d.encargo?.duracion_max || 59.5, vi = d.voz_info || {};
   const voces = S.ini.voces?.[d.idioma] || [];
@@ -1998,7 +2043,8 @@ function htmlGuion(d) {
     <div class="guion-pie"><div class="medidor" id="medidor">${medidor(d.guion, tope)}</div>
       <div class="vbotones">
         <select class="entrada" id="vozSel" aria-label="Voz" ${ocupado ? "disabled" : ""} ${reparto ? "hidden" : ""}><option value="">Voz: ${esc(nombreVoz(vi.voz || voces[0]) || "automática")}</option>${voces.filter((v) => v !== vi.voz).map((v) => `<option value="${esc(v)}">Cambiar a ${esc(nombreVoz(v))}</option>`).join("")}</select>
-        <button class="btn prim" id="grabar" ${ocupado ? "disabled" : ""} title="≈ ${usd((d.guion || "").length * (S.costes?.cartesia?.precio || 5) / Math.max(1, S.costes?.cartesia?.creditos || 100000), 3)} por toma">${ocupado ? `<span class="giro"></span>Grabando…` : `${ico("mic")}Guardar y regrabar voz`}</button>
+        ${d.archivos.voz || ocupado ? "" : `<button class="btn" id="guardaTxt" title="Guarda el guion sin grabar la voz: no gasta">${ico("check")}Guardar texto</button>`}
+        <button class="btn prim" id="grabar" ${ocupado ? "disabled" : ""} title="≈ ${usd((d.guion || "").length * (S.costes?.cartesia?.precio || 5) / Math.max(1, S.costes?.cartesia?.creditos || 100000), 3)} por toma">${ocupado ? `<span class="giro"></span>Grabando…` : `${ico("mic")}${textoGrabar(d)}`}</button>
       </div></div></div>`;
 }
 function enchufaGuion(d) {
@@ -2017,6 +2063,12 @@ function enchufaGuion(d) {
     if (e.target.value) elegidas[k] = e.target.value; else delete elegidas[k];
     sucio(); pintaReparto(); $(`[data-gv="${k}"]`, lista)?.focus();
   };
+  const gt = $("#guardaTxt");
+  if (gt) gt.onclick = async () => {
+    gt.disabled = true;
+    try { await guardaTexto(d.nombre); tostada("Guion guardado", "done"); await cargaDetalle(false); } catch (e) { tostada(esc(e.message), "err"); }
+    if (gt.isConnected) gt.disabled = false;
+  };
   $("#grabar").onclick = async () => {
     const b = $("#grabar");
     b.disabled = true; b.innerHTML = `<span class="giro"></span>Grabando…`;
@@ -2026,7 +2078,7 @@ function enchufaGuion(d) {
       S.guionSucio = false;
       tostada("Grabando la voz", "run");
       setTimeout(() => cargaDetalle(false), 1500);
-    } catch (e) { tostada(e.message, "err"); b.disabled = false; b.innerHTML = `${ico("mic")}Guardar y regrabar voz`; }
+    } catch (e) { tostada(e.message, "err"); b.disabled = false; b.innerHTML = `${ico("mic")}${textoGrabar(d)}`; }
   };
 }
 function actualizaGuion(d) {

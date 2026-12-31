@@ -68,7 +68,7 @@ LENTOS = ("es-419", "es-MX", "es-AR", "es-CO", "es-CL", "es-PE", "es-VE", "es-US
 # (herramientas/voces.py). En «diálogo con narrador», la 1.ª de las elegidas es la del narrador.
 MODOS_VOCES = {
     "narrador": {"nombre": "Narrador", "lema": "Una sola voz cuenta la historia"},
-    "dialogo": {"nombre": "Diálogo", "lema": "Los personajes hablan entre ellos, sin narrador"},
+    "dialogo": {"nombre": "Diálogo", "lema": "Los personajes actúan la escena y hablan entre ellos, sin narrador"},
     "dialogo_narrador": {"nombre": "Diálogo con narrador", "lema": "Un narrador cuenta y los personajes hablan"},
 }
 # El estilo de la imagen (plan de trabajo, docs/PLAN-DE-TRABAJO.md: F5 y F6). `disponible: False` lo enseña en el panel como

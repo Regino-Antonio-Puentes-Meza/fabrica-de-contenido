@@ -55,7 +55,8 @@ def video(nombre: str, **encargo) -> Path:
     (v / "sesiones.jsonl").write_text(json.dumps({"sesion": 1, "minutos": 40.5, "coste_api_usd": 30.2}) + "\n" +
                                       json.dumps({"sesion": 2, "minutos": 10, "coste_api_usd": 5}) + "\n", encoding="utf-8")
     (v / "critica-imagen.json").write_text(json.dumps({"veredicto": "sale", "notas": {"a": 8, "b": 6}}), encoding="utf-8")
-    (v / "renders" / f"{nombre}.mp4").write_bytes(b"x")
+    # un máster de verdad, aunque de un segundo: con uno roto el vídeo no cuenta como terminado (entrega.py)
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "color=s=1080x1920:r=30", "-frames:v", "30", "-preset", "ultrafast", str(v / "renders" / f"{nombre}.mp4")], check=True)
     return v
 
 

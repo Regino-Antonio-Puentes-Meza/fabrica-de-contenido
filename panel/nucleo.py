@@ -111,6 +111,7 @@ AJUSTES_DEFECTO = {
     "cartesia": {"plan": "auto"},
     "vast": {"aviso_saldo": 1.0},
     "produccion": {"paralelo": 3, "tope_cupo": 92, "modelo": "claude-opus-5-5", "esfuerzo": "high", "idioma": "es-ES", "voces": {}, "revisar": False,
+                   "revisar_voz": True,                # al revisar el guion: con la voz grabada, o solo el texto (no gasta en Cartesia)
                    "reanudar_solo": True, "max_min": 300},
     "onboarding": {"hecho": False},
 }

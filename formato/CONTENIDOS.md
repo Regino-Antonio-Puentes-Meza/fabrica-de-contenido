@@ -86,6 +86,39 @@ descripción **manda** sobre esta guía y sobre la estructura de la historia de 
 de arriba (lo que vale para todos) y con el tipo que más se le parezca. Si pide algo que rompe una regla de la casa (que
 algo sea verdad, no copiar), la regla de la casa gana, y se dice en el `INFORME.md`.
 
+## Un diálogo se actúa, no se narra
+
+Con `dialogo`, el vídeo es **una escena**: gente en un sitio, a la que le está pasando algo, hablándose. Lo que no vale (el dueño,
+30-12-2026) es la historia de siempre, contada en tercera persona y repartida entre dos voces.
+
+| Narrado (no vale) | Actuado |
+|---|---|
+| `[ANA]` En 1925, un hombre vendió la Torre Eiffel a un chatarrero. | `[VICTOR]` Siete mil toneladas de hierro. Son suyas si firma hoy. |
+| `[LUIS]` Verás, no era suya: se hizo pasar por funcionario. | `[CHATARRERO]` ¿Y por qué me cita en un hotel, y no en el ministerio? |
+| `[ANA]` El chatarrero sospechó, pero pagó igual. | `[VICTOR]` Baje la voz. Con mi sueldo, uno espera… un detalle. |
+|  | `[CHATARRERO]` Ah. Un soborno. Entonces sí es usted del Gobierno. |
+
+- **La viven quienes la vivieron.** Hablan el ladrón y su víctima, no dos amigos que comentan el caso. Si hace falta saltar en el
+  tiempo, se cambia de sitio y la primera frase lo deja claro.
+- **Cada uno quiere algo, y chocan.** Antes de escribir, apunta en `guion.md` qué quiere cada personaje y quién se sale con la suya.
+- **Cada frase contesta a la anterior**: la niega, la esquiva, se burla, pregunta. Si se puede quitar la de en medio sin que se note, no era un diálogo.
+- **Presente, «yo» y «tú».** Nadie describe lo que ya se ve ni cuenta su vida a quien la conoce. Nada de «Verás,» a la cámara.
+- **Los datos entran porque alguien los necesita**: quien no sabe pregunta, quien duda pide pruebas, uno lee un cartel o un periódico.
+- **Frases cortas**: casi todas de 1 a 15 palabras, y alguna de una sola. Nadie dice más de 40 seguidas. En 200 palabras, de 14 a 25 intervenciones.
+- **Hacen algo mientras hablan**, y se ve: en `guion.md`, al lado de cada línea, qué hace quien la dice. Al guion no van acotaciones.
+- **Cada uno habla a su manera**: por su edad, su oficio, su carácter y el sitio de donde es. Tapando las etiquetas se tiene que saber quién habla.
+
+La estructura es la misma (biblia § 3.3), dicha por ellos: el **gancho** es la primera frase, en mitad del acto absurdo y dirigida a
+otro; la **burla** y la **escalada** son la pelea; la **pregunta** la hace quien no entiende; el **mecanismo** se lo enseña quien sabe
+a quien no, con las manos y con su comparación; y el **remate** es la última réplica.
+
+**La prueba**: lee cada línea como si fuera la voz de un documental. Si funciona, está narrada: se reescribe.
+
+**La verdad vale igual.** Las palabras son inventadas (es una recreación), pero los hechos, las cifras y quién hizo qué tienen fuente. A
+una persona real no se le hace decir nada que la deje peor que lo probado.
+
+Con `dialogo_narrador`, el narrador sitúa y une con frases cortas; lo que pasa entre los personajes se actúa igual.
+
 ## Varios personajes con voz propia
 
 Por defecto el vídeo lleva **un solo narrador** (§ 3 de la biblia). Quién habla lo elige quien encarga, en el Estudio o en el
@@ -95,7 +128,7 @@ al que no tenga se le busca la que mejor le va.
 | `modo` | Quién habla | Cómo se escribe |
 |---|---|---|
 | `narrador` | Una voz cuenta la historia (lo de siempre) | Sin etiquetas |
-| `dialogo` | Los personajes, entre ellos, sin narrador | Cada línea con su `[PERSONAJE]`; ninguna `[NARRADOR]` |
+| `dialogo` | Los personajes, que actúan la escena entre ellos, sin narrador | Cada línea con su `[PERSONAJE]`; ninguna `[NARRADOR]` |
 | `dialogo_narrador` | Un narrador cuenta y los personajes hablan | `[NARRADOR]` y los personajes; el narrador, no más de 6 de cada 10 palabras |
 
 En un diálogo:
@@ -111,14 +144,16 @@ En un diálogo:
   ```json
   {
     "lucia":  {"sexo": "mujer",  "edad": "joven", "papel": "la hija que no se fía", "caracter": "curiosa y mandona"},
-    "abuelo": {"sexo": "hombre", "edad": "mayor", "papel": "el que lo vio todo",    "caracter": "gruñón"}
+    "abuelo": {"sexo": "hombre", "edad": "mayor", "papel": "el que lo vio todo",    "caracter": "gruñón", "acento": "es-MX"}
   }
   ```
 
+  `acento`, solo si es de otro sitio que los demás: uno del idioma del vídeo (`python herramientas/idiomas.py`), y se le busca una voz de
+  allí. Lo pide la historia (un vendedor mexicano en Madrid), no el chiste: es de dónde es, no una burla. Sus frases, con sus palabras.
   `sexo`: mujer, hombre o ninguno (un robot, un objeto). `edad`: niño, joven, adulto, mayor o sus años. De un personaje
   principal (Key, Regi…) basta el `papel`: lo demás está en su ficha.
 - **Qué voz le toca** (`herramientas/voces.py`), por este orden: la pedida para el vídeo; la suya, si es un principal; la que ya
-  tuvo en ese vídeo; y si no, una del catálogo de Cartesia por acento, sexo, edad, papel y lo bien que dialoga, sin repetir la de
+  tuvo en ese vídeo; y si no, una del catálogo de Cartesia por acento (el suyo, si es de otro sitio), sexo, edad, papel y lo bien que dialoga, sin repetir la de
   otro. `voz.json` dice cuál lleva cada uno y por qué. `python herramientas/voz.py V --solo-reparto` lo enseña antes de grabar.
 - `python herramientas/voz.py V --idioma es-MX` pide a Cartesia una intervención por voz, las junta y escribe de quién es
   cada palabra (`quien`, en `voz/palabras.json`) y cada turno (`voz/turnos.json`).

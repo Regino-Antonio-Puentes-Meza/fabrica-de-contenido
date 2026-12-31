@@ -2,7 +2,7 @@
 `formato/BIBLIA.md` (§ 3.1, la historia que vale, y § 3.2, el gancho). Se lee de ahí en cada llamada: si cambia la biblia,
 cambia el generador.
 
-Una llamada corta al CLI (`claude -p`), sin herramientas, sin MCP y sin guardar la sesión, en una carpeta vacía (que no cargue
+Una llamada corta al CLI (`claude -p`), sin herramientas (menos «Actualidad» y «Tendencias virales», que buscan en internet), sin MCP y sin guardar la sesión, en una carpeta vacía (que no cargue
 ningún CLAUDE.md), con la cuenta y el modelo que usa el panel. Lo que cuesta se apunta en `datos/ideas.jsonl`.
 
 **Que no se repitan** (el dueño, 21-11-2026: de unos veinte vídeos de prueba, dos contaban el mismo cohete, con el mismo
@@ -17,6 +17,9 @@ guion casi frase a frase). La receta no se toca (es el formato que funciona); lo
 - **Memoria.** Cada idea se guarda con su ficha (protagonista, suceso y mecanismo) en `datos/ideas.jsonl`, y con los vídeos
   que hay (y los de la papelera) forma la lista de «ya hechas» que lee el modelo. Además se comprueba aquí, sin modelo: si
   la idea nueva lleva el mismo protagonista o el mismo suceso que una anterior, se pide otra (una vez).
+
+**Si hay algo escrito en la caja, manda eso** (el dueño, 30-12-2026): la idea sale de ese texto y la categoría elegida solo dice
+con qué mirada se cuenta. Entonces no se saca tema ni empujón de las barajas. Con la caja vacía, sale de la categoría.
 """
 from __future__ import annotations
 
@@ -36,8 +39,10 @@ BIBLIA = RAIZ / "formato" / "BIBLIA.md"
 REGISTRO = DATOS / "ideas.jsonl"
 BARAJAS = DATOS / "ideas-barajas.json"
 SEGUNDOS = 180                    # lo que se espera a una respuesta (lo normal son de 30 a 60 s; alguna se va a más de 2 min)
+SEGUNDOS_RED = 270                # la misma espera cuando además busca en internet
 TOPE_TOTAL = 285                  # con el segundo intento incluido: el proxy del panel corta una petición a los 300 s
 CANDIDATAS = 6                    # las que apunta el modelo antes de desarrollar una
+TOPE_TEXTO = 3000                 # lo que se lee de lo escrito en la caja
 
 # clave → (nombre, emoji, de qué va, lo que se lleva quien lo ve, temas entre los que se reparte)
 # El formato es siempre el mismo (una historia real con un giro: es lo que funciona), pero cada nicho es un canal distinto: la
@@ -46,6 +51,92 @@ CANDIDATAS = 6                    # las que apunta el modelo antes de desarrolla
 # Los temas son finos a propósito: con «los cohetes» a secas, la historia era siempre la misma; con unos veinte por nicho hay
 # de dónde sacar antes de volver a pasar por el mismo sitio.
 NICHOS = {
+    # lo de ahora: estas dos miran internet antes de proponer (CON_RED)
+    "actualidad": ("Actualidad", "📰", "lo que está pasando estas semanas en el mundo, contado por el lado que casi nadie explica",
+                   "por qué pasa de verdad algo de lo que todo el mundo habla estos días",
+                   ["una noticia de tecnología", "una noticia de ciencia o de medicina", "una noticia de economía o de precios",
+                    "un récord que se acaba de batir", "una ley nueva que sorprende", "un juicio o una sentencia curiosa",
+                    "un lanzamiento que no salió como esperaban", "una empresa que ha cambiado de rumbo", "una noticia de deporte",
+                    "un hallazgo arqueológico o histórico reciente", "algo que pasa en el cielo o en el espacio estos días",
+                    "un fenómeno del clima y su porqué", "un invento recién presentado", "una noticia de animales o de naturaleza",
+                    "un cambio en una aplicación que usa todo el mundo", "una ciudad que ha probado algo raro", "una noticia de transporte",
+                    "un producto que se ha agotado o que ha subido de precio", "una noticia pequeña de un pueblo con una idea grande detrás",
+                    "una fecha o un aniversario de estos días y lo que pasó entonces"]),
+    "viral": ("Tendencias virales", "🔥", "lo que se está compartiendo ahora en redes: vídeos, retos, memes, debates y modas",
+              "qué hay detrás de algo que ha visto pasar por su pantalla y por qué engancha",
+              ["un vídeo que ha dado la vuelta al mundo", "un reto de moda y lo que le hace al cuerpo o a la cabeza", "un meme y de dónde salió",
+               "una frase o un audio que repite todo el mundo", "un producto que se ha hecho viral", "una receta viral y su truco",
+               "un truco de casa que circula y si funciona de verdad", "un debate que ha partido internet en dos", "un baile o una canción de moda",
+               "un gesto amable que se hizo viral", "un error en directo que se hizo viral", "una moda de ropa o de belleza y su origen",
+               "un bulo que se compartió muchísimo y cómo se desmontó", "un animal famoso en internet", "un lugar que se llenó de gente por un vídeo",
+               "un desconocido que se hizo famoso de un día para otro", "una ilusión óptica o un acertijo que circula", "una marca que contestó con gracia",
+               "un coleccionable por el que la gente hace cola", "una historia contada en un hilo que resultó ser verdad"]),
+    "ia": ("Inteligencia artificial", "🤖", "inteligencia artificial, robots y lo que cambian en la vida de la gente",
+           "cómo funciona o cómo falla la inteligencia artificial, para usarla sin que le engañe",
+           ["cuando la IA se inventa las cosas", "los sesgos que aprende de los datos", "máquinas que ganaron a un campeón", "voces y caras clonadas",
+            "robots en fábricas y almacenes", "coches que conducen solos", "la IA en la medicina", "los primeros programas que conversaban",
+            "arte, música y derechos de autor", "trabajos que cambiaron por una máquina", "experimentos en los que la IA hizo trampas",
+            "gente que se fio demasiado de un programa", "traducir y entender idiomas", "reconocer caras y equivocarse", "la IA en la guerra y la vigilancia",
+            "descubrimientos hechos con IA", "cuánta energía y agua gasta", "timos hechos con IA", "gente que se encariñó con una máquina",
+            "cómo se entrena un modelo y quién etiqueta los datos", "la IA en la escuela y en los exámenes"]),
+    "redes": ("Redes e internet", "📱", "cultura de internet, creadores, algoritmos y vida en línea",
+              "cómo le influye una aplicación y qué puede hacer con eso",
+              ["cómo decide un algoritmo lo que ves", "el origen de un meme histórico", "un creador que lo ganó o lo perdió todo", "bulos que creyeron millones",
+               "la economía de la atención", "comunidades raras de internet", "el primer vídeo, el primer correo, la primera foto", "seguidores y reseñas falsas",
+               "privacidad y rastros que dejas", "un error que tumbó medio internet", "campañas virales que salieron mal", "misterios resueltos por desconocidos en línea",
+               "diseños hechos para que no pares", "ciberacoso y cómo se frenó", "aplicaciones que murieron de éxito", "la vida de los moderadores",
+               "subastas y ventas absurdas en línea", "enciclopedias y proyectos hechos entre todos", "nombres de dominio que valieron una fortuna",
+               "bromas de internet que se fueron de las manos", "el botón, el sonido o el icono que cambió una aplicación"]),
+    "famosos": ("Cine, música y famosos", "🎬", "cine, series, música y gente famosa, con lo que pasó detrás",
+                "el truco del oficio o la decisión que hay detrás de algo que ya ha visto u oído",
+                ["un rodaje que salió mal y acabó bien", "un efecto especial hecho con cosas de casa", "un papel que otro rechazó", "una canción escrita en minutos",
+                 "un plagio que acabó en juicio", "un sonido famoso y cómo se grabó", "una escena improvisada", "un contrato que salió carísimo",
+                 "una película que nadie quería hacer", "un doblador o un doble sin crédito", "un concierto que casi no se da", "un disfraz o un maquillaje imposible",
+                 "un final que se cambió a última hora", "un famoso antes de serlo", "una serie salvada por sus seguidores", "una estafa en el mundo del espectáculo",
+                 "un error que se quedó en la película", "una campaña de publicidad de cine genial", "un instrumento o un aparato que cambió la música",
+                 "una cantante o un actor que se plantó ante su industria", "las bandas sonoras y lo que te hacen sentir"]),
+    "videojuegos": ("Videojuegos", "🎮", "videojuegos, quienes los hacen y quienes los juegan",
+                    "la idea de diseño o de psicología con la que un juego le engancha",
+                    ["un fallo que se volvió parte del juego", "un récord que parecía imposible", "un juego hecho por una sola persona", "economías dentro de un juego",
+                     "trampas y tramposos célebres", "el origen de un personaje", "música hecha con tres sonidos", "un juego que enterró a su empresa",
+                     "cajas de premios y azar", "torneos y equipos", "secretos escondidos que tardaron años en salir", "consolas que fracasaron",
+                     "cómo engaña un juego para que parezca justo", "epidemias y guerras virtuales estudiadas por científicos", "juegos que curan o enseñan",
+                     "la dificultad y por qué no lo dejas", "jugadores que pasaron al mundo real lo aprendido", "pleitos entre compañías", "rescatar juegos perdidos",
+                     "máquinas recreativas", "un truco de programación para que cupiera"]),
+    "negocios": ("Negocios y marcas", "💼", "empresas, marcas, emprendedores y publicidad",
+                 "una estrategia de negocio que puede reconocer la próxima vez que compre o venda",
+                 ["una marca que nació de un fracaso", "un error que costó millones", "un cambio de nombre o de logo", "una guerra entre dos marcas",
+                  "un precio puesto a propósito", "una oferta que arruinó a quien la hizo", "un empleado con una idea que nadie escuchó", "una empresa que rechazó comprar a su futuro rival",
+                  "un anuncio que cambió un producto", "la escasez fingida", "una tienda pequeña que ganó a una grande", "regalar una cosa para vender otra",
+                  "copias e imitaciones", "un producto retirado que la gente pidió de vuelta", "la distribución: llegar antes que nadie", "franquicias y contratos",
+                  "una quiebra que se veía venir", "negocios raros que funcionan", "el diseño de una tienda", "un cliente enfadado que cambió una empresa",
+                  "vender lo que otros tiraban"]),
+    "misterios": ("Misterios", "👁️", "misterios reales y la explicación que tienen (o lo que falta por saber)",
+                  "cómo se resuelve un misterio con pruebas, y a no tragarse la primera explicación",
+                  ["una desaparición resuelta años después", "un sonido que nadie sabía de dónde salía", "un manuscrito o un código sin descifrar", "un barco o un avión encontrado",
+                   "luces en el cielo con explicación", "un pueblo con algo raro", "una casa encantada y su causa física", "un objeto fuera de su época",
+                   "una señal del espacio", "una enfermedad que nadie entendía", "un impostor", "un animal que nadie creía que existiera", "un tesoro buscado durante siglos",
+                   "una estatua o un dibujo gigante", "un experimento secreto que salió a la luz", "coincidencias y probabilidad", "un cuadro con algo escondido",
+                   "piedras que se mueven y otros fenómenos raros", "un mensaje en una botella", "una leyenda urbana con un origen real"]),
+    "relaciones": ("Amor y relaciones", "❤️", "pareja, amistad, familia y cómo nos tratamos",
+                   "algo que puede probar esta semana con la gente que quiere",
+                   ["la primera cita y lo que nos atrae", "discutir bien y discutir mal", "los celos", "las rupturas y cómo se pasan", "la amistad y cuánto cuesta hacerla",
+                    "la soledad", "los hermanos", "las suegras y la familia política", "mentiras piadosas", "el lenguaje del cuerpo", "pedir perdón",
+                    "las aplicaciones de citas", "relaciones a distancia", "experimentos sobre el amor", "bodas y costumbres raras", "la confianza y cómo se rompe",
+                    "escuchar de verdad", "poner límites", "parejas famosas de la ciencia o de la historia", "el contacto y los abrazos", "convivir y repartirse la casa"]),
+    "comida": ("Comida", "🍔", "comida, cocina y lo que hay detrás de lo que comemos",
+               "por qué algo que come sabe, dura o engancha como lo hace",
+               ["un plato que nació por accidente", "un ingrediente que valió como el oro", "la comida rápida y sus trucos", "los envases y las fechas",
+                "el picante", "el azúcar y la sal", "el café", "el chocolate", "el pan", "los quesos y los mohos", "comida para astronautas y soldados",
+                "fraudes con la comida", "restaurantes raros", "una guerra o una revuelta por comida", "el olfato y el sabor", "los helados y el frío",
+                "bebidas famosas y su receta secreta", "comidas prohibidas", "la comida callejera", "un cocinero que rompió las reglas", "colores y nombres que cambian el sabor"]),
+    "mundo": ("Países y costumbres", "🌍", "países, ciudades, costumbres, idiomas y fronteras",
+              "por qué en otro sitio se hace al revés que en el suyo, y que tiene su lógica",
+              ["una frontera absurda", "una ley rara que tiene sentido", "una ciudad construida donde no se podía", "una costumbre que sorprende al de fuera",
+               "un idioma con algo único", "un país que cambió de lado o de hora", "una isla con dos dueños", "fiestas que parecen peligrosas", "transportes imposibles",
+               "cómo se saluda y qué significa", "supersticiones y números", "un pueblo que vive bajo tierra o sobre el agua", "la basura y cómo la resuelven",
+               "colegios distintos", "el país más pequeño y otros récords", "mapas que mienten", "banderas e himnos con historia", "malentendidos entre culturas",
+               "casas adaptadas a su clima", "un sitio abandonado y por qué", "colas, propinas y normas que nadie te explica"]),
     "finanzas": ("Finanzas", "💰", "finanzas personales, ahorro, inversión, bolsa y economía",
                  "una idea de finanzas que pueda aplicar a su propio dinero, entendida gracias a la historia",
                  ["el interés compuesto y empezar pronto", "la inflación y lo que le hace al dinero parado",
@@ -164,7 +255,10 @@ ANGULOS = ["de antes de 1900", "de la primera mitad del siglo XX", "de los años
            "que pasó en el mar, en una mina, en una fábrica o en el campo"]
 # y, en los nichos donde cabe una historia antigua, las épocas de siempre
 ANGULOS_ANTIGUOS = ["de la Antigüedad", "de la Edad Media", "de los siglos XVI a XVIII", "del siglo XIX"]
-CON_PASADO = {"finanzas", "ciencia", "historia", "salud", "crimen", "inventos", "guerra"}
+# las que miran internet: lo de estas semanas no lo sabe el modelo de memoria (el dueño, 30-12-2026: «ideas actuales y virales»)
+CON_RED = {"actualidad", "viral"}
+DE_AHORA = CON_RED | {"ia", "redes", "videojuegos"}      # aquí no pega una historia de hace un siglo
+CON_PASADO = {"misterios", "comida", "mundo", "finanzas", "ciencia", "historia", "salud", "crimen", "inventos", "guerra"}
 
 _cerrojo = threading.Semaphore(4)          # cuatro a la vez; las demás esperan su turno (cada una es un CLI de Claude)
 _cerrojo_barajas = threading.Lock()
@@ -210,6 +304,8 @@ def _saca(baraja: str, cartas: list[str]) -> str:
 
 
 def _angulos(nicho: str) -> list[str]:
+    if nicho in DE_AHORA:                          # sin las épocas, que van las cuatro primeras
+        return ANGULOS[4:]
     return ANGULOS + (ANGULOS_ANTIGUOS if nicho in CON_PASADO else [])
 
 
@@ -311,6 +407,14 @@ def _repite(ficha: dict, hist: list[dict]) -> dict | None:
     return None
 
 
+def _lo_pide(ficha: dict, texto: str) -> bool:
+    """¿Es justo la historia que nombra lo escrito en la caja? Entonces no es una repetición: se ha pedido esa."""
+    if _apellidos(ficha.get("protagonista") or "") & set(_norma(texto).split()):
+        return True
+    suceso = _palabras(ficha.get("suceso") or "")
+    return bool(suceso) and len(suceso & _palabras(texto)) / len(suceso) >= 0.5
+
+
 def de_videos(carpetas: list[Path] | None = None) -> list[str]:
     """Lo que cuentan los vídeos de esta instalación, también los de la papelera (si se borró, no se quiere otra vez): la idea
     del encargo o, si se hizo con solo un nicho o un enlace, el principio de su guion."""
@@ -332,14 +436,39 @@ def de_videos(carpetas: list[Path] | None = None) -> list[str]:
 
 # ------------------------------------------------------------------------------------------------ el encargo
 
-def _prompt(nicho: str, idioma: str, hist: list[dict], tema: str, angulo: str, numero: int, repetida: dict | None = None) -> str:
-    nombre, _, deque, se_lleva, _temas = NICHOS[nicho]
+def _prompt(nicho: str, idioma: str, hist: list[dict], tema: str, angulo: str, numero: int, repetida: dict | None = None,
+            texto: str = "") -> str:
+    """Con `texto` (lo escrito en la caja), la historia sale de ahí, y `nicho` puede ir vacío («Sorpréndeme»: sin categoría)."""
     lengua = IDIOMAS.get(idioma, {}).get("guion") or "español de España"
     otra_vez = ""
     if repetida:
         otra_vez = (f"\nLa que acabas de proponer ({repetida.get('protagonista') or 'esa'}: {repetida.get('suceso') or ''}) "
-                    "ya está hecha: tiene que ser otra historia, con otro protagonista.\n")
-    return f"""Propón UNA idea para un short animado narrado de unos 55 segundos para un canal de «{nombre}» ({deque}).
+                    "ya está hecha: tiene que ser otra historia, con otro protagonista"
+                    + (", que siga saliendo de lo que ha escrito quien encarga" if texto else "") + ".\n")
+    nombre, _, deque, se_lleva, _temas = NICHOS.get(nicho) or ("", "", "", "", [])
+    canal = f" para un canal de «{nombre}» ({deque})" if nombre else ""
+    if texto:
+        mirada = (f"""
+La categoría elegida es «{nombre}»: cuéntalo con esa mirada, para que quien lo vea se lleve {se_lleva}. Si lo escrito y la
+categoría no casan, manda lo escrito.
+""" if nombre else "")
+        encargo = f"""Propón UNA idea para un short animado narrado de unos 55 segundos{canal}, a partir de lo que ha
+escrito quien lo encarga:
+
+<escrito>
+{texto}
+</escrito>
+
+Lo que manda es lo escrito: la idea tiene que tratar de eso, y quien lo lea tiene que reconocer lo que pidió. Respeta los
+datos, el enfoque y las condiciones que dé. Si es un tema o una pregunta, busca historias reales que lo enseñen; el mecanismo
+que explica la historia (el punto 3 de la receta) tiene que ser precisamente eso. Si ya cuenta una historia concreta, es esa:
+desarróllala, corrige lo que no sea verdad y no la cambies por otra. Si lleva un enlace, no puedes abrirlo: no supongas lo que dice.
+{mirada}"""
+        cuales = f"""Las {CANDIDATAS} tienen que salir de lo escrito y cumplir las
+   cuatro cosas de la receta. (Si lo escrito ya es una historia concreta, apunta solo esa y desarróllala.)"""
+        roza, salvo = "que se aparta de lo escrito", " (salvo que lo escrito pida justo esa)"
+    else:
+        encargo = f"""Propón UNA idea para un short animado narrado de unos 55 segundos{canal}.
 
 Lo que manda es el canal: quien lo vea tiene que llevarse {se_lleva}. La historia es el vehículo, no el tema: si solo roza
 el nicho (pasa por allí, pero al acabar no se ha aprendido nada de «{nombre}»), no vale; busca otra. El mecanismo que
@@ -347,22 +476,34 @@ explica la historia (el punto 3 de la receta) tiene que ser precisamente esa ide
 
 Para repartir los temas, hoy toca «{tema}»: busca historias reales que lo enseñen. Si no encuentras buenas de ese tema,
 otras del mismo canal. Si te sirve, que sea una historia {angulo}; si no, de donde encaje.
+"""
+        cuales = f"""Las {CANDIDATAS} tienen que cumplir las
+   cuatro cosas de la receta."""
+        roza, salvo = "que solo roza el canal", ""
+    sabida = "poco conocida para el gran público"
+    if nicho in CON_RED:
+        sabida = "de lo que se está hablando ahora, contada por el lado que casi nadie sabe"
+        encargo += f"""
+Hoy es {time.strftime('%d-%m-%Y')}. **Busca en internet antes de proponer** (de dos a cuatro búsquedas, no más): tiene que ser algo de las últimas
+semanas, visto en medios serios, y no de memoria. Si lo de ahora no da para una historia con la receta, une lo que está pasando
+con un caso real de antes que lo explique. Nada de rumores, de tragedias recientes, de menores ni de acusar a nadie de algo que no esté probado.
+"""
+    return f"""{encargo}
 
 La historia tiene que ser REAL y comprobable en fuentes públicas (nada inventado ni dudoso: si no estás seguro de quién lo
-hizo, dónde y cuándo, descártala), poco conocida para el gran público, y cumplir la receta del formato:
+hizo, dónde y cuándo, descártala), {sabida}, y cumplir la receta del formato:
 
 <receta>
 {_receta()}
 </receta>
 
-Estas ya están hechas. No repitas ninguna, ni otra con el mismo protagonista, el mismo suceso o el mismo mecanismo:
+Estas ya están hechas. No repitas ninguna, ni otra con el mismo protagonista, el mismo suceso o el mismo mecanismo{salvo}:
 {_hechas(hist, nicho)}
 {otra_vez}
 Cómo se elige, para que no salga siempre la primera que viene a la cabeza:
 1. Apunta {CANDIDATAS} candidatas distintas entre sí (otro protagonista y, si puede ser, otro país u otra época; no variantes de
-   la misma), una por línea y en menos de 15 palabras: quién, qué hizo, dónde y cuándo. Las {CANDIDATAS} tienen que cumplir las
-   cuatro cosas de la receta.
-2. Desarrolla la número {numero}. Si al escribirla ves que le falta alguna de las cuatro cosas, que solo roza el canal o que
+   la misma), una por línea y en menos de 15 palabras: quién, qué hizo, dónde y cuándo. {cuales}
+2. Desarrolla la número {numero}. Si al escribirla ves que le falta alguna de las cuatro cosas, {roza} o que
    no estás seguro de que sea verdad, pasa a la siguiente de la lista.
 
 Escribe en {lengua}. Devuelve exactamente estos tres bloques, con sus tres etiquetas tal cual, sin markdown y sin explicar
@@ -414,9 +555,10 @@ def _trocea(texto: str) -> tuple[str, dict, list[str]]:
     return limpia, datos, [c.strip() for c in cand if c.strip()]
 
 
-def _llama(claude: str, modelo: str, entorno: dict, prompt: str, limite: float = SEGUNDOS) -> tuple[str, dict]:
+def _llama(claude: str, modelo: str, entorno: dict, prompt: str, limite: float = SEGUNDOS, red: bool = False) -> tuple[str, dict]:
+    """`red`: con búsqueda en internet (y ninguna otra herramienta)."""
     with tempfile.TemporaryDirectory(prefix="fabrica-idea-") as vacia:
-        cmd = [claude, "-p", "--model", modelo, "--tools", "", "--strict-mcp-config", "--no-session-persistence",
+        cmd = [claude, "-p", "--model", modelo, *(["--tools", "WebSearch", "--allowedTools", "WebSearch"] if red else ["--tools", ""]), "--strict-mcp-config", "--no-session-persistence",
                "--output-format", "json",
                "--system-prompt", "Eres el guionista jefe de un canal de shorts animados que enseña con historias reales con "
                                   "un giro. Escribes ideas concretas, verdaderas, fáciles de dibujar y de las que se sale "
@@ -441,9 +583,13 @@ def _llama(claude: str, modelo: str, entorno: dict, prompt: str, limite: float =
 
 
 def genera(cuenta: Path | None, claude: str | None, entorno: dict, nicho: str, idioma: str, modelo: str,
-           evitar: list[str]) -> dict:
-    if nicho == "sorpresa" or nicho not in NICHOS:
-        nicho = _saca("nichos", list(NICHOS))
+           evitar: list[str], texto: str = "") -> dict:
+    """Una idea: de `texto` (lo escrito en la caja del Estudio) si lo hay; si no, del nicho."""
+    base = str(texto or "").strip()[:TOPE_TEXTO]
+    if base and not re.sub(r"https?://\S+", "", base).strip():
+        raise RuntimeError("Generar idea no abre enlaces: escribe de qué va, o pulsa Generar vídeo y lo leerá el director")
+    if nicho not in NICHOS:                        # «sorpresa»: con algo escrito no hace falta categoría; sin nada, la que toque
+        nicho = "" if base else _saca("nichos", list(NICHOS))
     if modelo not in MODELOS:
         modelo = next(iter(MODELOS))
     if not claude:
@@ -454,26 +600,30 @@ def genera(cuenta: Path | None, claude: str | None, entorno: dict, nicho: str, i
         raise RuntimeError("Hay muchas ideas pensándose a la vez: prueba otra vez en un momento")
     t0 = time.time()
     try:
-        tema = _saca("temas:" + nicho, NICHOS[nicho][4])
-        angulo = _saca("angulos:" + ("pasado" if nicho in CON_PASADO else "hoy"), _angulos(nicho))
+        tema = angulo = ""
+        if not base:
+            tema = _saca("temas:" + nicho, NICHOS[nicho][4])
+            angulo = _saca("angulos:" + ("pasado" if nicho in CON_PASADO else "hoy"), _angulos(nicho))
         numero = int(_saca("candidata", [str(i) for i in range(1, CANDIDATAS + 1)]))
         coste, repetida, intentos = 0.0, None, 0
         while True:
             intentos += 1
-            limite = SEGUNDOS if intentos == 1 else max(60.0, TOPE_TOTAL - (time.time() - t0))
-            texto, d = _llama(claude, modelo, entorno, _prompt(nicho, idioma, _historia(evitar), tema, angulo, numero, repetida),
-                              limite)
+            red = nicho in CON_RED
+            limite = (SEGUNDOS_RED if red else SEGUNDOS) if intentos == 1 else max(60.0, TOPE_TOTAL - (time.time() - t0))
+            respuesta, d = _llama(claude, modelo, entorno,
+                                  _prompt(nicho, idioma, _historia(evitar), tema, angulo, numero, repetida, base), limite, **({"red": True} if red else {}))
             coste += float(d.get("total_cost_usd") or 0)
-            idea, ficha, _candidatas = _trocea(texto)
+            idea, ficha, _candidatas = _trocea(respuesta)
             if not idea:
                 raise RuntimeError("Claude no ha dado una idea: prueba otra vez")
             with _cerrojo_registro:               # otra idea pedida a la vez puede haber acabado mientras tanto
-                repetida = _repite(ficha, _historia(evitar)) if ficha else None
-                if repetida is None or intentos >= 2:
+                repetida = _repite(ficha, _historia(evitar)) if ficha and not _lo_pide(ficha, base) else None
+                if repetida is None or intentos >= 2 or TOPE_TOTAL - (time.time() - t0) < 60:      # (sin tiempo para otra)
                     apunta_linea(REGISTRO, {"ts": round(time.time()), "nicho": nicho, "modelo": modelo, "idioma": idioma,
                                             "segundos": round(time.time() - t0, 1), "coste_api_usd": round(coste, 6),
                                             "cuenta": str(cuenta), "tema": tema, "angulo": angulo, "candidata": numero,
-                                            "intentos": intentos, "ficha": ficha, "idea": idea[:900]})
+                                            "intentos": intentos, "ficha": ficha, "idea": idea[:900],
+                                            **({"escrito": base[:300]} if base else {})})
                     break
             repetida = ficha                      # se lo decimos, y que desarrolle la siguiente de su lista
             numero = numero % CANDIDATAS + 1

@@ -2,7 +2,7 @@
 
     python mezcla.py <carpeta del vídeo>                      mezcla (audio/mezcla.wav) y, si hay render, el máster
     python mezcla.py <carpeta del vídeo> --solo-audio         solo la mezcla
-    python mezcla.py <carpeta del vídeo> --render <mp4>       otro render que no sea renders/render.mp4
+    python mezcla.py <carpeta del vídeo> --render <mp4>       sobre otro render (la previa): deja renders/previa-con-sonido.mp4, nunca el máster
 
 Lee `<carpeta>/voz/voz.wav`, `<carpeta>/voz/palabras.json` y `<carpeta>/sonido.json`, el plan de sonido que escribe quien hace
 el vídeo (todo es opcional; sin él, sale la voz sola):
@@ -28,6 +28,9 @@ y en el altavoz de un móvil se pierde bajo la música. Es la curva que midió y
 estaba allí. **El máster lleva margen de pico verdadero**: el limitador trabaja a 192 kHz con techo de -1,5 dB, porque el
 AAC del máster rebota hasta 2 dB por encima del pico de la mezcla en los golpes secos (opus-deportes dio +0,5 dBFS).
 
+**El máster solo sale del render final entero** (`renders/render.mp4`). Si está a medias, es de antes del último cambio o es una previa, no se hace: lo dice y
+sale con 1 (entrega.py). El que hubiera se queda como estaba.
+
 Deja `<carpeta>/renders/<nombre>.mp4` (el máster: H.264, AAC 192 kb/s, arranque rápido), los textos para publicar con los
 créditos al día (publicacion.py: van en la descripción, nunca en el vídeo, y lo ya escrito no se pierde) y lo medido en
 `<carpeta>/renders/mezcla.json`.
@@ -40,6 +43,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+import entrega
 import publicacion
 
 VOZ_LUFS, MUSICA_LUFS, EFECTO_M, FINAL_LUFS = -16.0, -27.0, -23.0, -14.0
@@ -178,7 +182,33 @@ def mezcla(video: Path) -> dict:
     return informe
 
 
-def main() -> None:
+def _une(video: Path, render: Path, informe: dict) -> list[str]:
+    """La imagen del render con la mezcla: el máster, o la previa con su sonido. Devuelve por qué no se ha podido hacer el máster."""
+    renders, bueno = video / "renders", render == video / "renders" / "render.mp4"
+    if bueno and (malo := entrega.render_listo(video)):
+        return malo
+    dv = _dur(render)
+    if abs(dv - informe["duracion"]) > 0.25:
+        informe["avisos"].append(f"el render dura {dv:.2f} s y la mezcla {informe['duracion']:.2f} s")
+    sale = entrega.master(video) if bueno else renders / entrega.CON_SONIDO
+    medio = sale.with_name(f".{sale.stem}.medio.mp4")
+    r = _corre(["ffmpeg", "-v", "error", "-y", "-i", render, "-i", video / "audio" / "mezcla.wav", "-map", "0:v:0", "-map", "1:a:0",
+                "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-shortest", "-movflags", "+faststart", medio])
+    if r.returncode:
+        medio.unlink(missing_ok=True)
+        sys.exit(f"ffmpeg (máster): {r.stderr[-600:]}")
+    if bueno and (malo := entrega.no_cuadra(video, medio)):    # lo que se va a entregar, contado: sus fotogramas contra los del vídeo entero
+        medio.unlink(missing_ok=True)
+        return [x.replace(medio.name, sale.name) for x in malo]
+    s = entrega.sonda(medio) or {}
+    entrega.pon(medio, sale, de=render.name, render=entrega.cual(render), esperados=entrega.esperados(video), **s)
+    informe["master" if bueno else "previa"] = str(sale)
+    informe["master_mb"] = round(sale.stat().st_size / 1e6, 1)
+    informe["fotogramas"] = s.get("fotogramas")
+    return []
+
+
+def main() -> int:
     sys.stdout.reconfigure(encoding="utf-8")
     if len(sys.argv) < 2:
         sys.exit(__doc__)
@@ -190,23 +220,20 @@ def main() -> None:
     if (video / "publicacion.json").is_file():               # antes de la puerta 8 todavía no toca
         informe["avisos"] += [f"textos para publicar: {f}" for f in fallos]
     render = Path(sys.argv[sys.argv.index("--render") + 1]).resolve() if "--render" in sys.argv else renders / "render.mp4"
-    if "--solo-audio" not in sys.argv and render.is_file():
-        master = renders / f"{video.name}.mp4"
-        dv = _dur(render)
-        if abs(dv - informe["duracion"]) > 0.25:
-            informe["avisos"].append(f"el render dura {dv:.2f} s y la mezcla {informe['duracion']:.2f} s")
-        r = _corre(["ffmpeg", "-v", "error", "-y", "-i", render, "-i", video / "audio" / "mezcla.wav", "-map", "0:v:0", "-map", "1:a:0",
-                    "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-shortest", "-movflags", "+faststart", master])
-        if r.returncode:
-            sys.exit(f"ffmpeg (máster): {r.stderr[-600:]}")
-        informe["master"] = str(master)
-        informe["master_mb"] = round(master.stat().st_size / 1e6, 1)
+    if "--render" in sys.argv and not render.is_file():
+        sys.exit(f"no existe {render}")
+    malo = _une(video, render, informe) if "--solo-audio" not in sys.argv and render.is_file() else []
     (renders / "mezcla.json").write_text(json.dumps(informe, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     print(f"{video.name}: mezcla de {informe['duracion']} s a {informe['lufs']} LUFS · música {'sí' if informe['musica'] else 'no'} · "
-          f"{informe['efectos']} efectos" + (f" · máster {informe.get('master_mb')} MB" if informe.get("master") else " · sin render todavía"))
+          f"{informe['efectos']} efectos" + (f" · máster {informe['master_mb']} MB, {informe['fotogramas']} fotogramas" if informe.get("master") else
+                                          f" · {entrega.CON_SONIDO}: es la previa, no el máster" if informe.get("previa") else
+                                          " · sin máster" if malo else " · sin render todavía"))
     for a in informe["avisos"]:
         print("  ⚠", a)
+    for x in malo:
+        print("  ✗ no hago el máster:", x)
+    return int(bool(malo))
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

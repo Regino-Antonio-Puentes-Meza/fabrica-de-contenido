@@ -33,6 +33,7 @@ from urllib.parse import urlparse
 
 from nucleo import DATOS, ESFUERZOS, IDIOMAS, MODELOS, VIDEOS, cola, escribe_json, lee_json, lineas_json, mtime
 import publicacion  # de herramientas/ (nucleo la pone en el camino)
+import entrega
 import formatos as _formatos  # también de herramientas/
 import memoria
 
@@ -86,7 +87,7 @@ TONOS = {  # estado -> (texto, tono) ; tono: run, done, review, warn, err, idle,
     "terminado": ("Terminado", "done"),
 }
 ACCIONES = {
-    "borrador": ["generar_guion", "generar_todo", "borrar"],
+    "borrador": ["generar_guion", "generar_texto", "generar_todo", "borrar"],
     "en_cola": ["quitar_cola"],
     "trabajando": ["detener"],
     "atascado": ["detener", "reanudar"],
@@ -103,25 +104,29 @@ ACCIONES = {
 
 
 def _hito(v: Path, puerta: int) -> bool:
-    n = v.name
+    """Los mismos que mira fabrica.py. Que haya un mp4 con el nombre del vídeo no es estar terminado: lo dice entrega.py."""
     que = {1: ["investigacion.md"], 2: ["guion.txt", "guion.md"], 3: ["voz/voz.wav", "voz/palabras.json"], 4: ["planos.md"],
-           5: [], 6: ["sonido.json", "audio/mezcla.wav"], 7: ["renders/previa.mp4"],
-           8: [f"renders/{n}.mp4", "INFORME.md"]}[puerta]
+           5: [], 6: ["sonido.json", "audio/mezcla.wav"], 7: [], 8: ["INFORME.md"]}[puerta]
     if puerta == 5 and not _formatos.escena_hecha(v):
         return False
-    if puerta == 7 and not any(v.glob("critica*.json")):
+    if puerta == 7 and not (any(v.glob("critica*.json")) and ((v / "renders" / "previa.mp4").is_file() or entrega.final(v))):
+        return False
+    if puerta == 8 and not entrega.final(v):
         return False
     return all((v / f).is_file() for f in que)
 
 
-def _hito_t(v: Path, puerta: int) -> float:
-    """Cuándo se pasó una puerta: el fichero más nuevo de los que la marcan."""
-    if puerta == 5:
-        reparto = _formatos.escena_hecha(v)
-        return mtime(reparto) if reparto else 0.0
-    que = {1: ["investigacion.md"], 2: ["guion.md", "guion.txt"], 3: ["voz/palabras.json"], 4: ["planos.md"],
-           6: ["audio/mezcla.wav"], 7: ["renders/previa.mp4"], 8: ["INFORME.md"]}[puerta]
-    return max((mtime(v / f) for f in que), default=0.0)
+def _llegado(v: Path, hasta, hitos: dict) -> bool:
+    """¿Está hecho lo que se encargó? `hasta`: 2, el guion escrito y verificado (sin voz); 3, con la voz; si no, el vídeo entero."""
+    if hasta == 2:
+        return hitos[2] and (v / "verificacion.md").is_file()
+    return hitos[3 if hasta == 3 else 8]
+
+
+def mp4_previa(v: Path) -> Path | None:
+    """La previa que se enseña mientras no hay vídeo final: con su sonido, si ya se ha mezclado. Hasta el 30-12-2026 se mezclaba con el nombre del máster."""
+    r = v / "renders"
+    return next((f for f in (r / entrega.CON_SONIDO, r / f"{v.name}.mp4", r / "previa.mp4") if f.is_file()), None)
 
 
 # ------------------------------------------------------------------------------------------------ las sesiones del CLI
@@ -739,7 +744,7 @@ class Estados:
         for modelo in MODELOS:
             r, fam = self.ritmos(modelo), _familia(modelo)
             m = lambda x: (x[4] if fam == "fable" else x[3]) * r[x[5]]
-            salida[modelo] = {"video": round(sum(m(x) for x in PARTES)), "guion": round(sum(m(x) for x in PARTES if x[6] <= 3))}
+            salida[modelo] = {"video": round(sum(m(x) for x in PARTES)), "texto": round(sum(m(x) for x in PARTES if x[6] <= 2)), "guion": round(sum(m(x) for x in PARTES if x[6] <= 3))}
         return salida
 
     def _marcas(self, n: str) -> dict:
@@ -781,6 +786,7 @@ class Estados:
         espera = lee_json(v / "espera.json", None)
         espera = espera if isinstance(espera, dict) and espera.get("hasta") else None
         estado = self._estado(v, e, trabajo, ses, prog, hitos, edad_log, pid_vivo, ocupado, espera)
+        pendiente = "" if hitos[8] else entrega.pendiente(v)       # ya no le falta más que el render final
         if estado != "sin_cupo":
             espera = None
         corriendo = estado in ("trabajando", "atascado")
@@ -794,6 +800,8 @@ class Estados:
             texto = "Aplicando tu cambio"
         elif estado == "trabajando" and pr["paso_txt"]:
             texto = pr["paso_txt"]
+        elif pendiente and estado in ("permiso", "en_pausa", "detenido", "interrumpido"):
+            texto = "Pendiente de render final"
         guion = (v / "guion.txt")
         gancho = ""
         if guion.is_file():
@@ -810,12 +818,18 @@ class Estados:
             "esfuerzo": e.get("esfuerzo") or "high", "esfuerzo_txt": (ESFUERZOS.get(e.get("esfuerzo") or "high") or {}).get("nombre", "Alto"),
             "creado": _creado(e, v), "estado": estado, "estado_txt": texto, "tono": tono, "acciones": ["detener"] * (estado == "permiso" and bool(pedido)) + ACCIONES.get(estado, []),
             "pct": pr["pct"], "eta_min": pr["eta"], "paso": pr["paso"], "paso_txt": pr["paso_txt"], "fase_desc": pr["parte_txt"],
-            "pasos": pr["pasos"], "revisa": trabajo.get("modo") == "guion" or estado == "revision", "ocupado": bool(ocupado),
+            # los tiempos de la tarjeta: lo que falta de trabajo aunque ahora no corra (en cola, en espera, por revisar), cuándo empezó y cuándo acabó
+            "falta_min": pr["falta"], "empezo": pr["empezo"], "acabo": pr["acabo"],
+            # dónde se para a que lo revises: con el guion escrito («texto») o con su voz («guion»)
+            "pasos": pr["pasos"], "revisa": ("texto" if trabajo.get("hasta") == 2 and not hitos[3] else
+                                             "guion" if trabajo.get("modo") == "guion" or estado == "revision" else ""), "ocupado": bool(ocupado),
             "ahora": prog["ahora"] if corriendo or estado == "voz" else None, "dice": prog["dice"],
             "hace": round(edad_log) if t_log else None, "ayudantes": ses["ayudantes"] if corriendo else [],
             "minutos": round(pr["minutos"] or ses["minutos"], 1),
             "duracion": voz.get("duracion") and round(float(voz["duracion"]) + 0.35, 1), "palabras": voz.get("palabras"),
-            "motivo": trabajo.get("motivo") or (espera or {}).get("motivo") or self._motivo(v, ses, estado),
+            "motivo": trabajo.get("motivo") or (espera or {}).get("motivo") or self._motivo(v, ses, estado)
+                      or (f"No está terminado: {pendiente}." if pendiente and not corriendo else None),
+            "pendiente": pendiente or None,
             "espera": {k: espera.get(k) for k in ("hasta", "tipo", "motivo", "hora_sabida")} if espera else None,
             "hasta": trabajo.get("hasta"),
             "origen": trabajo.get("origen") or ("panel" if trabajo else "fuera"),
@@ -884,17 +898,17 @@ class Estados:
             return "detenido"
         if pide:
             return "permiso"
-        if espera and not hitos[3 if trabajo.get("hasta") == 3 else 8]:
+        if espera and not _llegado(v, trabajo.get("hasta"), hitos):
             return "sin_cupo"                      # quien esperaba ya no está (se reinició el servidor): lo relanza el panel
         filas = ses["filas"]
         ultimo = filas[-1] if filas else {}
         if ultimo and (SIN_CUPO.search(str(ultimo.get("resultado") or "")) or
                        re.search(r"no se lanza con ella|tope de cupo", cola(v / "orquestador.log", 3000))):
-            if not hitos[3 if trabajo.get("hasta") == 3 else 8]:
+            if not _llegado(v, trabajo.get("hasta"), hitos):
                 return "sin_cupo"
         if abierta:
             return "interrumpido"
-        if hitos[3] and not hitos[4] and not (v / "planos.md").exists():
+        if (hitos[3] or trabajo.get("hasta") == 2 and _llegado(v, 2, hitos)) and not hitos[4] and not (v / "planos.md").exists():
             return "revision"
         if ultimo.get("error"):
             return "error"
@@ -918,17 +932,18 @@ class Estados:
         t["voz"] = max(f("voz/palabras.json"), f("voz/voz.wav")) if f("voz/voz.wav") and f("voz/palabras.json") else 0.0
         planos = f("planos.md")
         t["planos"] = min(x for x in (planos, primero(cons)) if x) if planos else 0.0   # y el plan, al volver los platós
-        previa, lanzada = f("renders/previa.mp4"), prog.get("render_previa") or 0.0
+        cr = sorted(mtime(c) for c in v.glob("critica*.json"))
+        listo = entrega.final(v)
+        previa, lanzada = f("renders/previa.mp4") or (cr[0] if cr and listo else 0.0), prog.get("render_previa") or 0.0      # (con el vídeo hecho, la previa se borra)
         t["platos"] = todos(cons) or primero(mont)
         corte = lanzada or previa or 9e18                    # los montadores de después de la prueba son arreglos
         t["actos"] = todos([a for a in mont if (a["ini"] or 0) < corte])
         t["repaso"] = lanzada or previa
         t["previa"] = previa
-        cr = sorted(mtime(c) for c in v.glob("critica*.json"))
         t["criticas"] = cr[2] if len(cr) >= 3 else (todos(crit) if cr else 0.0)
         render = f("renders/render.mp4")
         t["arreglos"] = (prog.get("render_final") or 0.0) or (render if previa and render > previa else 0.0)
-        master = f(f"renders/{n}.mp4")              # el informe puede existir desde antes (se va escribiendo): cuenta el último
+        master = f(f"renders/{n}.mp4") if listo else 0.0      # el informe puede existir desde antes (se va escribiendo): cuenta el último
         t["final"] = max(master, f("INFORME.md")) if master and f("INFORME.md") else 0.0
         return t
 
@@ -952,7 +967,14 @@ class Estados:
         guardadas = dict(marcas.get("hecha") or {})
         primera = "hecha" not in marcas                          # la primera vez que el panel mira este vídeo
         cambio = False
-        for clave, t in self._cuando(v, ses, prog).items():       # la primera vez que se ve hecha, se apunta y ya no se mueve
+        cuando = self._cuando(v, ses, prog)
+        if guardadas.get("final") and not cuando["final"]:        # se dio por hecho lo que era una previa, o el máster ya no está: vuelve a estar por hacer
+            for clave in ("arreglos", "final"):
+                guardadas.pop(clave, None)
+            for clave in ("pct", "duraciones", "fin"):
+                marcas.pop(clave, None)
+            cambio = True
+        for clave, t in cuando.items():                           # la primera vez que se ve hecha, se apunta y ya no se mueve
             if t and clave not in guardadas:
                 guardadas[clave] = t
                 cambio = True
@@ -1008,7 +1030,7 @@ class Estados:
             esperado.update(memoria.minutos_pintando(float(voz.get("duracion") or e.get("duracion_objetivo") or 58), e.get("pintar") or "aqui"))
         peso = {c: (d if tramos else esperado[c]) for c, d in dur.items()}
 
-        hasta = 3 if estado == "revision" else int(trabajo.get("hasta") or 8)
+        hasta = (3 if tiempos["voz"] else 2) if estado == "revision" else int(trabajo.get("hasta") or 8)
         llevo = queda = 0.0
         en_objetivo = bool(actual) and actual[6] <= hasta        # lo siguiente es de este encargo (no está esperando a que revises)
         if actual and not en_objetivo:
@@ -1039,6 +1061,9 @@ class Estados:
         eta = None
         if corriendo and en_objetivo:
             eta = max(1, round(queda + sum(esperado[x[0]] for x in futuras if x[6] <= hasta)))
+        # lo mismo sin que esté corriendo; esperando a que se revise, lo que falta es el vídeo entero
+        meta = 8 if estado == "revision" else hasta
+        falta = (queda if actual and actual[6] <= meta else 0.0) + sum(esperado[x[0]] for x in futuras if x[6] <= meta)
 
         pasos = []
         for clave_p, nombre, desc in PASOS:
@@ -1071,7 +1096,8 @@ class Estados:
         en_curso = next((x for x in pasos if x["estado"] == "en_curso" and x["clave"] != "sonido"), None)
         return {"pasos": pasos, "pct": round(pct, 1), "eta": eta, "paso": en_curso["clave"] if en_curso else None,
                 "paso_txt": en_curso["nombre"] if en_curso else None, "parte_txt": actual[2] if actual and en_curso else None,
-                "minutos": sum(b - a for a, b in tramos) / 60}
+                "minutos": sum(b - a for a, b in tramos) / 60, "falta": eta or (max(1, round(falta)) if falta and not terminado else None),
+                "empezo": t0 if tramos else None, "acabo": tiempos["final"] or None}
 
     @staticmethod
     def _paso_sonido(v: Path, ses: dict, tramos: list, fam: str, ritmo: dict, ahora: float, terminado: bool, nombre: str, desc: str) -> dict:
@@ -1119,9 +1145,10 @@ class Estados:
         verif = texto("verificacion.md", 3000)
         m = re.search(r"(?im)^.*(veredicto|se sostiene|no se sostiene).*$", verif)
         archivos = {k: f"/api/videos/{nombre}/archivo/{k}" for k, ok in (
-            ("voz", (v / "voz" / "voz.wav").is_file()), ("master", hitos[8]),
-            ("previa", (v / "renders" / f"{nombre}.mp4").is_file() and not hitos[8]),
+            ("voz", (v / "voz" / "voz.wav").is_file()), ("previa", mp4_previa(v) and not hitos[8]), ("master", hitos[8]),
             ("descripcion", (v / "renders" / "descripcion.txt").is_file())) if ok}
+        for k in {"master", "previa"} & archivos.keys():       # con su hora: si se cambia por otro, la página abierta lo vuelve a cargar
+            archivos[k] += f"?t={int(mtime(entrega.master(v) if k == 'master' else mp4_previa(v)))}"
         hojas = sorted((v / "renders" / "hojas").glob("*.jpg")) if (v / "renders" / "hojas").is_dir() else []
         r.update({
             "encargo": {**{k: e.get(k) for k in ("idea", "nicho", "fuente_url", "idioma", "modelo", "voz", "voces", "duracion_max", "creado",
@@ -1211,8 +1238,8 @@ def foto_de(v: Path, clave: str) -> Path | None:
 
 def _miniatura(v: Path, hitos: dict) -> str | None:
     n = v.name
-    if (v / "renders" / f"{n}.mp4").is_file() or (v / "renders" / "previa.mp4").is_file():
-        return f"/api/videos/{n}/archivo/miniatura?t={int(max(mtime(v / 'renders' / f'{n}.mp4'), mtime(v / 'renders' / 'previa.mp4')))}"
+    if mp4 := entrega.master(v) if entrega.final(v) else mp4_previa(v):
+        return f"/api/videos/{n}/archivo/miniatura?t={int(mtime(mp4))}"
     f = _ultima_foto(v)
     if f:
         return f"/api/videos/{n}/archivo/foto?t={int(f.stat().st_mtime)}"

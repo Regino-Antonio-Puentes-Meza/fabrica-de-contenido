@@ -185,8 +185,8 @@ function Desplegable({ id, icono, et, valor, ancho, contenido }) {
 // narrador). Los nombres de los personajes son opcionales y van en el orden de sus voces (sin el narrador); detrás, los que
 // no llevan ninguna elegida: se les busca al grabar, según quién sea cada uno.
 const AYUDA_MODO = { narrador: "Una voz cuenta la historia. Elige una (o ninguna: la de la casa).",
-  dialogo: "Los personajes hablan entre ellos. Las voces que elijas suenan todas; a quien no le elijas, se le busca una de su sexo y su edad, y los personajes principales llevan la suya.",
-  dialogo_narrador: "La 1.ª voz es la del narrador; las demás, de los personajes. A quien no le elijas, se le busca una de su sexo y su edad, y los personajes principales llevan la suya." };
+  dialogo: "Los personajes actúan la escena: hablan entre ellos y nadie narra. Las voces que elijas suenan todas; a quien no le elijas, se le busca una de su sexo, su edad y su acento, y los personajes principales llevan la suya.",
+  dialogo_narrador: "La 1.ª voz es la del narrador; las demás, de los personajes. A quien no le elijas, se le busca una de su sexo, su edad y su acento, y los personajes principales llevan la suya." };
 const MAX_PERSONAJES = 6;
 const personajesDe = (sel, modo) => (modo === "dialogo_narrador" ? sel.slice(1) : modo === "dialogo" ? sel : []);
 function SelVoces({ id, v, idioma, ctx, cambia, modo = "narrador", nombres = [], cambiaModo, cambiaNombres, esq }) {

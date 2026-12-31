@@ -52,6 +52,8 @@ python panel/pruebas/prueba_formatos.py             # una suelta, en primer plan
 |---|---|
 | `panel/servidor.py`, rutas, sesión | `prueba_alta`, `prueba_perfiles`, `prueba_ayuda`, `prueba_librerias` |
 | `panel/esquema.py`, `panel/perfiles.py`, `panel/trabajos.py` | `prueba_perfiles` (y `prueba_ayuda`: cada campo tiene su sitio en la ayuda) |
+| `panel/ideas.py` (las categorías y lo que se le pide a Claude) | `prueba_ideas` |
+| «Revisar guion» (solo el texto, o con su voz) y los tiempos de la tarjeta: `panel/trabajos.py`, `panel/videos.py` | `prueba_revisar` |
 | `herramientas/formatos.py`, `fabrica.py nuevo` o la carta | `prueba_formatos` |
 | `herramientas/plataformas/`, `publicacion.py` | `prueba_publicacion`, `prueba_formatos` |
 | `herramientas/principales.py`, `panel/personajes.py` | `prueba_principales`, `prueba_foto`, `prueba_perfiles`, `prueba_estudio_escena` |
@@ -71,6 +73,7 @@ python panel/pruebas/prueba_formatos.py             # una suelta, en primer plan
 | `motor/taller/estudio/` (`facciones.py`, `variacion.py` y `reparto.py`, que leen cómo es alguien, también sin Blender) | `prueba_estudio_escena`, `prueba_estudio_movimiento`, `prueba_labios`, `prueba_foto` (y en Blender, `comprueba_escena.py` y `comprueba_movimiento.py`) |
 | `herramientas/manos.py` | `prueba_manos`, `prueba_realista`, `prueba_formatos` (el tope por vídeo) |
 | `herramientas/realista.py`, `cuadrilla.py`, `taller.py`, `recetas/blender.sh`, `estudio/rueda.py`, `estudio/viaje.py`, o dónde se pinta en el panel | `prueba_realista` (y en Blender de verdad, montar y pintar unos fotogramas) |
+| `herramientas/entrega.py`, `mezcla.py`, `hoja.py`, o cuándo un vídeo cuenta como terminado | `prueba_entrega`, `prueba_realista`, `prueba_revisar`, `prueba_aprendizaje` |
 | `fabrica.py producir`, las esperas | `prueba_espera`, `prueba_entrada_claude` |
 | `panel/ayuda.py`, `panel/ayuda/*.md`, o **cualquier título** de `formato/*.md` o `motor/API.md` | `prueba_ayuda` (las marcas citan secciones por su título) |
 | `panel/web/vendor/` o `panel/librerias.py` | `prueba_librerias` |

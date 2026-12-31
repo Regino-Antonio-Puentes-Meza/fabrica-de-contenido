@@ -22,10 +22,15 @@ from pathlib import Path
 
 from nucleo import (modelo_en_plan, AJUSTES, DATOS, ESFUERZOS, HERRAMIENTAS, MODELOS, PYTHON, RAIZ, VIDEOS, WINDOWS, corre, escribe_json, lee_json, lineas_json,
                     mata_arbol, slug, vivo)
-import formatos  # noqa: E402   (de herramientas/, que nucleo pone en la ruta)
+import entrega  # noqa: E402   (de herramientas/, que nucleo pone en la ruta)
+import formatos  # noqa: E402
 import personajes  # noqa: E402
 import voces  # noqa: E402
 from voz import turnos_de  # noqa: E402
+
+# hasta qué puerta de la skill llega cada encargo: solo el guion escrito, con su voz, o el vídeo entero. Con otro modo, no se lanza nada
+HASTA = {"texto": 2, "guion": 3, "todo": 8}
+
 
 def limpia_ideas(ideas: list) -> list[dict]:
     """Lo que llega del Estudio, con solo lo que puede elegir quien encarga (lo demás, como `programado`, lo pone el panel).
@@ -245,8 +250,8 @@ class Trabajos:
             modo = idea.get("modo") or "guion"
             self._pon(nombre, estado="nuevo", creado=time.time(), modo=modo,
                       perfil=perfil["id"] if perfil else None, programado=idea.get("programado"))
-            if modo in ("guion", "todo"):
-                self.encola(nombre, 3 if modo == "guion" else 8)
+            if modo in HASTA:
+                self.encola(nombre, HASTA[modo])
             nombres.append(nombre)
         if nombres:
             personajes.descarta(sueltos)
@@ -376,7 +381,7 @@ class Trabajos:
             raise ErrorTrabajo("No se pudo lanzar: " + ((r.stderr or "") + (r.stdout or ""))[-300:])
         pid = int(m.group(1))
         self._pon(n, estado="corriendo", pid=pid, hasta=hasta, lanzado=time.time(), motivo=None, retomar=None)
-        self._aviso(n, "Aplica tu cambio" if pedido else "Empieza " + ("el guion" if hasta == 3 else "el vídeo"), "run")
+        self._aviso(n, "Aplica tu cambio" if pedido else "Empieza " + ("el guion" if hasta <= 3 else "el vídeo"), "run")
         return pid
 
     def bucle(self) -> None:
@@ -437,6 +442,7 @@ class Trabajos:
                 except Exception:
                     pass
             self._barre_maquinas()
+            self._barre_previas()
             # los que se quedan en espera de Claude y los que vuelven: se dice una vez (el que espera sigue vivo: `fabrica.py`
             # duerme hasta la hora de reinicio y retoma él solo)
             for n, t in self.d.items():
@@ -510,14 +516,30 @@ class Trabajos:
         self._repaso = threading.Thread(target=repasa, daemon=True)
         self._repaso.start()
 
+    def _barre_previas(self) -> None:
+        """Lo que dejó la previa de los vídeos terminados hace más de tres días, una vez por hora (entrega.py, `limpia`): sus mp4 y sus fotogramas. Queda dicho en
+        la limpieza.log de cada vídeo y en el registro del servidor."""
+        if time.time() - getattr(self, "_barrido_previas", 0) < 3600:
+            return
+        self._barrido_previas = time.time()
+        for v in VIDEOS.iterdir() if VIDEOS.is_dir() else []:
+            t = self.de(v.name)
+            if not (v / "encargo.json").is_file() or t.get("pid_vivo") or t.get("estado") in ("en_cola", "voz"):
+                continue
+            try:
+                if borrado := entrega.limpia(v)[0]:
+                    print(f"previas: de {v.name}, ya terminado, borrado {', '.join(borrado)}", flush=True)
+            except OSError as e:
+                print(f"previas: no se han podido borrar las de {v.name}: {e}", flush=True)
+
     def _cierra_feedback(self, n: str, t: dict, parado: bool = False) -> bool | None:
-        """Cómo acabó el cambio pedido: aplicado si el máster es nuevo. Lo apunta en su historial y lo da por cerrado."""
+        """Cómo acabó el cambio pedido: aplicado si el máster es nuevo y lleva el render final de ahora. Lo apunta en su historial y lo da por cerrado."""
         pedido = t.get("feedback")
         if not pedido:
             return None
         master = VIDEOS / n / "renders" / f"{n}.mp4"
         try:
-            hecho = not parado and master.stat().st_mtime > float(pedido.get("ts") or 0)
+            hecho = not parado and master.stat().st_mtime > float(pedido.get("ts") or 0) and entrega.al_dia(VIDEOS / n)
         except OSError:
             hecho = False
         with self._cerrojo:
@@ -537,8 +559,10 @@ class Trabajos:
         texto = re.sub(r"[ \t]+", " ", (texto or "").strip())[:1500]
         if len(texto) < 8:
             raise ErrorTrabajo("Cuenta un poco más qué quieres cambiar")
-        if not (v / "encargo.json").is_file() or not master.is_file():
-            raise ErrorTrabajo("Este vídeo todavía no está terminado")
+        if not (v / "encargo.json").is_file():
+            raise ErrorTrabajo("Ese vídeo no existe")
+        if malo := entrega.falta(v):
+            raise ErrorTrabajo(f"Este vídeo todavía no está terminado: {malo[0]}")
         t = self.de(n)
         if t.get("estado") in ("en_cola", "voz") or (t.get("estado") == "corriendo" and t.get("pid_vivo")):
             raise ErrorTrabajo("Espera a que termine lo que está haciendo")
@@ -627,8 +651,8 @@ class Trabajos:
         t = self.de(n)
         v = self.estados.resumen(VIDEOS / n) if self.estados else {}
         estado = v.get("estado")
-        if que == "generar_guion":
-            self.encola(n, 3)
+        if que in ("generar_guion", "generar_texto"):
+            self.encola(n, 3 if que == "generar_guion" else 2)
         elif que in ("generar_todo",):
             self.encola(n, 8)
         elif que == "generar_video":
@@ -638,7 +662,7 @@ class Trabajos:
                 # está vivo y esperando a Claude: «Reintentar ahora» es quitarle la espera; lo ve y prueba ya
                 (VIDEOS / n / "espera.json").unlink(missing_ok=True)
                 return {"ok": True}
-            hasta = int(t.get("hasta") or (3 if 4 not in (v.get("hitos") or []) and t.get("modo") == "guion" else 8))
+            hasta = int(t.get("hasta") or (HASTA.get(t.get("modo"), 8) if 4 not in (v.get("hitos") or []) else 8))
             sid = None
             if estado in ("interrumpido", "detenido", "atascado", "permiso") and self.estados:
                 sid = self.estados.sesiones(VIDEOS / n).get("sesion_id") or (t.get("guardado") or {}).get("sesion_id")
@@ -727,8 +751,8 @@ class Trabajos:
             e["voces"] = nuevo
             (v / "encargo.json").write_text(json.dumps(e, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
 
-    def guarda_guion(self, n: str, texto: str, voz: str | None = None, quienes: dict[str, str] | None = None) -> None:
-        """El guion corregido a mano y su voz otra vez. `voz`: la del narrador; `quienes`: en un guion con personajes, la voz nueva de cada uno."""
+    def guarda_guion(self, n: str, texto: str, voz: str | None = None, quienes: dict[str, str] | None = None, grabar: bool = True) -> None:
+        """El guion corregido a mano y su voz otra vez (o, con `grabar` a False y sin voz aún, solo el guion: no gasta). `voz`: la del narrador; `quienes`: en un guion con personajes, la voz nueva de cada uno."""
         v = VIDEOS / n
         if not (v / "encargo.json").is_file():
             raise ErrorTrabajo("Ese vídeo no existe")
@@ -737,6 +761,9 @@ class Trabajos:
             raise ErrorTrabajo("Espera a que termine lo que está haciendo")
         if (v / "planos.md").exists():
             raise ErrorTrabajo("El vídeo ya está en marcha con este guion: para cambiarlo, duplica la idea")
+        con_voz = (v / "voz" / "voz.wav").is_file()
+        if not grabar and con_voz:
+            raise ErrorTrabajo("Este vídeo ya tiene su voz: guarda y vuelve a grabarla, para que diga lo mismo que el guion")
         texto = re.sub(r"[ \t]+", " ", (texto or "").strip())
         if len(texto.split()) < 40:
             raise ErrorTrabajo("El guion es demasiado corto")
@@ -751,15 +778,18 @@ class Trabajos:
             with (v / "ESTADO.md").open("a", encoding="utf-8") as f:
                 f.write(f"\n\n## Cambio del dueño ({time.strftime('%d-%m-%Y %H:%M')})\n\nEl guion se cambió a mano desde el panel: "
                         "manda `guion.txt`. Antes de seguir, comprueba que lo nuevo que afirma tiene fuente en "
-                        "`investigacion.md` (si no la tiene, búscala o quítalo) y que la voz está regrabada con él.\n")
+                        "`investigacion.md` (si no la tiene, búscala o quítalo)" + (" y que la voz está regrabada con él.\n" if con_voz or grabar else
+                                                                                               ". La voz aún no está grabada.\n"))
         self._reparto_a_mano(v, texto, quienes or {})
+        if not grabar:
+            return
         self._pon(n, estado="voz", voz_inicio=time.time(), voz_msg=None)
         threading.Thread(target=self._graba_voz, args=(n, voz), daemon=True).start()
 
     def _graba_voz(self, n: str, voz: str | None) -> None:
         v = VIDEOS / n
         e = lee_json(v / "encargo.json", {}) or {}
-        args = [PYTHON, HERRAMIENTAS / "voz.py", v, "--idioma", e.get("idioma") or "es-ES"]
+        args = [PYTHON, HERRAMIENTAS / "voz.py", v, "--idioma", e.get("idioma") or "es-ES", "--guion-a-mano"]
         if voz:
             args += ["--voz", voz]
         try:

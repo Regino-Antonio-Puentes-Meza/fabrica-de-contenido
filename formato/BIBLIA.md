@@ -147,6 +147,11 @@ voz y dice cuántas palabras quitar. La aceleración es la red, no el plan: el g
 - No se traduce un guion de un idioma a otro: se vuelve a escribir, con sus chistes y sus comparaciones (los pies son metros,
   los dólares son lo que toque).
 
+### 3.7 Si es un diálogo
+
+Todo lo de arriba está escrito para un narrador. Cuando el encargo pide un diálogo, la historia y sus tramos valen igual, pero **no se cuenta:
+se actúa**. Cómo, en `formato/CONTENIDOS.md`, «Un diálogo se actúa, no se narra».
+
 ## 4. De la fuente al guion
 
 Entra una de tres cosas: una **idea suelta**, un **enlace** (Wikipedia, un artículo) o solo un **nicho**.

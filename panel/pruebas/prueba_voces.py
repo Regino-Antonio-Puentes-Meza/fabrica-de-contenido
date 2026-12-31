@@ -88,6 +88,20 @@ try:
     r = V.reparte("ka-GE", ["ana"], {"ana": {"sexo": "mujer"}})
     comprueba("y si no hay ninguna, se dice y no se graba", not r["voces"] and "ninguna voz de mujer" in r["problemas"][0], r)
 
+    # ---- 2b. el acento de cada personaje
+    comprueba("el acento se dice por su clave o por su país, y solo vale uno del idioma del vídeo", [V.lee_acento(x, "es-MX") for x in ("es-ES", "España", "colombia", "fr-FR", "Marte", "")] ==
+              ["es-ES", "es-ES", "es-CO", "", "", ""])
+    deotro = {"ana": {"sexo": "mujer", "acento": "es-ES"}, "luz": {"sexo": "mujer", "edad": "joven", "acento": "es-CO"}, "eva": {"sexo": "mujer", "edad": "joven"}}
+    r = V.reparte("es-MX", list(deotro), deotro)
+    comprueba("quien es de otro sitio lleva una voz de allí, y los demás, la del vídeo", {p: (x["voz"], x.get("acento")) for p, x in r["voces"].items()} ==
+              {"ana": ("carmen", "es-ES"), "luz": ("valentina", "es-CO"), "eva": ("ximena", None)} and not r["problemas"], r)
+    r = V.reparte("es-MX", ["ana"], deotro, {}, {"ana": id_de("Laura")})
+    comprueba("si se dice después de grabar, se le cambia la voz por una de allí", r["voces"]["ana"]["voz"] == "carmen", r)
+    r = V.reparte("es-MX", ["ana"], deotro, {}, {"ana": id_de("Carmen")})
+    comprueba("y la de allí que ya tenía, se queda", (r["voces"]["ana"]["por"], r["voces"]["ana"].get("acento")) == ("previa", "es-ES"), r)
+    r = V.reparte("es-MX", ["ana"], deotro, {"ana": "graciela"}, elegidas={"ana"})
+    comprueba("la voz que elige una persona manda sobre el acento", r["voces"]["ana"]["voz"] == "graciela" and "acento" not in r["voces"]["ana"], r)
+
     # ---- 3. el orden: pedida, la suya, la que tuvo, automática; y lo que no cuadra
     suya = {"nombre": "laura", "id": id_de("Laura"), "genero": "mujer", "ficha": "", "por": "elegida", "de": "es-MX"}
     q = {"ana": {"sexo": "mujer", "edad": "joven", "voz": suya}}
@@ -144,6 +158,24 @@ try:
     comprueba("al volver a lanzar siguen con la que tenían, sin pagar otra vez", r.returncode == 0 and len(C.pedidas("/tts")) == n and lee(v / "voz" / "voz.json")["reparto"]["lucia"]["por"] == "previa", (r.stdout + r.stderr)[-300:])
     r = voz(v, "[LUCIA] Hablo yo sola todo el rato.\n[LUCIA] Y sigo.\n", "--solo-reparto")
     comprueba("un diálogo de uno solo no vale", r.returncode == 4 and "al menos dos personajes" in r.stdout, r.stdout[-300:])
+
+    # ---- 4a. un diálogo se actúa, no se narra; y cada uno con su acento
+    n = len(C.pedidas("/tts"))
+    largas = " ".join(["En aquel pueblo nadie sabía que el hombre del sombrero mentía."] * 5)
+    (v / "personajes.json").write_text(json.dumps({"lucia": {"sexo": "mujer", "acento": "España"}, "abuelo": {"sexo": "hombre", "acento": "Marte"}}), encoding="utf-8")
+    r = voz(v, f"[LUCIA] {largas}\n[ABUELO] {largas}\n")
+    comprueba("una historia contada por turnos no se graba ni gasta, y dice por qué", r.returncode == 4 and "sin que nadie le conteste" in r.stdout and "narrar por turnos" in r.stdout
+              and len(C.pedidas("/tts")) == n, (r.stdout + r.stderr)[-500:])
+    r = voz(v, None, "--guion-a-mano", "--solo-reparto")
+    comprueba("si la ha escrito una persona, solo se avisa", r.returncode == 0 and "narrar por turnos" in r.stdout, (r.stdout + r.stderr)[-500:])
+    comprueba("un acento que no hay se dice, con los que hay", "«Marte»" in r.stdout and "es-CO" in r.stdout, r.stdout[-600:])
+    (v / "personajes.json").write_text(json.dumps({"lucia": {"sexo": "mujer", "acento": "España"}, "abuelo": {"sexo": "hombre"}}), encoding="utf-8")
+    r = voz(v, "\n".join(["[LUCIA] ¿Me lo vendes o no me lo vendes, que tengo prisa?", "[ABUELO] Ya te he dicho que no."] * 6))
+    comprueba("una escena de réplicas cortas sí se graba, y ella con su voz de España", r.returncode == 0 and lee(v / "voz" / "voz.json")["reparto"]["lucia"].get("acento") == "es-ES"
+              and "Carmen" in [x["voz"] for x in C.pedidas("/tts")[n:]], (r.stdout + r.stderr)[-500:])
+    n = len(C.pedidas("/tts"))
+    r = voz(v)
+    comprueba("y al volver a lanzar no se paga otra vez", r.returncode == 0 and len(C.pedidas("/tts")) == n, (r.stdout + r.stderr)[-300:])
 
     # ---- 4b. la cuenta de antes de grabar: un guion que no cabe con esa voz no se paga dos veces
     v = nuevo("largo")

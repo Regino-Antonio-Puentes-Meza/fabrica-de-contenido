@@ -31,7 +31,8 @@ SECCIONES = [
     {"clave": "programacion", "titulo": "Programación", "lema": "Vídeos solos, los días y a la hora que digas"},
 ]
 DIAS = {"lun": "lunes", "mar": "martes", "mie": "miércoles", "jue": "jueves", "vie": "viernes", "sab": "sábado", "dom": "domingo"}
-MODOS = {"guion": {"nombre": "Prepara el guion y espera tu visto bueno", "lema": "Lo recomendado: nada se gasta en imagen sin que lo veas"},
+MODOS = {"texto": {"nombre": "Escribe el guion, sin voz, y espera tu visto bueno", "lema": "Lo más barato: la voz se graba cuando lo apruebes"},
+         "guion": {"nombre": "Prepara el guion y la voz y espera tu visto bueno", "lema": "Lo recomendado: nada se gasta en imagen sin que lo veas"},
          "todo": {"nombre": "Hace el vídeo entero", "lema": "Sin revisar: gasta cupo y máquinas sin que nadie mire"}}
 
 CAMPOS = [
@@ -127,7 +128,7 @@ CAMPOS = [
     {"ruta": "programacion.por_dia", "seccion": "programacion", "tipo": "numero", "titulo": "Vídeos cada vez", "min": 1, "max": 5,
      "defecto": 1, "ayuda": "Cuántos se encargan en cada turno. Esperan en la cola si el cupo de Claude no deja."},
     {"ruta": "programacion.modo", "seccion": "programacion", "tipo": "elige", "opciones": "modos", "titulo": "Qué hace cada uno",
-     "defecto": "guion", "ayuda": "Lo recomendado: que prepare el guion y la voz y espere a que lo apruebes. «Entero» lo hace "
+     "defecto": "guion", "ayuda": "Lo recomendado: que prepare el guion y la voz y espere a que lo apruebes (o solo el texto, sin gastar en la voz). «Entero» lo hace "
                                   "todo sin que nadie lo mire."},
 ]
 

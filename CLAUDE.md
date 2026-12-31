@@ -31,6 +31,7 @@ tipos de contenido (explicación, anuncio, presentación o a medida). El cerebro
 | Lo que recuerda el «3D realista»: qué se generó, qué se aprobó, qué objetos faltan por modelar y qué climas ya valen | `python herramientas/memoria.py` |
 | Modelar un objeto que piden las escenas y no existe: lo escribe Claude, lo mide y fotografía Blender y lo aprueba una persona (gasta cupo: solo si se pide) | `python herramientas/modelar.py`, `panel/modelos.py` |
 | Que el ordenador no se suspenda mientras se hace un vídeo (lo pide sola; no toca ningún ajuste) | `herramientas/despierto.py` |
+| Si un vídeo está de verdad para entregar (su render final, pintado entero y mezclado) o sigue «pendiente de render final»; y la limpieza de las previas | `python herramientas/entrega.py <vídeo>`, `… limpia <vídeo> --ensayo` |
 | Las herramientas: voz (Cartesia), sonido (la biblioteca de la fábrica, `sonidos/`), fotos, manos (vast.ai), mezcla, textos para publicar, hoja | `herramientas/*.py`, cada una con su ayuda arriba |
 | Los cinco subagentes de la casa: el verificador de hechos, el constructor de platós, el montador de actos, el sonidista y el crítico; y el analista, que lanza la fábrica al acabar cada vídeo | `.claude/agents/` |
 | Lo que la fábrica aprende de sus vídeos: medidas, lecciones y la biblioteca de piezas que pasaron la crítica | `herramientas/aprendizaje.py`, skill `aprendizaje` |
@@ -63,6 +64,9 @@ tipos de contenido (explicación, anuncio, presentación o a medida). El cerebro
 - **Aquí el intérprete es `python`** (en Windows `python3` no ejecuta nada), y las órdenes se lanzan desde la raíz de la fábrica.
 - La música y los efectos piden atribución: va en la descripción, nunca en el vídeo. La pone sola
   `herramientas/publicacion.py` en el texto de cada plataforma.
+- **Un vídeo no está terminado hasta que su render final está pintado entero y mezclado.** Que exista `renders/<nombre>.mp4` no lo prueba, y contar sus
+  fotogramas tampoco (una previa tiene los mismos): lo decide `herramientas/entrega.py`, y ahí preguntan la fábrica, el panel, la mezcla y la hoja de calidad.
+  Mientras tanto se llama **pendiente de render final** (30-12-2026: se entregó la mezcla de una previa).
 - **Un máster para las cuatro plataformas, un texto para cada una** (`publicacion.json`; los límites de cada una, en
   `herramientas/plataformas/<red>.py`).
 - **Ningún vídeo para las plataformas llega a 60 s** (tope de 59,5 s en su `encargo.json`, y vertical 9:16), para poder

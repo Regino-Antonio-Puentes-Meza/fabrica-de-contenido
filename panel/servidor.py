@@ -43,7 +43,8 @@ import ideas as generador  # noqa: E402
 import empuje  # noqa: E402
 from costes import Costes  # noqa: E402
 from trabajos import ErrorTrabajo, Trabajos, limpia_ideas, maquina  # noqa: E402
-from videos import Estados, foto_de, ultima_foto  # noqa: E402
+from videos import Estados, foto_de, mp4_previa, ultima_foto  # noqa: E402
+import entrega  # noqa: E402   (de herramientas/: si un vídeo está de verdad para entregar)
 import esquema  # noqa: E402
 import formatos  # noqa: E402
 import aprendizaje  # noqa: E402   (de herramientas/: lo que aprende la fábrica)
@@ -180,7 +181,7 @@ def ajustes_malos(cambios: dict) -> str:
         return "Ese nivel de esfuerzo no existe"
     if "idioma" in prod and prod["idioma"] not in IDIOMAS:
         return "Ese idioma no está disponible"
-    for k in ("revisar", "reanudar_solo"):
+    for k in ("revisar", "revisar_voz", "reanudar_solo"):
         if k in prod and not isinstance(prod[k], bool):
             return "Ese ajuste es sí o no"
     if "voces" in prod and not (isinstance(prod["voces"], dict) and all(isinstance(v, str) for v in prod["voces"].values())):
@@ -253,7 +254,7 @@ def aprendido() -> dict:
     d = aprendizaje.lecciones()
     filas = aprendizaje.metricas()
     terminados = [v.name for v in (VIDEOS.iterdir() if VIDEOS.is_dir() else [])
-                  if (v / "renders" / f"{v.name}.mp4").is_file() and (v / "encargo.json").is_file()]
+                  if (v / "encargo.json").is_file() and entrega.final(v)]
     return {"analizados": d["analizados"], "manual": aprendizaje.manual(d), "manual_hasta": aprendizaje.MANUAL_HASTA,
             "confirma": aprendizaje.CONFIRMA, "lecciones": sorted(d["lecciones"], key=lambda x: (aprendizaje.ESTADOS.index(x["estado"]), -x["veces"])),
             "metricas": filas[-40:], "tendencia": aprendizaje.tendencia(filas), "biblioteca": aprendizaje.biblioteca()[:60],
@@ -543,11 +544,12 @@ class Panel(BaseHTTPRequestHandler):
             return self.error("no existe", 404)
         if tipo == "voz":
             return self.fichero(v / "voz" / "voz.wav", "audio/wav", f"{n}-voz.wav" if descargar else None)
-        if tipo in ("master", "previa"):
-            r = v / "renders" / f"{n}.mp4"
-            if not r.is_file():
-                r = v / "renders" / "previa.mp4"
-            return self.fichero(r, "video/mp4", f"{n}.mp4" if descargar else None)
+        if tipo == "master":                                  # nunca otra cosa en su lugar: lo que se baja de aquí se publica
+            if malo := entrega.falta(v):
+                return self.error(f"Este vídeo no está terminado: {malo[0]}", 404)
+            return self.fichero(entrega.master(v), "video/mp4", f"{n}.mp4" if descargar else None)
+        if tipo == "previa":
+            return self.fichero(mp4_previa(v), "video/mp4", f"{n}-previa.mp4" if descargar else None)
         if tipo == "descripcion":
             return self.fichero(v / "renders" / "descripcion.txt", "text/plain; charset=utf-8", f"{n}-descripcion.txt" if descargar else None)
         if tipo == "foto":
@@ -655,13 +657,13 @@ class Panel(BaseHTTPRequestHandler):
         if m:
             quienes = d.get("voces") if isinstance(d.get("voces"), dict) else {}          # en un diálogo, la voz nueva de cada uno
             TRABAJOS.guarda_guion(m.group(1), str(d.get("texto") or ""), str(d.get("voz") or "") or None,
-                                  {str(k)[:40]: str(v)[:80] for k, v in list(quienes.items())[:12] if v})
+                                  {str(k)[:40]: str(v)[:80] for k, v in list(quienes.items())[:12] if v}, grabar=d.get("grabar") is not False)
             _CACHE_LISTA["t"] = 0
             return self.json({"ok": True})
         if p == "/api/aprendizaje":
             if d.get("analizar") is not None:
                 n = str(d.get("analizar") or "")
-                if not re.fullmatch(r"[a-z0-9-]{1,80}", n) or not (VIDEOS / n / "renders" / f"{n}.mp4").is_file():
+                if not re.fullmatch(r"[a-z0-9-]{1,80}", n) or not (VIDEOS / n / "encargo.json").is_file() or not entrega.final(VIDEOS / n):
                     return self.error("Ese vídeo no está terminado")
                 if not CUENTAS.carpeta_claude():
                     return self.error("Conecta una cuenta de Claude antes (Ajustes → Cuentas)")
@@ -773,7 +775,7 @@ class Panel(BaseHTTPRequestHandler):
             try:
                 r = generador.genera(carpeta, _claude_bin(), _entorno_cli(carpeta) if carpeta else {},
                                  str(d.get("nicho") or "sorpresa"), str(d.get("idioma") or "es-ES"),
-                                 str(d.get("modelo") or ""), hechas)
+                                 str(d.get("modelo") or ""), hechas, str(d.get("texto") or ""))
             except RuntimeError as e:
                 return self.error(str(e))
             return self.json({"ok": True, **r})
@@ -798,10 +800,8 @@ _CERROJO_MINI = threading.Lock()
 
 
 def miniatura(v: Path) -> Path | None:
-    origen = v / "renders" / f"{v.name}.mp4"
-    if not origen.is_file():
-        origen = v / "renders" / "previa.mp4"
-    if not origen.is_file():
+    origen = entrega.master(v) if entrega.final(v) else mp4_previa(v)
+    if not origen:
         return None
     destino = DATOS / "miniaturas" / f"{v.name}-{int(mtime(origen))}.jpg"
     if destino.is_file():

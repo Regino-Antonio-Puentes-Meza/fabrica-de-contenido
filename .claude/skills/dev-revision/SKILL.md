@@ -28,7 +28,7 @@ La fábrica tiene vídeos hechos y paneles instalados. Un cambio no puede romper
 - **Los datos del panel de antes** (`panel/datos/ajustes.json`, `trabajos.json`, perfiles sin los campos nuevos): un
   perfil viejo se lee con `esquema.valida()`, que le pone lo que falte. Un campo nuevo del esquema necesita `defecto`.
 - **Lo que hay en `videos/<nombre>/`** es del vídeo: el panel solo escribe ahí lo que ya escribía (el encargo, al subir el
-  tope de gasto, cuando lo pide quien encarga). Nada del panel ni de una herramienta escribe fuera de su sitio.
+  tope de gasto, cuando lo pide quien encarga) y borra las previas de los terminados, a las 72 h (`entrega.py`). Nada del panel ni de una herramienta escribe fuera de su sitio.
 - **Rutas y nombres de dentro que no se cambian**: el comando y el usuario `fabrica`, el puerto 8420, las variables
   `FABRICA_*` y `NOCTURNO_*`, la cookie, la etiqueta `fabrica-shorts` de vast.ai y `~/.fabrica-shorts`. Las órdenes de la
   skill (`python herramientas/<x>.py …`) tampoco: el agente de los vídeos las usa así.

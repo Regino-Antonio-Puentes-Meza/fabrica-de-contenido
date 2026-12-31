@@ -24,7 +24,7 @@
         crea videos/<nombre>/ con su encargo y su escena (una copia del motor y la plantilla). El modelo queda en el encargo:
         el vídeo entero (subagentes incluidos) se hace con él, y quien lo retome sigue con el mismo
     python fabrica.py producir <nombre> [--modelo <el del encargo>] [--esfuerzo high] [--cuenta <carpeta>] [--max-min 300]
-                                        [--hasta 3]   para después de esa puerta de la skill (3: con la voz hecha)
+                                        [--hasta 3]   para después de esa puerta de la skill (2: con el guion; 3: con la voz hecha)
                                         [--max-sesiones 5]   cuántas veces se retoma si acaba sin pasar la puerta
                                         [--retomar <id>]     seguir esa conversación del CLI (su session_id, en el evento init
                                                              de sesion-N.jsonl) cuando el proceso murió desde fuera: no se
@@ -99,6 +99,7 @@ ESFUERZOS = ("low", "medium", "high")        # el `--effort` de cada sesión; el
 ROTACION = Path(r"C:\Servidor\cuentas-claude") if os.name == "nt" else Path("/nonexistent/cuentas-claude")
 import aprendizaje  # noqa: E402
 import despierto  # noqa: E402
+import entrega  # noqa: E402
 import formatos  # noqa: E402
 import idiomas  # noqa: E402
 import principales  # noqa: E402
@@ -298,13 +299,13 @@ def _pon_tamano(video: Path) -> None:
 
 def _hito(video: Path, puerta: int) -> bool:
     """Si lo que deja esa puerta de la skill está en la carpeta del vídeo."""
-    n = video.name
     que = {1: ["investigacion.md"], 2: ["guion.txt", "guion.md"], 3: ["voz/voz.wav", "voz/palabras.json"], 4: ["planos.md"],
-           5: [], 6: ["sonido.json", "audio/mezcla.wav"], 7: ["renders/previa.mp4"],
-           8: [f"renders/{n}.mp4", "INFORME.md"]}[puerta]
+           5: [], 6: ["sonido.json", "audio/mezcla.wav"], 7: [], 8: ["INFORME.md"]}[puerta]
     if puerta == 5 and not formatos.escena_hecha(video):
         return False
-    if puerta == 7 and not list(video.glob("critica*.json")):
+    if puerta == 7 and not (list(video.glob("critica*.json")) and ((video / "renders/previa.mp4").is_file() or entrega.final(video))):      # (la previa se borra con el vídeo hecho)
+        return False
+    if puerta == 8 and not entrega.final(video):             # que haya un mp4 con su nombre no basta: puede ser una previa, o estar a medias
         return False
     return all((video / f).is_file() for f in que)
 
@@ -381,18 +382,26 @@ def _carta_voces(e: dict, rel: str) -> list[str]:
     lineas = [
         "**Este vídeo es un diálogo** (lo eligió quien lo encarga, y manda sobre lo que diga la skill de un solo narrador): "
         + ("un narrador cuenta y los personajes hablan entre sus frases. " if v["modo"] == "dialogo_narrador"
-           else "lo cuentan los personajes hablando entre ellos, sin narrador. ")
+           else "**una escena que los personajes actúan**, sin narrador: lo que pasa, pasa delante, y ellos hablan entre sí. ")
         + (f"Los que hablan: {'; '.join(quien)}. " if quien else "")
-        + ("Si la historia pide a alguien más, lo pones tú." if quien else f"Los personajes que hablan los pones tú: {'dos o más' if v['modo'] == 'dialogo' else 'uno o más'}.")
+        + (f"Si la escena pide a alguien más, lo pones tú (hasta {formatos.MAX_PERSONAJES} en total): su voz se le busca sola." if quien else f"Los personajes que hablan los pones tú: {'dos o más' if v['modo'] == 'dialogo' else 'uno o más'}.")
         + (" El narrador es `[NARRADOR]`" + (f", con la voz «{v['narrador']}»" if v["narrador"] else "") + ", y no dice más de 6 de cada 10 palabras."
            if v["modo"] == "dialogo_narrador" else ""),
+        *(["**No es una historia narrada y repartida entre voces.** Lee `formato/CONTENIDOS.md` § Un diálogo se actúa, no se narra, antes de escribir: nadie "
+           "le cuenta a la cámara lo que pasó, nadie habla en tercera persona de lo que está viviendo, y las frases son respuestas a lo que acaba de decir "
+           "otro. La idea y la investigación son el asunto, no el texto: se convierten en una situación con gente que quiere cosas distintas. "
+           "`voz.py` no graba un guion de monólogos (sale con 4)."] if v["modo"] == "dialogo" else
+          ["**Lo que se puede actuar, se actúa**: el narrador solo sitúa y une; lo que pasa entre los personajes lo dicen ellos, contestándose "
+           "(`formato/CONTENIDOS.md` § Un diálogo se actúa, no se narra)."]),
         "En `guion.txt`, cada línea empieza por la etiqueta de quien habla (`formato/CONTENIDOS.md` § Varios personajes). "
         "**Habla cada personaje del reparto, al menos dos veces**, y con su voz: en el plan de planos y en la escena, el actor "
         "que habla lleva el nombre de su etiqueta en minúsculas. Marca las expresiones que importen (`[LUCIA · sorpresa]`, "
         "`[risa]`; `formato/CONTENIDOS.md` § Expresiones): pocas, y escritas también en la frase.",
         f"**Una mujer habla con voz de mujer y un hombre, con voz de hombre.** Con el guion, deja `{rel}/personajes.json`: de cada uno que "
         "habla, su sexo, su edad, su papel y su carácter (de los personajes principales, solo el papel: lo demás está en su ficha). De ahí "
-        "sale la voz de quien no la trae elegida (`herramientas/voces.py`).",
+        "sale la voz de quien no la trae elegida (`herramientas/voces.py`). **Y su acento, si el personaje es de otro sitio** (`\"acento\"`: "
+        + ", ".join(f"`{k}`" for k in voces.idiomas.IDIOMAS if k.split("-")[0] == e["idioma"].split("-")[0])
+        + "): se le busca una voz de allí, y sus frases se escriben como habla la gente de allí. Quien no lo diga habla con el del vídeo.",
         f"En la puerta 3, `python herramientas/voz.py {rel} --idioma {e['idioma']}` toma el reparto del encargo sola (no le "
         "pases `--voz`) y elige las voces que falten; con `--solo-reparto` dice cuáles y por qué, sin grabar. `voz.py` no graba (ni "
         "gasta) si alguien del reparto no habla (sale con 4: se arregla el guion, no la voz) o si una voz no va con quien la lleva (sale con 5).",
@@ -462,7 +471,7 @@ def _carta(video: Path, continuar: bool, hasta: int = 8) -> str:
                    "puerta 2**: cambian el guion (pocos sitios), el plan de planos, la escena entera (no usa `motor/API.md`) y el render. "
                    "Pintar son horas, y no se esperan: cuando `herramientas/realista.py render` te diga que el render **queda pedido**, "
                    "apunta en `ESTADO.md` lo que toca después y acaba tu turno. La fábrica lo pinta y te vuelve a llamar con el vídeo "
-                   "hecho.", ""]
+                   "hecho. Mientras el render final no esté pintado entero, el vídeo está **pendiente de render final**: no lo des por terminado.", ""]
     try:                                   # lo aprendido de los vídeos anteriores (F3); si falla, la carta sigue sin ello
         aprendido, ids = aprendizaje.para_carta(e)
         lineas += aprendido
@@ -739,12 +748,16 @@ def _pinta(video: Path) -> str | None:
     vale: al reanudar el vídeo, sigue. None: es en máquinas alquiladas y falta el permiso; el vídeo espera a que lo den en el panel."""
     f = video / PEDIDO
     try:
-        previa = bool(json.loads(f.read_text(encoding="utf-8")).get("previa"))
-    except (OSError, ValueError, AttributeError):
-        previa = True
+        pedido = json.loads(f.read_text(encoding="utf-8"))
+        previa = bool(pedido["previa"])
+    except (OSError, ValueError, KeyError, TypeError):       # no se adivina: pintar lo que no es se paga
+        f.unlink(missing_ok=True)
+        _apunta_progreso(video, "🎞 el render que estaba pedido no se puede leer: no pinto nada")
+        return "El render que pediste no se puede leer y no se ha pintado: si sigue haciendo falta, vuelve a pedirlo (`python herramientas/realista.py render`)."
     que, sale = ("la previa", "previa.mp4") if previa else ("el vídeo final", "render.mp4")
     rel = video.relative_to(RAIZ).as_posix()
     _apunta_progreso(video, f"🎞 pinta {que}")
+    entrega.en_estado(video, "" if previa else f"la fábrica lo está pintando ({pedido.get('fotogramas') or 'los'} fotogramas que faltaban al pedirlo)")
     t0, ultimas, visto = time.time(), [], [time.time()]
     p = subprocess.Popen([sys.executable, str(RAIZ / "herramientas" / "realista.py"), "render", str(video), "--ya", *(["--previa"] if previa else [])],
                          cwd=RAIZ, env={**os.environ, "PYTHONUTF8": "1", "PYTHONUNBUFFERED": "1"}, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
@@ -771,8 +784,10 @@ def _pinta(video: Path) -> str | None:
         raise
     if rc == SIN_PERMISO:
         _apunta_progreso(video, f"⏸ {que} espera tu permiso para alquilar máquinas")
+        entrega.en_estado(video)
         return None
     f.unlink(missing_ok=True)
+    entrega.en_estado(video)
     _apunta_progreso(video, f"🎞 {que}: {'listo' if rc == 0 else 'no ha salido'} ({(time.time() - t0) / 60:.0f} min)")
     if rc == 0:
         return f"La fábrica ya ha pintado {que} que pediste: `{rel}/renders/{sale}`, sin sonido. Sigue por lo que toca después."
@@ -795,7 +810,6 @@ def producir() -> int:
     hasta = int(_arg("--hasta", "8") or 8)
     if hasta >= 5 and not _escena_montada(video) and not _monta_escena(video):
         sys.exit(f"falta la plantilla del motor ({MOTOR / 'plantilla'}): sin ella solo se puede producir --hasta 4")
-    master = video / "renders" / f"{nombre}.mp4"
     libro = video / "sesiones.jsonl"
     rc = 1
     cuentas = _cuentas()
@@ -896,7 +910,8 @@ def producir() -> int:
             elif retomar:
                 p.stdin.write(f"No has terminado: la puerta {hasta} de tu encargo no está pasada (falta lo que deja en la carpeta del "
                               "vídeo). Lo que tuvieras en segundo plano se perdió al cerrar tu turno. Sigue desde donde lo dejaste, todo "
-                              "en primer plano (`run_in_background: false`), y no termines hasta pasarla.")
+                              "en primer plano (`run_in_background: false`), y no termines hasta pasarla."
+                              + (f" Por qué no se puede entregar todavía: {'; '.join(malo)}." if hasta >= 8 and (malo := entrega.falta(video)) else ""))
             elif cambio:
                 p.stdin.write(_carta_cambio(video, cambio))
             else:
@@ -992,13 +1007,13 @@ def producir() -> int:
         with libro.open("a", encoding="utf-8") as f:
             f.write(json.dumps(fila, ensure_ascii=False) + "\n")
         print(f"[{datetime.now():%H:%M:%S}] {nombre}: sesión {n} acabó ({fila['fin']}) en {fila['minutos']} min, {fila['turnos']} turnos"
-              f" · máster {'sí' if master.exists() else 'NO'}", flush=True)
+              f" · máster {'sí' if entrega.final(video) else 'NO'}", flush=True)
         if (video / PEDIDO).is_file() and pintadas < MAX_PINTADAS:
             nota, pintadas = _pinta(video), pintadas + 1
             if nota is None:                             # nada que hacer hasta que contesten: al dar el permiso, el panel lo reanuda
                 rc = 0
                 break
-        elif _hito(video, hasta):
+        elif _hito(video, hasta) and (hasta != 2 or (video / "verificacion.md").is_file()) and (hasta < 8 or entrega.al_dia(video)):      # (el guion está escrito antes de estar verificado; y el máster de antes de un cambio no es el del cambio)
             rc = 0
             break
         corte = _corte(str(final.get("result") or ""), bool(final), bool(final.get("is_error")), limites, cuenta, modelo, tope)
@@ -1019,7 +1034,8 @@ def producir() -> int:
         retomar = sesion_id if not fila["error"] else None
     (video / ESPERA).unlink(missing_ok=True)
     _apaga_maquinas(nombre)
-    if rc == 0 and hasta >= 8 and not cambio and os.environ.get("FABRICA_SIN_ANALISTA") != "1":
+    entrega.en_estado(video)
+    if rc == 0 and hasta >= 8 and not cambio and _hito(video, 8) and os.environ.get("FABRICA_SIN_ANALISTA") != "1":
         _analiza(video, cuentas[min(i_cuenta, len(cuentas) - 1)], tope)
     return rc
 
@@ -1090,8 +1106,8 @@ def _analiza(video: Path, cuenta: Path | None, tope: float = 0) -> int:
 
 def analizar() -> int:
     video = VIDEOS / _slug(sys.argv[2])
-    if not (video / "renders" / f"{video.name}.mp4").is_file():
-        sys.exit(f"{video.name} no está terminado (falta su máster): el analista mira vídeos terminados")
+    if malo := entrega.falta(video):
+        sys.exit(f"{video.name} no está terminado ({malo[0]}): el analista mira vídeos terminados")
     return _analiza(video, _cuentas()[0], float(_arg("--tope-cupo", "0") or 0))
 
 
@@ -1106,9 +1122,10 @@ def estado() -> int:
         e = json.loads((video / "encargo.json").read_text(encoding="utf-8"))
         hitos = [("investigación", "investigacion.md"), ("guion", "guion.txt"), ("voz", "voz/voz.wav"), ("planos", "planos.md"),
                  ("escena", "escena/reparto.js"), ("sonido", "audio/mezcla.wav"), ("previa", "renders/previa.mp4"),
-                 ("render", "renders/render.mp4"),
-                 ("máster", f"renders/{video.name}.mp4"), ("informe", "INFORME.md")]
-        hechos = [n for n, f in hitos if (formatos.escena_hecha(video) if n == "escena" else (video / f).exists())]
+                 ("render", "renders/render.mp4"), ("máster", ""), ("informe", "INFORME.md")]
+        mira = {"escena": formatos.escena_hecha, "máster": entrega.final}
+        hechos = [n for n, f in hitos if (mira[n](video) if n in mira else (video / f).exists())]
+        pendiente = entrega.pendiente(video)
         minutos = 0.0
         if (video / "sesiones.jsonl").exists():
             for linea in (video / "sesiones.jsonl").read_text(encoding="utf-8").splitlines():
@@ -1117,7 +1134,8 @@ def estado() -> int:
         print(f"{video.name:34} {e['idioma']:6} {MODELOS.get(e.get('modelo') or MODELO_DE_ANTES, e.get('modelo')):9} "
               f"{e['nicho'][:18]:18} llega a: {hechos[-1] if hechos else 'nada':13} "
               f"· {minutos:.0f} min de agente"
-              + (f" · {cupo.texto_puntos(c)} = {c['usd']:.2f} $" if c else " · cupo sin medir"))
+              + (f" · {cupo.texto_puntos(c)} = {c['usd']:.2f} $" if c else " · cupo sin medir")
+              + (f"\n{'':34} PENDIENTE DE RENDER FINAL: {pendiente}" if pendiente else ""))
     return 0
 
 

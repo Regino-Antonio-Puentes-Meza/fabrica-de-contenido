@@ -16,6 +16,7 @@ Nada de esto gasta caracteres: el catálogo (`idiomas.catalogo`) y las muestras 
 
     sexo      mujer, hombre, o ninguno (un robot, un objeto: le vale cualquier voz). Si falta, se avisa: no se adivina por el nombre
     edad      niño, joven, adulto o mayor, o los años que tiene; si falta, adulto
+    acento    de dónde es, si no habla como los demás: un acento del idioma del vídeo («es-MX», o su país, «México»). Si falta, el del vídeo
     papel, caracter   con sus palabras: se buscan en la ficha de cada voz («jefa» → «authoritative», «confident»…)
 
 De un personaje principal (Key, Regi…) el sexo y la edad salen de su ficha, que viaja en el encargo; ahí solo hace falta su papel.
@@ -91,6 +92,13 @@ def lee_sexo(x) -> str:
     return _SEXO.get((_llano(x).split() or [""])[0], "")
 
 
+def lee_acento(x, idioma: str) -> str:
+    """El acento de la casa que dice `x` («es-MX», «México»), si es del mismo idioma que el vídeo; o «»: nadie habla en otro idioma que el del guion."""
+    t, base = _llano(x), idioma.split("-")[0]
+    suyos = {k: i for k, i in idiomas.IDIOMAS.items() if k.split("-")[0] == base}
+    return next((k for k, i in suyos.items() if t and t in (k.lower(), _llano(i.get("acento")))), "")
+
+
 def edad_de_anos(anos: float) -> str:
     return "nino" if anos < 13 else "joven" if anos < 30 else "adulto" if anos < 60 else "mayor"
 
@@ -132,7 +140,7 @@ def declarados(video: Path) -> tuple[dict[str, dict], list[str]]:
         x = {"sexo": x} if isinstance(x, str) else x if isinstance(x, dict) else {}
         k = clave(nombre)
         r[k] = {"sexo": lee_sexo(x.get("sexo")), "edad": lee_edad(x.get("edad")), "papel": str(x.get("papel") or "")[:200],
-                "caracter": str(x.get("caracter") or x.get("carácter") or "")[:200]}
+                "caracter": str(x.get("caracter") or x.get("carácter") or "")[:200], "acento": str(x.get("acento") or "").strip()[:40]}
         for c, vale in (("sexo", "mujer, hombre o ninguno"), ("edad", "niño, joven, adulto, mayor o sus años")):
             if x.get(c) and not r[k][c]:
                 dudas.append(f"personajes.json: no entiendo «{x[c]}» en `{c}` de {k} ({vale})")
@@ -143,6 +151,11 @@ def quienes(video: Path, encargo: dict, idioma: str) -> tuple[dict[str, dict], l
     """Los que pueden hablar en un vídeo: {etiqueta: {sexo, edad, papel, caracter, voz, parecida, avisos}}. De los personajes principales manda su
     ficha, copiada en el encargo (con su voz guardada, `voz`); de los demás, `personajes.json`."""
     dichos, dudas = declarados(video)
+    for k, x in dichos.items():
+        pide, x["acento"] = x["acento"], lee_acento(x["acento"], idioma)
+        if pide and not x["acento"]:
+            hay = ", ".join(c for c in idiomas.IDIOMAS if c.split("-")[0] == idioma.split("-")[0])
+            dudas.append(f"personajes.json: no hay voces con el acento «{pide}» de {k} en el idioma del vídeo (hay {hay}): habla con el del vídeo")
     r = {k: {**x, "voz": None, "parecida": "", "avisos": []} for k, x in dichos.items()}
     for p in encargo.get("principales") or []:
         if not isinstance(p, dict) or not p.get("nombre"):
@@ -152,7 +165,7 @@ def quienes(video: Path, encargo: dict, idioma: str) -> tuple[dict[str, dict], l
         if x.get("sexo") and sexo and x["sexo"] != sexo:
             avisos.append(f"personajes.json dice que {k} es {x['sexo']} y su ficha, {sexo}: manda su ficha")
         voz, parecida, aviso = guardada(p.get("voces") or {}, idioma, sexo, p["nombre"])
-        r[k] = {"sexo": sexo or x.get("sexo", ""), "edad": lee_edad(p.get("edad")) or x.get("edad", ""), "papel": x.get("papel", ""),
+        r[k] = {"sexo": sexo or x.get("sexo", ""), "edad": lee_edad(p.get("edad")) or x.get("edad", ""), "papel": x.get("papel", ""), "acento": x.get("acento", ""),
                 "caracter": "; ".join(t for t in (x.get("caracter"), p.get("nota")) if t), "voz": voz, "parecida": parecida,
                 "avisos": avisos + ([aviso] if aviso else [])}
     return r, dudas
@@ -409,7 +422,9 @@ def reparte(idioma: str, personajes: list[str], quien: dict[str, dict] | None = 
     encarga el vídeo van en `elegidas`. `grupo`: voces elegidas sin decir de quién (se reparten por género y por orden de aparición). `previas`: las de la vez
     anterior, por id.
 
-    Devuelve {voces: {personaje: {voz, id, genero, por, motivo, ficha}}, avisos, problemas, sobran}. Con `problemas` no se graba. `sobran`: las elegidas
+    A quien es de otro sitio (`acento`) se le busca voz de allí, y su entrada lo dice en `acento`: así se le pide a Cartesia.
+
+    Devuelve {voces: {personaje: {voz, id, genero, por, motivo, ficha, acento?}}, avisos, problemas, sobran}. Con `problemas` no se graba. `sobran`: las elegidas
     que no pueden sonar, porque ya no están en Cartesia o porque su género no es el de nadie que quede sin voz."""
     quien, pedidas, previas = quien or {}, pedidas or {}, previas or {}
     voces: dict[str, dict] = {}
@@ -420,9 +435,12 @@ def reparte(idioma: str, personajes: list[str], quien: dict[str, dict] | None = 
     sexo = {p: (quien.get(p) or {}).get("sexo") or "" for p in personajes}
     suya = {p: (quien.get(p) or {}).get("voz") for p in personajes}
     choca = lambda p, g: sexo[p] in SEXOS and g in SEXOS and g != sexo[p]      # noqa: E731
+    de_alli = {p: a for p in personajes if (a := (quien.get(p) or {}).get("acento")) and a != idioma}
 
     def pon(p: str, x: dict, por: str, porque: str) -> None:
         voces[p] = {"voz": x["nombre"], "id": x["id"], "genero": x.get("genero") or "", "por": por, "motivo": porque, "ficha": x.get("ficha") or ""}
+        if p in de_alli and por in ("automatica", "previa") and _acento(_por_id(x["id"]) or {}, de_alli[p]) >= 2:
+            voces[p]["acento"] = de_alli[p]
         usadas.add(x["id"])
 
     # 1. lo pedido para este vídeo, con su nombre…
@@ -477,6 +495,8 @@ def reparte(idioma: str, personajes: list[str], quien: dict[str, dict] | None = 
                 avisos.append(f"la voz que {p} tenía en este vídeo ya no está en Cartesia: se le busca una equivalente")
         elif choca(p, x["genero"]):
             avisos.append(f"{p} es {sexo[p]} y la voz que tenía en este vídeo («{x['nombre']}») es de {x['genero']}: se le busca otra")
+        elif p in de_alli and x["existe"] and _acento(_por_id(x["id"]) or {}, de_alli[p]) < 2 and any(c["acento"] >= 2 for c in candidatas(de_alli[p], quien[p])):
+            pass                                       # ahora se sabe que es de otro sitio, y allí hay voces: se le busca una
         else:
             pon(p, x, "previa", "la que ya tenía en este vídeo")
 
@@ -497,7 +517,7 @@ def reparte(idioma: str, personajes: list[str], quien: dict[str, dict] | None = 
             problemas.append(f"no se sabe si {p} es hombre o mujer. Dilo en personajes.json: {{\"{p}\": {{\"sexo\": \"mujer\" o \"hombre\", \"edad\": …, \"papel\": …, "
                              f"\"caracter\": …}}}}, o elige su voz")
             continue
-        x, aviso = automatica(idioma, q, usadas, q.get("parecida") or "")
+        x, aviso = automatica(de_alli.get(p, idioma), q, usadas, q.get("parecida") or "")
         if aviso:
             (avisos if x else problemas).append(f"{p}: {aviso}")
         if x:

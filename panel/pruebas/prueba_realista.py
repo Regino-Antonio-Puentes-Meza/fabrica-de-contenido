@@ -613,6 +613,42 @@ try:
         comprueba("y viajan en WebP sin pérdida, que pesa un tercio menos", len(viajes) >= TOTAL * 1.4 and set(viajes) == {"lossless:20"}, (len(viajes), set(viajes)))
         shutil.rmtree(suyo)
 
+        print("5d. Lo del 30-12-2026: la previa pintada en el momento, mezclada, el informe escrito y el render final sin permiso. No está terminado")
+        k = "huellas"
+        w = video(k, pintar="maquinas")
+        with wave.open(str(w / "voz" / "voz.wav"), "wb") as h:                # algo que suene, para poder mezclar
+            h.setparams((1, 2, 8000, 0, "NONE", ""))
+            h.writeframes(b"".join(int(9000 * math.sin(i / 6)).to_bytes(2, "little", signed=True) for i in range(int(8000 * DICE[-1][2]))))
+        realista("monta", k)
+        escribe(w / "renders" / "realista" / "tiempos.json", lento)
+        sobra, mezcla = f"python3 herramientas/realista.py render {k}", f"python3 herramientas/mezcla.py videos/{k}"
+        libro = dirige(k, [f"{sobra} --previa", f"{sobra} --previa", f"FABRICA_AHORA_S=9999999 {sobra} --previa --ya", f"test ! -e videos/{k}/renders/realista/pedido.json",
+                           f"{mezcla} --render videos/{k}/renders/previa.mp4", f"echo '{{}}' > videos/{k}/critica.json; echo '# Estado' > videos/{k}/ESTADO.md; echo hecho > videos/{k}/INFORME.md", f"{sobra} --ya", mezcla],
+                       [mezcla])
+        antes, creadas = len(P.avisos), len(nube.creadas)
+        P.encola(k, 8)
+        sigue(k)
+        f, d = ficha(k), P.estados.detalle(k)
+        o = [x for y in director_falso.libro(libro) for x in y["ordenes"]]
+        comprueba("pedir dos veces el mismo render es pedirlo una", "no se pide dos veces" in o[1]["sale"] and "no se pide dos veces" not in o[0]["sale"], o[1])
+        comprueba("lo que se pinta en el momento deja de estar pedido", o[2]["rc"] == 0 and o[3]["rc"] == 0, o[2:4])
+        comprueba("la previa se mezcla sin tomar el nombre del máster", o[4]["rc"] == 0 and (w / "renders" / "previa-con-sonido.mp4").is_file() and not (w / "renders" / f"{k}.mp4").exists(), o[4])
+        comprueba("sin permiso, el render final queda pedido", o[6]["rc"] == 4 and "QUEDA PEDIDO" in o[6]["sale"] and (lee(w / "renders" / "realista" / "pedido.json") or {}).get("previa") is False, o[6])
+        comprueba("y no hay máster que hacer", o[7]["rc"] == 0 and "sin render todavía" in o[7]["sale"], o[7])
+        comprueba("el vídeo espera, y el panel lo llama por su nombre", f["estado"] == "permiso" and f["estado_txt"] == "Pendiente de render final" and 8 not in f["hitos"] and "master" not in d["archivos"] and d["archivos"].get("previa"),
+                  (f["estado"], f["estado_txt"], f["hitos"], d["archivos"]))
+        comprueba("nadie avisa de que esté terminado, ni se alquila nada", not any("terminado" in a["texto"] for a in P.avisos[antes:]) and len(nube.creadas) == creadas, P.avisos[antes:])
+        comprueba("la previa no se pinta otra vez", all(len(x) == len(set(x)) for x in pintados(w, "previa").values()) and "pinta la previa" not in (w / "progreso.log").read_text(encoding="utf-8"), pintados(w, "previa"))
+        comprueba("ESTADO.md dice que está pendiente", "PENDIENTE DE RENDER FINAL" in (w / "ESTADO.md").read_text(encoding="utf-8"), (w / "ESTADO.md").read_text(encoding="utf-8"))
+        r = corre("fabrica.py", "estado", **os.environ)
+        comprueba("y `fabrica.py estado` también", f"PENDIENTE DE RENDER FINAL: faltan {TOTAL} fotogramas" in r.dice, r.dice[-600:])
+        P.pinta_en(k, "aqui")
+        sigue(k)
+        f = ficha(k)
+        comprueba("pintado el final entero y mezclado, ahora sí", f["estado"] == "terminado" and not (m := en_su_sitio(w / "renders" / f"{k}.mp4", 1)) and "hecho y mezclado" in (w / "ESTADO.md").read_text(encoding="utf-8"),
+                  (f["estado"], m if f["estado"] == "terminado" else "", (w / "progreso.log").read_text(encoding="utf-8")[-900:]))
+        comprueba("con un solo render final", {a: len(x) for a, x in pintados(w, "final").items()} == {"tienda": F0, "calle": TOTAL - F0}, {a: len(x) for a, x in pintados(w, "final").items()})
+
         print("6. Un cambio pedido sobre un vídeo terminado también puede necesitar permiso")
         e = lee(v / "encargo.json")
         escribe(v / "encargo.json", {**e, "permiso_vast": 0})

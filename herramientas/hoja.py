@@ -28,6 +28,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import entrega  # noqa: E402
 import formatos  # noqa: E402
 
 
@@ -136,6 +137,8 @@ def qa(mp4: Path) -> int:
     r = formatos.reglas(video) if (video / "encargo.json").is_file() else formatos.reglas({})
     if (s["ancho"], s["alto"]) != (r["ancho"], r["alto"]):
         fallos.append(f"no es {r['ancho']}x{r['alto']} ({s['ancho']}x{s['alto']})")
+    if (video / "encargo.json").is_file() and mp4.resolve() == entrega.master(video):      # ¿es el máster de verdad, con el render final entero y el de la escena de ahora?
+        fallos += entrega.falta(video) or ([] if entrega.al_dia(video) else ["es el máster de antes del último cambio: falta pintar el render final, o mezclarlo"])
     if abs(s["fps"] - 30) > 0.01:
         fallos.append(f"no va a 30 fps ({s['fps']})")
     tope = r["duracion_max"]
@@ -167,7 +170,7 @@ def qa(mp4: Path) -> int:
         en_serie = {i for g in series for i in g}
         for g in series:
             fallos.append(f"parpadeo: {len(g)} fotogramas sueltos de {g[0] / fps:.2f} a {g[-1] / fps:.2f} s (fotogramas "
-                          f"{', '.join(map(str, g))}): un proceso del render no pintó algo; se vuelve a renderizar ese tramo")
+                          f"{', '.join(map(str, g))}): un proceso del render no pintó algo; se vuelve a renderizar (`manos.py render … --rehacer`: sin eso, la misma escena no se pinta dos veces)")
         resto = [i for i in fotos if i not in en_serie]
         if resto:
             avisos.append(f"{len(resto)} fotograma(s) suelto(s) en " + ", ".join(f"{i / fps:.2f} s" for i in resto)

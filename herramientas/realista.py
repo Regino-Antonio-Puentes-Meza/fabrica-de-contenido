@@ -10,7 +10,8 @@
     python herramientas/realista.py render <vídeo> --previa      renders/previa.mp4: a la mitad de tamaño, un fotograma de cada dos y menos muestras
     python herramientas/realista.py render <vídeo> [acto…]       renders/render.mp4: el bueno, sin sonido. Lo que ya está pintado no se repite: si se corta,
             [--cada 1] [--sin-unir]                              se vuelve a lanzar y sigue. Dentro de una sesión de la fábrica, si son más de unos
-                                                                 minutos solo queda pedido, y lo pinta ella al acabar la sesión (--ya: sin esperar)
+                                                                 minutos solo queda pedido, y lo pinta ella al acabar la sesión (--ya: sin esperar).
+                                                                 El final no se une si le falta un solo fotograma
     python herramientas/realista.py une <vídeo> [--previa]       unir otra vez lo ya pintado: para cambiar los subtítulos sin volver a pintar nada
     python herramientas/realista.py suena <vídeo> [--json]       lo que pasa y se oye (la pala que entra, la tierra que cae, la ola que rompe, la pisada en el agua…), con su segundo del vídeo
     python herramientas/realista.py estima <vídeo> [--previa]    cuánto falta por pintar, y cuánto tardaría y costaría: aquí, y en máquinas alquiladas.
@@ -55,6 +56,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import despierto  # noqa: E402
+import entrega  # noqa: E402
 import formatos  # noqa: E402
 import labios  # noqa: E402
 import memoria  # noqa: E402
@@ -734,7 +736,8 @@ def _pon(de: Path, a: Path) -> None:
 
 
 def une(v: Video, previa: bool) -> Path:
-    """Los fotogramas de todos los actos, seguidos, con los subtítulos encima: renders/previa.mp4 o renders/render.mp4, sin sonido."""
+    """Los fotogramas de todos los actos, seguidos, con los subtítulos encima: renders/previa.mp4 o renders/render.mp4, sin sonido. En la previa se repite el que
+    no está; en el final tienen que estar todos."""
     cual = "previa" if previa else "final"
     lista: list[Path] = []
     for a in v.actos:
@@ -743,11 +746,17 @@ def une(v: Video, previa: bool) -> Path:
         hay, ultimo = _pintados(a, cual), 0
         for j in range(1, a.n + 1):
             ultimo = j if j in hay else ultimo
-            if not ultimo or j - ultimo > 3:
+            if not ultimo or j - ultimo > (3 if previa else 0):
                 raise Mal(f"a «{a.nombre}» le faltan fotogramas (el {j} de {a.n}): python herramientas/realista.py render {v.dir.name}{' --previa' if previa else ''}")
             lista.append(a.carpeta / cual / f"f{ultimo:04d}.png")
     d, grupos = subtitulos(v)
-    sale = v.dir / "renders" / ("previa.mp4" if previa else "render.mp4")
+    sale, suyos = v.dir / "renders" / ("previa.mp4" if previa else "render.mp4"), set(lista)
+    # de qué está hecho (lo mira entrega.py): con lo mismo, no se vuelve a unir
+    de = {"fotogramas": len(lista), "pintados": len(suyos), "actos": {a.nombre: a.montado()["sello"] for a in v.actos}, "ultimo": round(max(f.stat().st_mtime for f in suyos), 2),
+          "subtitulos": (d / "hecho").read_text(encoding="utf-8") if grupos else ""}
+    if {k: entrega.ficha(sale).get(k) for k in de} == de:
+        print(f"  {sale.relative_to(v.dir)} ya estaba hecho con estos fotogramas y estos subtítulos")
+        return sale
     with tempfile.TemporaryDirectory(prefix=".une-", dir=v.sale) as tmp:
         T = Path(tmp)
         (T / "f").mkdir()
@@ -769,7 +778,7 @@ def une(v: Video, previa: bool) -> Path:
         hecho = sale.with_name(f"{sale.stem}.medio.mp4")
         _ffmpeg(*entra, "-c:v", "libx264", "-preset", "medium", "-crf", 16, "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv",
                 "-movflags", "+faststart", "-an", hecho)
-        hecho.replace(sale)
+        entrega.pon(hecho, sale, **de)
     print(f"  {sale.relative_to(v.dir)}: {len(lista) / FPS:.2f} s, sin sonido ({sale.stat().st_size / 1e6:.1f} MB)")
     return sale
 
@@ -780,6 +789,14 @@ def _mide(f: Path) -> tuple[int, int]:
 
 
 def render(v: Video, actos: list[Acto], previa: bool, cada: int = 0, unir: bool = True) -> Path | None:
+    with entrega.uno_a_la_vez(v.dir):
+        hecho = _render(v, actos, previa, cada, unir)
+    if hecho and (not previa or (_json(v.sale / "pedido.json") or {}).get("previa")):      # lo que estuviera pedido ya está: que la fábrica no lo pinte (y lo pague) otra vez
+        (v.sale / "pedido.json").unlink(missing_ok=True)
+    return hecho
+
+
+def _render(v: Video, actos: list[Acto], previa: bool, cada: int, unir: bool) -> Path | None:
     import cuadrilla
     cual = "previa" if previa else "final"
     if not monta(v, actos):
@@ -794,7 +811,10 @@ def render(v: Video, actos: list[Acto], previa: bool, cada: int = 0, unir: bool 
                 _escribe(v.sale / "presupuesto.json", {**cuadrilla.presupuesto(v, actos, previa, cada), "pide": False})      # lo enseña el panel, por si se quiere ir más deprisa
             hecho = (cuadrilla.pinta if fuera else pinta)(v, actos, previa, cada)
         (v.sale / "presupuesto.json").unlink(missing_ok=True)
-    return une(v, previa) if unir and all(a.montado() and not _faltan(a, cual, cada) for a in v.actos) else None
+    faltan = sum(len(_faltan(a, cual, cada if previa else 1)) if a.montado() else a.n for a in v.actos)
+    if unir and faltan:
+        print(f"  no uno {'la previa' if previa else 'el vídeo final'}: le faltan {faltan} fotogramas")
+    return une(v, previa) if unir and not faltan else None
 
 
 def pide(v: Video, previa: bool) -> None:
@@ -808,9 +828,19 @@ def pide(v: Video, previa: bool) -> None:
     if s < AHORA:
         render(v, v.actos, previa)
         return
-    _escribe(v.sale / "pedido.json", {"previa": previa, "fotogramas": sum(faltan.values()), "segundos": round(s), "cuando": round(time.time())})
-    print(f"  el render QUEDA PEDIDO: {sum(faltan.values())} fotogramas, unas {_largo(s)}. Pon ESTADO.md al día (qué toca después) y acaba tu turno: la fábrica lo pinta y te vuelve a "
-          f"llamar con renders/{'previa' if previa else 'render'}.mp4 hecho")
+    _pide(v, previa, sum(faltan.values()), s)
+
+
+def _pide(v: Video, previa: bool, faltan: int, s: float) -> None:
+    """Un solo pedido por vídeo, el último: el de una escena que ya ha cambiado no se pinta."""
+    f, cual = v.sale / "pedido.json", "previa" if previa else "final"
+    version = memoria.huella(cual, {a.nombre: a.montado().get("sello") for a in v.actos})
+    ya = (_json(f) or {}).get("version") == version
+    if not ya:
+        _escribe(f, {"previa": previa, "version": version, "fotogramas": faltan, "segundos": round(s), "cuando": round(time.time())})
+    print(f"  el render QUEDA PEDIDO{' (ya lo estaba, con esta misma escena: no se pide dos veces)' if ya else ''}: {faltan} fotogramas, unas {_largo(s)}. Pon ESTADO.md al día (qué "
+          f"toca después) y acaba tu turno: la fábrica lo pinta y te vuelve a llamar con renders/{'previa' if previa else 'render'}.mp4 hecho"
+          + ("" if previa else ".\n  Hasta entonces el vídeo está PENDIENTE DE RENDER FINAL: no lo des por terminado, ni aquí ni en INFORME.md"))
 
 
 # ------------------------------------------------------------------------------------------------ mirar, y saber cuánto falta
@@ -986,6 +1016,9 @@ def main() -> int:
     except Mal as e:
         falta = type(e).__name__ == "SinPermiso"               # (cuadrilla.py) no es un fallo: espera a que quien lo encargó diga si se alquila
         print(f"{'⏸' if falta else '✗'} {e}")
+        if falta and os.environ.get("FABRICA_PINTA_LUEGO") == "1":      # en su sesión, con --ya: que lo que falta por pintar conste, y lo pinte la fábrica al darle permiso
+            faltan = {x.nombre: len(_faltan(x, "previa" if previa else "final", CADA["previa" if previa else "final"])) for x in v.actos}
+            _pide(v, previa, sum(faltan.values()), sum(faltan[x.nombre] * por_fotograma(v, x, "previa" if previa else "final") for x in v.actos))
         return PERMISO if falta else 1
     return 0
 
