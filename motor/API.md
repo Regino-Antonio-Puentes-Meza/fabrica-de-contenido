@@ -379,8 +379,7 @@ suya) → **desenfoque** de lente → **resplandor** solo de lo que emite por en
 rincones, los contactos y lo que pisa el suelo se oscurecen un poco: las cosas pesan), **sombras con más penumbra**, **luz de
 borde** en el mundo (el canto que da al sol separa las piezas del fondo) y **volumen en los personajes** (cerca de su
 silueta, el lado que no da al sol se oscurece y el que da se aclara, como un bisel). Cuesta un 12 % más por fotograma
-(medido el 27-12-2026). `'clasico'` es el de antes, píxel a píxel. Las fotos de referencia de los dos están en
-`motor/referencias/` (`python herramientas/referencias.py`).
+(medido el 27-12-2026). `'clasico'` es el de antes, píxel a píxel.
 
 ## 12. Escribir una pieza nueva
 

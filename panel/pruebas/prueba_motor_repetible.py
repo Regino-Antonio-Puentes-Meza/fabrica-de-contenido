@@ -1,8 +1,7 @@
-"""    python panel/pruebas/prueba_motor_referencias.py
+"""    python panel/pruebas/prueba_motor_repetible.py
 
-El motor pinta igual el mismo fotograma dos veces (el render se reparte entre máquinas: si no, se nota el corte), y las
-imágenes de referencia del motor están guardadas (`herramientas/referencias.py`, plan de trabajo F0). Pinta por software y
-sin alquilar nada. Necesita node y ffmpeg: sin ellos (Windows sin WSL) se salta."""
+El motor pinta igual el mismo fotograma dos veces (el render se reparte entre máquinas: si no, se nota el corte):
+`herramientas/repetible.py`. Pinta por software y sin alquilar nada. Necesita node y ffmpeg: sin ellos (Windows sin WSL) se salta."""
 import os
 import re
 import shutil
@@ -20,9 +19,6 @@ def comprueba(que: str, ok: bool, detalle: object = "") -> None:
     if not ok:
         fallos.append(que)
 
-
-refs = {a: len(list((R / "motor" / "referencias" / a).glob("t*.jpg"))) for a in ("clasico", "pulido", "3d", "detallado")}
-comprueba("las 12 fotos de referencia del clásico, del pulido, del 3D y del 3D detallado están guardadas", set(refs.values()) == {12}, refs)
 
 calzados = re.search(r"const CALZADO = \{([^}]*)\}", (R / "motor/src/personaje.js").read_text(encoding="utf-8")).group(1)
 manos = (R / "motor/src/manos3d.js").read_text(encoding="utf-8")
@@ -48,7 +44,7 @@ else:
     except (ImportError, KeyError):
         pass
     entorno["FOTOS_EN_GPU"] = "0"
-    r = subprocess.run([sys.executable, str(R / "herramientas" / "referencias.py"), "repetir"], cwd=R, env=entorno,
+    r = subprocess.run([sys.executable, str(R / "herramientas" / "repetible.py")], cwd=R, env=entorno,
                        capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=280)
     comprueba("el mismo fotograma, pintado dos veces, sale idéntico byte a byte", r.returncode == 0 and "iguales" in r.stdout,
               (r.stdout + r.stderr)[-600:])

@@ -4,7 +4,7 @@ Estado: **aprobado** el 27-12-2026, con las decisiones del final como quedan en 
 
 | Fase | Estado |
 |---|---|
-| F0 | Hecha: imágenes de referencia, prueba de fotograma repetible, skill `dev-motor` |
+| F0 | Hecha: prueba de fotograma repetible, skill `dev-motor` |
 | F1 | Hecha en código y pruebas; **falta el vídeo de prueba real** en cada modo (lo lanza el dueño) |
 | F6 | Hecha: 2D o 3D en el Estudio y en el perfil, con lo que ha tardado de media cada uno cuando haya vídeos medidos |
 | F2 | Hecha en código y pruebas: marcas en el guion, volumen y emoción a Cartesia (emoción solo en inglés, como dice su documentación), cara y efecto para el montador. **Falta la prueba de oído en español** (`voz.py emocion`, la lanza el dueño: la clave es del usuario `fabrica`) |
@@ -31,7 +31,7 @@ Estado: **aprobado** el 27-12-2026, con las decisiones del final como quedan en 
 | `docs/PLAN-DE-TRABAJO.md` | Este plan: fases, orden, qué se toca, cómo se comprueba y las decisiones que hay que tomar |
 | `.claude/skills/aprendizaje/SKILL.md` | **Ya en su sitio (F3)**: cómo un vídeo usa lo aprendido de los anteriores y qué deja para el siguiente |
 | `.claude/skills/estilo-3d/SKILL.md` | **Ya en su sitio (F5)**: cómo se hace un vídeo en estilo 3D (lo que cambia respecto al 2D) |
-| `.claude/skills/dev-motor/SKILL.md` | **Ya en su sitio (F0)**: la skill para quien cambia el motor (imágenes de referencia, fotograma repetible, coste de render) |
+| `.claude/skills/dev-motor/SKILL.md` | **Ya en su sitio (F0)**: la skill para quien cambia el motor (fotograma repetible, coste de render) |
 | `.claude/agents/analista.md` | **Ya en su sitio (F3)**: el analista, que saca lecciones de cada vídeo terminado |
 
 Los borradores vivieron aquí hasta que cada fase los completó: ya están todos en `.claude/skills/` y `.claude/agents/`, que es
@@ -73,13 +73,11 @@ F1, F3 y F4 no dependen entre sí; el orden propuesto es el de arriba porque F1 
 
 ### F0 · La base (S)
 
-- Imágenes de referencia del motor: unas 12 fotos fijas del banco de pruebas (platós del kit, personajes con varias
-  expresiones, luz de día y de noche) guardadas como «así se ve hoy», para comparar después de F4 y F5.
 - Una prueba que compruebe que el motor da **el mismo fotograma dos veces** (el render se reparte entre máquinas: si dos
   máquinas pintan distinto, se nota el corte).
 - Anotar la línea base de coste y tiempo: mediana de los vídeos terminados por modelo (el panel ya la calcula).
 
-**Hecho cuando**: las fotos de referencia están en el repositorio y la prueba de repetición pasa.
+**Hecho cuando**: la prueba de repetición pasa.
 
 ---
 
