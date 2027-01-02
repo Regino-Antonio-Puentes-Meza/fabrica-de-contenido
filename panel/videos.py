@@ -1152,7 +1152,7 @@ class Estados:
             archivos[k] += f"?t={int(mtime(entrega.master(v) if k == 'master' else mp4_previa(v)))}"
         hojas = sorted((v / "renders" / "hojas").glob("*.jpg")) if (v / "renders" / "hojas").is_dir() else []
         r.update({
-            "encargo": {**{k: e.get(k) for k in ("idea", "nicho", "fuente_url", "idioma", "modelo", "voz", "voces", "duracion_max", "creado",
+            "encargo": {**{k: e.get(k) for k in ("idea", "nicho", "fuente_url", "idioma", "modelo", "voz", "voces", "duracion_max", "creado", "estilo",
                                                  "plataformas", "contenido", "tono", "perfil", "tope_vast")},
                         # el tamaño, también el de un encargo de antes (formatos.py: sin formato, 1080x1920)
                         "formato": {k: _formatos.reglas(e)[k] for k in ("formato", "ancho", "alto", "nombre")}},

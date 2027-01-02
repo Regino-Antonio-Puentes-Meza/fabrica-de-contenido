@@ -7,6 +7,7 @@
 //
 // Para una textura nueva: `texturaPropia(clave, metros, tam, (g, w, h, r) => { ...pintar... })`.
 import * as THREE from './tres.js';
+import { blando } from './decorado.js';
 import { azar, aRgb, aHex, tono, mezclaColor, rgba, semillaDe, limita } from './util.js';
 
 const CACHE = new Map();
@@ -29,6 +30,8 @@ export function texturaPropia(clave, metros, tam, pintar, semilla = 1) {
   CACHE.set(clave, t);
   return t;
 }
+/** Con el decorado blando, las juntas del dibujo son un pliegue del mismo color y no una raya oscura. Va antes de la clave: es otra textura. */
+const sinRaya = (p) => { if (blando()) p.junta = tono(p.color, 0.74); return p; };
 const clave = (nombre, o) => nombre + ':' + JSON.stringify(o);
 
 // ---- pinceles ----
@@ -93,7 +96,7 @@ function aparejo(g, w, h, r, { color, junta, filas, columnas, grosor, redondeo, 
 export const tex = {
   /** Sillares de piedra en aparejo. */
   sillares(o = {}) {
-    const p = { color: '#b9b4aa', junta: '#4a4658', filas: 4, columnas: 2, metros: 2, semilla: 1, ...o };
+    const p = sinRaya({ color: '#b9b4aa', junta: '#4a4658', filas: 4, columnas: 2, metros: 2, semilla: 1, ...o });
     return texturaPropia(clave('sillares', p), p.metros, 512, (g, w, h, r) => {
       r.semilla0 = p.semilla;
       aparejo(g, w, h, r, { ...p, grosor: 7, redondeo: 5, variacion: 0.09, relieve: true });
@@ -101,7 +104,7 @@ export const tex = {
   },
   /** Ladrillo. */
   ladrillo(o = {}) {
-    const p = { color: '#b9553a', junta: '#5e2a26', filas: 8, columnas: 4, metros: 1.6, semilla: 1, ...o };
+    const p = sinRaya({ color: '#b9553a', junta: '#5e2a26', filas: 8, columnas: 4, metros: 1.6, semilla: 1, ...o });
     return texturaPropia(clave('ladrillo', p), p.metros, 512, (g, w, h, r) => {
       r.semilla0 = p.semilla;
       aparejo(g, w, h, r, { ...p, grosor: 5, redondeo: 3, variacion: 0.13, relieve: false });
@@ -109,7 +112,7 @@ export const tex = {
   },
   /** Tablones de madera con vetas y juntas oscuras. `vertical:false` los tumba. */
   tablones(o = {}) {
-    const p = { color: '#b8854f', junta: '#4a2f24', tablas: 5, vertical: true, metros: 1.5, semilla: 1, ...o };
+    const p = sinRaya({ color: '#b8854f', junta: '#4a2f24', tablas: 5, vertical: true, metros: 1.5, semilla: 1, ...o });
     return texturaPropia(clave('tablones', p), p.metros, 512, (g, w, h, r) => {
       if (!p.vertical) { g.translate(w, 0); g.rotate(Math.PI / 2); }
       const tw = w / p.tablas;
@@ -142,7 +145,7 @@ export const tex = {
   },
   /** Tejas en escama. */
   tejas(o = {}) {
-    const p = { color: '#c9573a', junta: '#5a2320', filas: 6, columnas: 6, metros: 1.6, semilla: 1, ...o };
+    const p = sinRaya({ color: '#c9573a', junta: '#5a2320', filas: 6, columnas: 6, metros: 1.6, semilla: 1, ...o });
     return texturaPropia(clave('tejas', p), p.metros, 512, (g, w, h, r) => {
       g.fillStyle = tono(p.color, 0.7); g.fillRect(0, 0, w, h);
       const th = h / p.filas, tw = w / p.columnas;
@@ -174,8 +177,20 @@ export const tex = {
       trazos(g, w, h, r, 9, [tono(p.color, 0.66)], 14, 46, Math.PI / 2, 1.2, 2.2, 0.55);
     }, p.semilla);
   },
+  /** Un suelo de tela: un color con manchas grandes y suaves, sin trazos. Es lo que son la hierba y la tierra en el decorado blando. */
+  pano(o = {}) {
+    const p = { color: '#68a446', metros: 9, semilla: 1, ...o };
+    return texturaPropia(clave('pano', p), p.metros, 512, (g, w, h, r) => {
+      g.fillStyle = p.color; g.fillRect(0, 0, w, h);
+      for (let i = 0; i < 26; i++) {
+        const x = r() * w, y = r() * h, s = r.entre(50, 120), c = r() < 0.5 ? tono(p.color, 0.90) : mezclaColor(p.color, '#f4f0a0', 0.16);
+        envuelto(w, h, x, y, s, (X, Y) => { const q = g.createRadialGradient(X, Y, 0, X, Y, s); q.addColorStop(0, rgba(c, 0.55)); q.addColorStop(1, rgba(c, 0)); g.fillStyle = q; g.fillRect(X - s, Y - s, s * 2, s * 2); });
+      }
+    }, p.semilla);
+  },
   /** Hierba: briznas claras y oscuras. */
   hierba(o = {}) {
+    if (blando()) return tex.pano({ color: o.color || '#68a446' });
     const p = { color: '#69a53a', metros: 4, semilla: 1, ...o };
     return texturaPropia(clave('hierba', p), p.metros, 512, (g, w, h, r) => {
       g.fillStyle = p.color; g.fillRect(0, 0, w, h);
@@ -185,6 +200,7 @@ export const tex = {
   },
   /** Tierra batida, arena o nieve (cambia el color): manchas, piedrecillas y rodadas suaves. */
   tierra(o = {}) {
+    if (blando()) return tex.pano({ color: o.color || '#c4955c', metros: 7 });
     const p = { color: '#c9a068', metros: 3, piedras: 40, semilla: 1, ...o };
     return texturaPropia(clave('tierra', p), p.metros, 512, (g, w, h, r) => {
       g.fillStyle = p.color; g.fillRect(0, 0, w, h);
@@ -198,7 +214,7 @@ export const tex = {
   },
   /** Adoquín: piedras redondeadas con junta oscura. */
   adoquin(o = {}) {
-    const p = { color: '#9c9aa8', junta: '#48465a', n: 6, metros: 2, semilla: 1, ...o };
+    const p = sinRaya({ color: '#9c9aa8', junta: '#48465a', n: 6, metros: 2, semilla: 1, ...o });
     return texturaPropia(clave('adoquin', p), p.metros, 512, (g, w, h, r) => {
       g.fillStyle = p.junta; g.fillRect(0, 0, w, h);
       const s = w / p.n;
@@ -211,9 +227,28 @@ export const tex = {
       }
     }, p.semilla);
   },
+  /** Empedrado de calle vieja: piedras de río encajadas, cada una con su forma, su tono y su lomo. */
+  empedrado(o = {}) {
+    const p = { color: '#b9a893', junta: '#8a7767', n: 28, metros: 5, semilla: 1, ...o }; p.n += p.n % 2;      // filas al tresbolillo: con un número impar no casarían
+    return texturaPropia(clave('empedrado', p), p.metros, 1024, (g, w, h, r) => {
+      const n = p.n, s = w / n, C = [], J = aRgb(p.junta), img = g.createImageData(w, h), d = img.data, tintes = ['#c99a78', '#9aa3ad', '#d8c9a8'];
+      for (let f = 0; f < n; f++) for (let c = 0; c < n; c++) C.push({ x: (c + 0.5 + (f % 2) * 0.5 + r.entre(-0.3, 0.3)) * s, y: (f + 0.5 + r.entre(-0.3, 0.3)) * s, c: aRgb(tono(r() < 0.4 ? mezclaColor(p.color, r.elige(tintes), 0.45) : p.color, r.entre(0.86, 1.13))) });
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        const fy = Math.floor(y / s), fx = Math.floor(x / s); let a = 1e9, b = 1e9, q = null, qx = 0, qy = 0;
+        for (let j = -1; j <= 1; j++) for (let i = -2; i <= 1; i++) {
+          const k = C[((fy + j + n) % n) * n + ((fx + i + n) % n)]; let dx = x - k.x, dy = y - k.y; dx -= Math.round(dx / w) * w; dy -= Math.round(dy / h) * h; const l = Math.hypot(dx, dy);
+          if (l < a) { b = a; a = l; q = k; qx = dx; qy = dy; } else if (l < b) b = l;
+        }
+        const borde = (b - a) / s, e = limita((borde - 0.05) / 0.10), luz = 0.80 + 0.24 * Math.sqrt(limita(borde / 0.55)) - 0.10 * (qx * 0.5 + qy) / s, i4 = (y * w + x) * 4, k = e * e * (3 - 2 * e);
+        for (let i = 0; i < 3; i++) d[i4 + i] = J[i] + (q.c[i] * luz - J[i]) * k;
+        d[i4 + 3] = 255;
+      }
+      g.putImageData(img, 0, 0);
+    }, p.semilla);
+  },
   /** Baldosas en damero. */
   baldosa(o = {}) {
-    const p = { color: '#e9e2cf', color2: '#3f4c6b', junta: '#2f2c3d', n: 4, metros: 2, semilla: 1, ...o };
+    const p = sinRaya({ color: '#e9e2cf', color2: '#3f4c6b', junta: '#2f2c3d', n: 4, metros: 2, semilla: 1, ...o });
     return texturaPropia(clave('baldosa', p), p.metros, 512, (g, w, h, r) => {
       const s = w / p.n;
       for (let f = 0; f < p.n; f++) for (let c = 0; c < p.n; c++) {
@@ -226,7 +261,7 @@ export const tex = {
   },
   /** Chapa metálica con remaches. */
   chapa(o = {}) {
-    const p = { color: '#8e9aa8', junta: '#3b4252', paneles: 2, metros: 2, semilla: 1, ...o };
+    const p = sinRaya({ color: '#8e9aa8', junta: '#3b4252', paneles: 2, metros: 2, semilla: 1, ...o });
     return texturaPropia(clave('chapa', p), p.metros, 512, (g, w, h, r) => {
       g.fillStyle = p.color; g.fillRect(0, 0, w, h);
       trazos(g, w, h, r, 160, [tono(p.color, 1.14), tono(p.color, 0.88)], 60, 200, Math.PI / 2, 0.02, 2.5, 0.35);

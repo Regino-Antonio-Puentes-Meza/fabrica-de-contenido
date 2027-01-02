@@ -26,6 +26,10 @@ ahí lecciones y piezas reutilizables; el vídeo siguiente las usa. Tú, como di
 - Lo copiado se fotografía y se mira igual que lo nuevo (el constructor y el montador, como siempre): que sirviera en otro
   vídeo no quiere decir que sirva en este.
 
+- **La biblioteca no es la galería de escenarios.** La biblioteca guarda ficheros que el analista vio bien, para copiarlos y adaptarlos. Los escenarios guardados (solo en 3D)
+  los guardó una persona, con nombre y fotos, y se usan tal cual, y solo si tu carta los trae. Lo que se elimina de la galería por malo deja de
+  ofrecerse también aquí.
+
 ## Al acabar: lo que dejas para el siguiente
 
 En el `INFORME.md`, una sección **«Para el siguiente»**, con una línea por lección que propones:
@@ -38,6 +42,8 @@ En el `INFORME.md`, una sección **«Para el siguiente»**, con una línea por l
 Cada una: **cuándo vale** (puerta, estilo, nicho o idioma), **qué hacer** y **la evidencia**. Nada genérico: si no se puede
 comprobar en el vídeo siguiente, no es una lección. Si seguiste una lección de tu carta y ayudó (o estorbó), dilo con su id.
 Y nombra los platós, actos o repartos que merecen la biblioteca (los que pasaron la crítica sin cambios grandes).
+En 3D, di también qué piezas modelaste y de dónde salió su forma: desde cero, o de un objeto de «3D realista» (`origen` en su ficha, `motor/API.md` § 12). Las de la
+fábrica las cuenta `python herramientas/aprendizaje.py origenes`.
 
 ## Lo que no hace
 

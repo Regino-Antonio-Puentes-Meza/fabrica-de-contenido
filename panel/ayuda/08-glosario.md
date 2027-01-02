@@ -10,6 +10,7 @@
 - **Revisor**: lo que mira cada escena del «3D realista» antes del render final, para que nada flote, se clave ni se atraviese. Si rechaza una, «requiere corrección».
 - **Máster**: el vídeo terminado, con su sonido mezclado, el mismo para todas las plataformas.
 - **Plató**: un decorado 3D donde pasa una parte de la historia.
+- **Escenario guardado**: un plató que te gustó, con su nombre y sus fotos, para usarlo en otros vídeos en 3D. Están en [Escenarios](#/escenarios).
 - **Acto**: un tramo de planos seguidos de la animación.
 - **Cupo**: lo que tu plan de Claude deja usar por semana (y por cada 5 horas). Fable tiene el suyo aparte.
 - **Tope**: un límite que pones tú: el del cupo de Claude, el de gasto en máquinas de cada vídeo.

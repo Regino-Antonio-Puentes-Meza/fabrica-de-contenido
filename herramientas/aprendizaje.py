@@ -4,6 +4,7 @@ bien. No se reentrena ningún modelo: se apunta lo que pasó, se sacan lecciones
     python herramientas/aprendizaje.py lecciones [videos/<nombre>]     las lecciones activas (las que valen para ese vídeo)
     python herramientas/aprendizaje.py buscar [palabra]                 la biblioteca: platós, actos y repartos que pasaron la crítica
     python herramientas/aprendizaje.py copiar <id> videos/<nombre>      una pieza de la biblioteca, a la escena de ese vídeo
+    python herramientas/aprendizaje.py origenes [pieza]                 de dónde viene la forma de cada pieza del decorado 3D
     python herramientas/aprendizaje.py medir videos/<nombre>            la fila de medidas de un vídeo terminado (la escribe la fábrica)
     python herramientas/aprendizaje.py registrar videos/<nombre>        lo que propuso el analista, a las lecciones (lo hace la fábrica)
 
@@ -398,9 +399,31 @@ def biblioteca() -> list[dict]:
                   key=lambda f: f.get("fecha") or "", reverse=True)
 
 
+def _vetados() -> set:
+    """Los platós que se eliminaron de la galería de escenarios por malos: aquí tampoco se ofrecen."""
+    try:
+        import escenarios_guardados as escenarios      # aquí dentro: solo hace falta al buscar
+        return escenarios.vetados()
+    except Exception:                          # noqa: BLE001 — la biblioteca no depende de la otra galería
+        return set()
+
+
+COMO = {"desde_cero": "modelada desde cero", "heredada": "geometría de «3D realista» y material nuevo", "material": "la de siempre, con material nuevo"}
+
+
+def origenes() -> list[dict]:
+    """De dónde viene la forma de cada pieza del decorado del «3D» animado: [{pieza, dice, como (COMO), de, cambios, donde}]. Las del kit, de
+    `motor/kit/origenes.json`; las hechas para un vídeo, de los escenarios que se guardaron."""
+    import escenarios_guardados as escenarios
+    dicho = (_lee(RAIZ / "motor" / "kit" / "origenes.json", {}) or {}).get("piezas") or {}
+    salida = [{"pieza": n, "como": "material", "donde": f"motor/kit/{f}", **(dicho.get(n) or {})} for n, f in escenarios.del_kit().items()]
+    salida += [{**p, "donde": f"escenario «{x['nombre']}»"} for x in escenarios.todos() for p in x.get("piezas_propias") or []]
+    return sorted(({**x, "dice": escenarios.dice(x["pieza"])} for x in salida), key=lambda x: (list(COMO).index(x["como"]), x["pieza"]))
+
+
 def buscar(palabra: str = "", limite: int = 50) -> list[dict]:
     q = _norma(palabra)
-    todas = biblioteca()
+    todas = [f for f in biblioteca() if not (f.get("tipo") == "plato" and (f.get("video"), f.get("nombre")) in _vetados())]
     if not q:
         return todas[:limite]
     palabras = [w for w in q.split() if len(w) > 2]
@@ -446,6 +469,15 @@ def main() -> int:
                             + (f" · {p['por_que']}" if p.get("por_que") else "") for p in ps) or "nada en la biblioteca con eso")
         elif a[0] == "copiar" and len(a) == 3:
             print(f"copiada en {copiar(a[1], Path(a[2]))}")
+        elif a[0] == "origenes":
+            todas = [x for x in origenes() if len(a) < 2 or x["pieza"] == a[1]]
+            for k, que in COMO.items():
+                if (suyas := [x for x in todas if x["como"] == k]):
+                    print(f"{que} ({len(suyas)})")
+                    print("  " + ", ".join(x["pieza"] for x in suyas) if k == "material" else
+                          "\n".join(f"  {x['pieza']:16}" + (f" de {x['de']} ({x.get('fichero', 'motor/taller/estudio/objetos.py')})" if x.get("de") else "") + (f" · {x['cambios']}" if x.get("cambios") else "") + f" · {x['donde']}" for x in suyas))
+            if not todas:
+                print("no hay ninguna pieza que se llame así")
         elif a[0] == "medir" and len(a) == 2:
             print(json.dumps(mide(Path(a[1]).resolve()), ensure_ascii=False, indent=1))
         elif a[0] == "registrar" and len(a) == 2:

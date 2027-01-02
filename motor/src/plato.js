@@ -7,6 +7,7 @@ import { crearCielo, crearNubes, crearFondo } from './cielo.js';
 import { resolverLuz } from './luces.js';
 import { hacer } from './registro.js';
 import { azar, rad, semillaDe } from './util.js';
+import { ponDecorado } from './decorado.js';
 
 const MAX_LUCES = 10;
 const _v = new THREE.Vector3();
@@ -91,8 +92,10 @@ function colocar(g, { en = [0, 0, 0], gira = 0, escala = 1 }) {
 }
 
 export class Plato {
-  constructor(nombre, def, { calidad, acabado = 'clasico' }) {
+  constructor(nombre, def, { calidad, acabado = 'clasico', decorado }) {
     this.nombre = nombre;
+    this.decorado = def.decorado || decorado;      // el suyo, o el de la historia: un escenario guardado trae el suyo
+    ponDecorado(this.decorado);
     this.def = def;
     this.escena = new THREE.Scene();
     this.escena.name = nombre;
@@ -208,6 +211,7 @@ export class Plato {
    * (`fila`, `rejilla`, `dispersa`). En vez del nombre vale un THREE.Group ya hecho o una función `() => grupo`.
    */
   pon(entrada) {
+    ponDecorado(this.decorado);                    // desde un plano se puede poner una pieza cuando ya se ha montado otro plató
     const [que, o = {}] = Array.isArray(entrada) ? entrada : [entrada, {}];
     const { en, gira, escala, id, fila, rejilla, dispersa, ...propias } = o;
     const nombre = typeof que === 'string' ? que : 'pieza';

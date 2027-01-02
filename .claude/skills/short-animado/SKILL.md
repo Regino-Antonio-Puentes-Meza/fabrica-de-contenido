@@ -213,7 +213,7 @@ segundo y el tercero trabajan varios subagentes a la vez.
 
 **5.2 · Los platós y el sonido, a la vez** (un solo mensaje con todos los subagentes):
 
-- Un **`constructor-plato`** por plató: el vídeo, el nombre del plató, y su ficha entera copiada del plan (el sitio, la
+- Un **`constructor-plato`** por plató que haya que levantar (los escenarios guardados que traiga tu carta ya lo están: skill `estilo-3d`): el vídeo, el nombre del plató, y su ficha entera copiada del plan (el sitio, la
   luz, las piezas, **las marcas con sus nombres**, los `id`, los planos que lo usan y sus cámaras, y qué personajes actúan
   en él). Deja `V/escena/platos/<nombre>.js` y sus piezas en `V/escena/piezas/`.
 - El **`sonidista`**, con el nombre del vídeo: hace entera la puerta 6 mientras tanto.

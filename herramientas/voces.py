@@ -19,7 +19,8 @@ Nada de esto gasta caracteres: el catálogo (`idiomas.catalogo`) y las muestras 
     acento    de dónde es, si no habla como los demás: un acento del idioma del vídeo («es-MX», o su país, «México»). Si falta, el del vídeo
     papel, caracter   con sus palabras: se buscan en la ficha de cada voz («jefa» → «authoritative», «confident»…)
 
-De un personaje principal (Key, Regi…) el sexo y la edad salen de su ficha, que viaja en el encargo; ahí solo hace falta su papel.
+De un personaje principal (Key, Regi…) el sexo y la edad salen de su ficha, que viaja en el encargo; ahí solo hace falta su papel. De un muñeco de la
+casa (`herramientas/munecos.py`: Catalejo, Yavoy…), también; y de los que trae el director, de `munecos.json` en la carpeta del vídeo.
 
 **Qué voz le toca**, por este orden (`reparte`):
 
@@ -29,6 +30,10 @@ De un personaje principal (Key, Regi…) el sexo y la edad salen de su ficha, qu
   4. una automática, del catálogo de Cartesia: primero las nativas del acento, luego las que lo hablan y al final las del idioma; y dentro
      de cada grupo, por edad, papel y carácter (lo que dice la ficha de la voz, que no trae la edad en un campo) y por lo bien que dialoga
      (`idiomas.puntua`). No repite la del narrador ni la de otro mientras queden libres, y con el mismo catálogo sale siempre la misma
+
+**La voz de un muñeco es fija**, como su dibujo (el dueño, 31-12-2026): además de cuál es, su ficha dice a qué velocidad, en qué tono y con qué pausa
+antes de contestar (`PERFIL`), y suena igual en todos sus vídeos. Por eso manda la suya aunque para este vídeo se pida otra: se avisa, y se cambia en su ficha.
+Si su ficha trae `ruidos`, los hace de verdad: su «¡Miau!» no lo lee la voz, suena un gato (`por_ruidos`; lo monta voz.py).
 
 **Lo que se para antes de gastar** (`voz.py` sale con 5): una voz de otro género que no eligió una persona, un personaje sin sexo declarado al
 que haya que elegirle voz, y un idioma sin voces de ese género. Si la voz la eligió quien encarga el vídeo, avisa y la respeta. Las neutras
@@ -64,6 +69,7 @@ VOCES = {
 }
 SEXOS = ("mujer", "hombre")
 EDADES = ("nino", "joven", "adulto", "mayor")
+PERFIL = ("modelo", "velocidad", "tono", "espera")      # lo que hace que una voz fija suene siempre igual, además de cuál es (herramientas/munecos.py)
 GENERO = {"feminine": "mujer", "masculine": "hombre", "gender_neutral": "neutra"}      # como lo dice la ficha de Cartesia
 LETRA = {"mujer": "F", "hombre": "M", "neutra": "N"}                                    # como lo enseña el panel
 ID = re.compile(r"[0-9a-fA-F-]{32,40}")
@@ -157,18 +163,29 @@ def quienes(video: Path, encargo: dict, idioma: str) -> tuple[dict[str, dict], l
             hay = ", ".join(c for c in idiomas.IDIOMAS if c.split("-")[0] == idioma.split("-")[0])
             dudas.append(f"personajes.json: no hay voces con el acento «{pide}» de {k} en el idioma del vídeo (hay {hay}): habla con el del vídeo")
     r = {k: {**x, "voz": None, "parecida": "", "avisos": []} for k, x in dichos.items()}
-    for p in encargo.get("principales") or []:
-        if not isinstance(p, dict) or not p.get("nombre"):
-            continue
+    suyos = [p for p in encargo.get("principales") or [] if isinstance(p, dict) and p.get("nombre")]
+    for p in suyos + [p for p in traidos(video) if clave(p["nombre"]) not in {clave(x["nombre"]) for x in suyos}]:
         k, avisos = clave(p["nombre"]), []
         x, sexo = dichos.get(k) or {}, lee_sexo(p.get("sexo"))
         if x.get("sexo") and sexo and x["sexo"] != sexo:
             avisos.append(f"personajes.json dice que {k} es {x['sexo']} y su ficha, {sexo}: manda su ficha")
-        voz, parecida, aviso = guardada(p.get("voces") or {}, idioma, sexo, p["nombre"])
-        r[k] = {"sexo": sexo or x.get("sexo", ""), "edad": lee_edad(p.get("edad")) or x.get("edad", ""), "papel": x.get("papel", ""), "acento": x.get("acento", ""),
+        suyo = next((a for a in p.get("acentos") or [] if a in idiomas.IDIOMAS and a.split("-")[0] == idioma.split("-")[0]), "")      # un muñeco de otro país suena a su tierra en todos los vídeos (munecos.acento_de)
+        voz, parecida, aviso = guardada(p.get("voces") or {}, suyo or idioma, sexo, p["nombre"])
+        r[k] = {"sexo": sexo or x.get("sexo", ""), "edad": lee_edad(p.get("edad")) or x.get("edad", ""), "papel": x.get("papel", ""), "acento": suyo or x.get("acento", ""),
                 "caracter": "; ".join(t for t in (x.get("caracter"), p.get("nota")) if t), "voz": voz, "parecida": parecida,
                 "avisos": avisos + ([aviso] if aviso else [])}
+        if p.get("muneco"):
+            r[k] |= {"fija": bool(p.get("fijo")), "habla": {c: v for c, v in (p.get("habla") or {}).items() if c in PERFIL}, **({"ruidos": p["ruidos"]} if p.get("ruidos") else {})}
     return r, dudas
+
+
+def traidos(video: Path) -> list[dict]:
+    """Los muñecos que el director ha metido en el vídeo sin que los pidiera el encargo (`munecos.py trae` y `crea … --video`)."""
+    try:
+        d = json.loads((Path(video) / "munecos.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    return [p for p in (d.values() if isinstance(d, dict) else []) if isinstance(p, dict) and p.get("nombre")]
 
 
 # ------------------------------------------------------------------------------------------------ lo que dice la ficha de una voz
@@ -387,6 +404,46 @@ def para_guardar(x: dict, por: str) -> dict:
     return {"nombre": x["nombre"], "id": x["id"], "genero": x.get("genero") or "", "ficha": (x.get("ficha") or "")[:160], "por": por}
 
 
+def filtro(velocidad: float = 1.0, tono: float = 0.0, hz: int = 44100) -> str:
+    """El filtro de ffmpeg que le da a una voz su velocidad y su tono (en semitonos). El timbre sube o baja con el tono, como en una garganta más chica o más
+    grande: para un animal de dibujos es justo lo que se busca. No es el `speed` de Cartesia, que sonic-3.6 casi ignora (voz.py)."""
+    a = round(hz * 2 ** (tono / 12))
+    return (f"asetrate={a},aresample={hz}," if a != hz else "") + f"atempo={velocidad * hz / a:.5f}"
+
+
+RUIDOS = Path(__file__).resolve().parents[1] / "motor" / "munecos" / "ruidos"
+_FRASE = re.compile(r"[^.!?…。！？]+(?:[.!?…。！？]+[\"»”')\]]*)?")
+
+
+def _ruido(palabra: str) -> str:
+    """Una palabra sin tildes, mayúsculas ni letras alargadas: «¡Miaaau!» es «miau»."""
+    return re.sub(r"(\w)\1+", r"\1", "".join(c for c in unicodedata.normalize("NFD", palabra.lower()) if c.isalnum() or c == "ー"))
+
+
+def por_ruidos(texto: str, ruidos: list[dict] | None) -> list[tuple[str, dict | None]]:
+    """Lo que dice alguien, partido donde hace su ruido: [(texto, el ruido o None)]. «¡Miau! ¡Quietos todos!» son dos trozos. `ruidos`, los de su ficha
+    (motor/munecos/fichas/): {dice: las palabras, suena: el sonido, o varios que se turnan, db: cuánto más flojo que su voz, boca: [[letra, desde, hasta]…]}. Solo cuenta si va solo en su
+    frase: en «no digas miau», la palabra la dice la voz. Leída por la voz sonaba a palabra y no a gato (el dueño, 31-12-2026)."""
+    suenan = lambda r: [r["suena"]] if isinstance(r.get("suena"), str) else r.get("suena") or []      # noqa: E731
+    cuales = {_ruido(p): r for r in ruidos or [] if suenan(r) and all(re.fullmatch(r"[a-z0-9-]+\.mp3", str(s)) and (RUIDOS / s).is_file() for s in suenan(r)) for p in r.get("dice") or []}
+    trozos: list[tuple[str, dict | None]] = []
+    turno: dict[int, int] = {}                           # tres ladridos seguidos son tres distintos: el mismo repetido suena a máquina
+
+    def toca(p: str) -> dict:
+        r = cuales[_ruido(p)]
+        turno[id(r)] = n = turno.get(id(r), -1) + 1
+        return {**r, "suena": suenan(r)[n % len(suenan(r))]}
+    desde = 0                                            # donde empieza lo que le toca a la voz: va entero, tal como se escribió
+    for m in _FRASE.finditer(texto) if cuales else ():
+        dichas = [p for p in m.group().split() if _ruido(p) and p[0] != "["]
+        if dichas and all(_ruido(p) in cuales for p in dichas):
+            trozos += [(texto[desde:m.start()], None), *((p, toca(p)) for p in dichas)]
+            desde = m.end()
+    trozos.append((texto[desde:], None))
+    hay = [(t.strip(), r) for t, r in trozos if r or _ruido(re.sub(r"\[[^\]]*\]", "", t))]      # una risa suelta junto a un maullido no es nada que decir
+    return hay if any(r for _, r in hay) else [(texto, None)]
+
+
 def guardada(voces: dict, idioma: str, sexo: str = "", de: str = "") -> tuple[dict | None, str, str]:
     """De las voces de una ficha ({acento: {nombre, id, genero, ficha, por}}), la que le toca en ese idioma: la suya o, si no la tiene, la de otro acento del
     mismo idioma que también hable este. Devuelve (la voz o None, la ficha de la que tenía, para buscarle una parecida, lo que haya que avisar)."""
@@ -422,7 +479,8 @@ def reparte(idioma: str, personajes: list[str], quien: dict[str, dict] | None = 
     encarga el vídeo van en `elegidas`. `grupo`: voces elegidas sin decir de quién (se reparten por género y por orden de aparición). `previas`: las de la vez
     anterior, por id.
 
-    A quien es de otro sitio (`acento`) se le busca voz de allí, y su entrada lo dice en `acento`: así se le pide a Cartesia.
+    A quien es de otro sitio (`acento`) se le busca voz de allí, y su entrada lo dice en `acento`: así se le pide a Cartesia. Quien tiene su manera de hablar (un
+    muñeco: `PERFIL`) la lleva en su entrada, y si su voz es `fija`, suena con ella aunque se pida otra.
 
     Devuelve {voces: {personaje: {voz, id, genero, por, motivo, ficha, acento?}}, avisos, problemas, sobran}. Con `problemas` no se graba. `sobran`: las elegidas
     que no pueden sonar, porque ya no están en Cartesia o porque su género no es el de nadie que quede sin voz."""
@@ -436,11 +494,14 @@ def reparte(idioma: str, personajes: list[str], quien: dict[str, dict] | None = 
     suya = {p: (quien.get(p) or {}).get("voz") for p in personajes}
     choca = lambda p, g: sexo[p] in SEXOS and g in SEXOS and g != sexo[p]      # noqa: E731
     de_alli = {p: a for p in personajes if (a := (quien.get(p) or {}).get("acento")) and a != idioma}
+    fijos = {p for p in personajes if suya[p] and (quien.get(p) or {}).get("fija")}
 
     def pon(p: str, x: dict, por: str, porque: str) -> None:
         voces[p] = {"voz": x["nombre"], "id": x["id"], "genero": x.get("genero") or "", "por": por, "motivo": porque, "ficha": x.get("ficha") or ""}
-        if p in de_alli and por in ("automatica", "previa") and _acento(_por_id(x["id"]) or {}, de_alli[p]) >= 2:
+        if p in de_alli and (por in ("automatica", "previa") or por == "ficha" and p in fijos) and _acento(_por_id(x["id"]) or {}, de_alli[p]) >= 2:
             voces[p]["acento"] = de_alli[p]
+        manera = suya[p] if (suya[p] or {}).get("id") == x["id"] else (quien.get(p) or {}).get("habla") if por in ("automatica", "previa") else None
+        voces[p] |= {k: v for k, v in (manera or {}).items() if k in PERFIL} | ({"ruidos": quien[p]["ruidos"]} if (quien.get(p) or {}).get("ruidos") else {})
         usadas.add(x["id"])
 
     # 1. lo pedido para este vídeo, con su nombre…
@@ -448,6 +509,10 @@ def reparte(idioma: str, personajes: list[str], quien: dict[str, dict] | None = 
         if not pedidas.get(p):
             continue
         x = busca(idioma, pedidas[p])
+        if p in fijos and x["id"] != suya[p]["id"]:
+            avisos.append(f"la voz de {p} es fija, como su dibujo: suena con la suya («{suya[p]['nombre']}») y no con «{x['nombre']}». Se cambia en su ficha, para todos sus vídeos")
+            sobran.append(pedidas[p])
+            continue
         if x["existe"] is False and (p in elegidas or x["id"] in previas.values()) and p != "narrador":
             avisos.append(f"la voz «{x['nombre']}», elegida para {p}, ya no está en Cartesia: se le busca una equivalente")
             sobran.append(pedidas[p])
@@ -466,7 +531,7 @@ def reparte(idioma: str, personajes: list[str], quien: dict[str, dict] | None = 
             sobran.append(v)
         elif x["id"] not in usadas:
             libres.append({**x, "pedida": v})
-    for p in sorted((p for p in personajes if p not in voces), key=lambda p: (bool(suya[p]), sexo[p] not in SEXOS)):
+    for p in sorted((p for p in personajes if p not in voces and p not in fijos), key=lambda p: (bool(suya[p]), sexo[p] not in SEXOS)):
         van = [x for x in libres if not choca(p, x["genero"])]
         if van:
             x = min(van, key=lambda x: sexo[p] in SEXOS and x["genero"] != sexo[p])          # la de su género antes que una neutra
@@ -476,12 +541,15 @@ def reparte(idioma: str, personajes: list[str], quien: dict[str, dict] | None = 
     if quedan:
         sobran += [x["pedida"] for x in libres]
         avisos += [f"la voz «{x['nombre']}» no la lleva nadie: es de {x['genero']}, y quien queda sin voz ({', '.join(quedan)}) no" for x in libres]
+    elif fijos:
+        sobran += [x["pedida"] for x in libres]
+        avisos += [f"la voz «{x['nombre']}» no la lleva nadie: todos los que hablan tienen ya la suya, y la de {' y '.join(sorted(fijos))} es fija" for x in libres]
 
     # 2. la suya, la de su ficha
     for p in personajes:
         avisos += (quien.get(p) or {}).get("avisos") or []
         if p not in voces and suya[p]:
-            pon(p, suya[p], "ficha", "la suya, la de su ficha" + (f" (la de {suya[p]['de']}, que también habla {idioma})" if suya[p].get("de") not in (None, idioma) else ""))
+            pon(p, suya[p], "ficha", "la suya, la de su ficha" + ("" if suya[p].get("de") in (None, idioma) else f" (es de {_pais(suya[p]['de'])}, y suena a su tierra)" if p in de_alli and p in fijos else f" (la de {suya[p]['de']}, que también habla {idioma})"))
             if choca(p, suya[p].get("genero")):
                 avisos.append(f"{p} lleva una voz de {suya[p]['genero']}: se eligió así en su ficha")
 

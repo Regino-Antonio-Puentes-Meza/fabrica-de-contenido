@@ -62,17 +62,20 @@ enseña quién habla y con qué voz. Si un personaje es de otro sitio, lleva una
 la deja, el vídeo se para al grabar la voz, antes de gastar nada en imagen, y el agente arregla el guion.
 
 En **Guion y voz**, cada personaje tiene su fila, con la voz que lleva y por qué. Ahí se cambia, y **Guardar y regrabar voz**
-solo vuelve a pagar las frases que cambian. Una voz de otro sexo se respeta si la eliges tú, y queda avisado.
+solo vuelve a pagar las frases que cambian. Una voz de otro sexo se respeta si la eliges tú, y queda avisado. La de un
+[muñeco](#/ayuda/personajes/los-munecos) es parte de él: su fila la enseña, y solo se cambia en su ficha.
 
 **Los labios** siguen las letras de cada palabra, en cualquier idioma, y cada personaje mueve la boca solo con lo suyo. Antes de dar
 el vídeo por bueno se comprueba contra el sonido: con más de 2 fotogramas de diferencia, el control de calidad falla.
 
 Al lado del modelo está el **estilo**: **2D**
-es el de siempre; **3D** son los mismos personajes con cuerpo, que se giran, andan de perfil y se miran al hablar;
-**3D detallado** son personas y animales modelados, con dedos, gestos de cara y movimiento de verdad (andan, se sientan, cogen
-cosas), a elegir entre ocho personas, un perro, un gato y un pájaro. **3D realista** son personas casi de verdad, con telas, luz y
-clima, que se inventan a partir de una frase. El sitio también: una playa con palmeras, un bosque nevado o la plaza de un pueblo, con
-su agua y su mar.
+es el de siempre; **3D** son los mismos personajes con cuerpo, que se giran, andan de perfil y se miran al hablar, y es donde salen
+los [muñecos de la casa](#/ayuda/personajes/los-munecos) y los [escenarios guardados](#/ayuda/escenarios). **3D realista**
+son personas casi de verdad, con telas, luz y clima, que se inventan a partir de una frase. El sitio también: una playa con palmeras,
+un bosque nevado o la plaza de un pueblo, con su agua y su mar.
+
+El estilo **3D detallado** se quitó el 31-12-2026. Lo que lo pedía va en 3D, y el panel lo dice; un vídeo con la escena ya escrita acaba en
+el suyo.
 
 Si en el Estudio el 3D realista sale con «Aquí no», a este servidor le falta Blender; al pasar por encima dice qué.
 

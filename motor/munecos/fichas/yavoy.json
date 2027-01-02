@@ -1,0 +1,46 @@
+{
+ "id": "yavoy",
+ "orden": 3,
+ "nombre": "Yavoy",
+ "especie": "perro",
+ "dicho": "perro",
+ "sexo": "hombre",
+ "edad": "nino",
+ "signo": "!",
+ "descripcion": "Un cachorro naranja, bajito y cabezón, con las orejas moradas volcadas a un lado, como si ya fuera corriendo, una raya en la frente que con la nariz hace una exclamación y cuatro calcetines de cuatro colores.",
+ "caracter": "Leal y entusiasta: se apunta antes de saber a qué.",
+ "humor": "Físico y de impulso: sale corriendo, vuelve y pregunta adónde iba.",
+ "nunca": "Rendirse, o dejar a alguien atrás.",
+ "frases": [
+   "¡Guau, guau, guau! ¡El queso! ¡Se escapó rodando! ¡Yo lo atrapo, yo lo atrapo! … ¿Para dónde se fue?",
+   "¡Yo puedo, yo puedo, yo puedo! … ¿Qué era?",
+   "¡Si te caes, me caigo contigo! ¡Abajo también hay aventuras!"
+ ],
+ "actua": {"pose": "saludar", "expresion": "risa"},
+ "suena": "Aguda, de cachorro, y a toda velocidad: lo dice todo corriendo y contesta antes de que acabes.",
+ "habla": {"velocidad": 1.2, "tono": 3.5, "espera": 0.0},
+ "ruidos": [
+   {"dice": ["guau", "woof", "arf", "ouaf", "wuff", "bau", "waf", "гав", "ワン", "멍멍", "汪"], "suena": ["ladrido-1.mp3", "ladrido-2.mp3", "ladrido-3.mp3"], "db": -2.0, "boca": [["g", 0.0, 0.03], ["u", 0.03, 0.06], ["a", 0.06, 0.18], ["u", 0.18, 0.27]]}
+ ],
+ "voces": {
+   "es-MX": {"nombre": "esteban", "id": "392e340d-bf73-4199-9f46-8baca484f4cb", "genero": "hombre", "ficha": "Crisp Operator · Esteban holds consistency across alphanumerics and sales pitches, with the focused feel of a crisp operator.", "por": "fabrica", "modelo": "sonic-3.6", "velocidad": 1.2, "tono": 3.5, "espera": 0.0},
+   "es-ES": {"nombre": "dario", "id": "35b2cfc1-e6fb-4d69-a598-c1780612be4a", "genero": "hombre", "ficha": "Steady Operator · Delivering with steady confidence and a composed tone, this voice excels in professional advising and clear explanations.", "por": "fabrica", "modelo": "sonic-3.6", "velocidad": 1.26, "tono": 4.5, "espera": 0.0},
+   "en": {"nombre": "benji", "id": "2d5b8c3a-116c-4741-acaf-ba4fa289eba2", "genero": "hombre", "ficha": "Joyful Spirit · Excited and cheerful voice with bright energy and lively tone, perfect for upbeat chats and engaging content", "por": "fabrica", "modelo": "sonic-3.6", "velocidad": 1.22, "tono": 3.0, "espera": 0.0}
+ },
+ "talla": 0.92,
+ "brio": 1.18,
+ "semilla": 7,
+ "cabeza": {"forma": "semilla", "tamano": 1.0},
+ "hocico": {"tipo": "medio", "color": "claro"},
+ "orejas": {"tipo": "viento", "color": "segundo"},
+ "copete": {"tipo": "ninguno"},
+ "cuerpo": {"forma": "compacto"},
+ "brazos": {"tipo": "dedos", "mano": 1.22, "guante": 0.6, "colores": ["acento", "acento2"]},
+ "piernas": {"pie": "pata", "pie_tamano": 1.16, "calcetin": 0.45, "colores": ["acento3", "acento4"]},
+ "cola": {"tipo": "corta", "punta": "segundo"},
+ "marcas": [{"tipo": "barriga"}, {"tipo": "exclamacion", "color": "segundo"}],
+ "prendas": [],
+ "ojos": {"forma": "canica", "tamano": 1.0},
+ "cejas": {},
+ "colores": {"principal": "#ee7524", "segundo": "#4b3579", "claro": "#ffc9a3", "acento": "#d62f5d", "acento2": "#a9c934", "acento3": "#6fcdb4", "acento4": "#58a8e4", "nariz": "#35245a", "iris": "#2fae93", "rubor": "#d8402f", "ceja": "#4b3579", "hilo": "#ffe3ae", "hilo2": "#d98a5c"}
+}

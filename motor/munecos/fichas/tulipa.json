@@ -1,0 +1,51 @@
+{
+ "id": "tulipa",
+ "orden": 6,
+ "nombre": "Tulipa",
+ "especie": "persona",
+ "dicho": "niña",
+ "acabado": "liso",
+ "sexo": "mujer",
+ "edad": "nino",
+ "signo": "≈",
+ "descripcion": "Una niña de piel canela con la cara ancha y una media melena morada que es una flor puesta del revés; de la coronilla le sale un brote verde que se vence a la derecha. Lleva un vestido de capullo verde lima, medias moradas y zapatos ámbar.",
+ "caracter": "Imaginativa y testaruda: si una cosa no tiene nombre, se lo pone, y luego lo defiende.",
+ "humor": "Palabras inventadas, dichas como si estuvieran en el diccionario; al rato, los demás las usan.",
+ "nunca": "Dar por perdida una idea solo porque alguien diga que eso no existe.",
+ "frases": [
+   "¡Miren, miren! ¡No rueda: quesirrueda! ¡Corre, quesito, corre!",
+   "¡Eso es un «casiluego»! ¡Ibas a hacerlo… y ya es mañana!",
+   "¿Que no existe? ¡Pues acabamos de decirlo dos!"
+ ],
+ "actua": {"pose": "jarras", "expresion": "contento"},
+ "suena": "De niña, clara y cantarina, con acento de Puerto Rico: sube al final, como quien enseña un dibujo.",
+ "acentos": ["es-PR"],
+ "habla": {"velocidad": 1.08, "tono": 3.0, "espera": 0.0},
+ "voces": {
+   "es-PR": {"nombre": "candela", "id": "7446527c-8c89-4257-8135-c661313ec72a", "genero": "mujer", "ficha": "Helpful Liaison · A friendly, conversational delivery that clarifies user requests and navigates service logistics with genuine care.", "por": "fabrica", "modelo": "sonic-3.6", "velocidad": 1.08, "tono": 3.0, "espera": 0.0},
+   "en": {"nombre": "madison", "id": "02fe5732-a072-4767-83e3-a91d41d274ca", "genero": "mujer", "ficha": "Best Friend · Enthusiastic, young adult female for emotive discussions", "por": "fabrica", "modelo": "sonic-3.6", "velocidad": 1.04, "tono": 2.0, "espera": 0.0}
+ },
+ "vestuario": {
+   "Lluvia": "capa turquesa, gorro turquesa con borla blanca y botas rojas",
+   "Fiesta": "vestido granate largo de manga larga y un lazo ámbar",
+   "Granja": "peto petróleo con camiseta rosa y sombrero de paja"
+ },
+ "talla": 1.2,
+ "brio": 1.0,
+ "semilla": 3,
+ "cabeza": {"forma": "tulipan", "tamano": 0.98, "color": "piel", "ancho": 1.05, "alto": 0.97},
+ "hocico": {"tipo": "naricilla"},
+ "orejas": {"tipo": "ninguna"},
+ "pelo": {"tipo": "petalos"},
+ "copete": {"tipo": "brote"},
+ "cuerpo": {"forma": "brote", "color": "piel"},
+ "brazos": {"tipo": "manopla", "colores": ["piel", "piel"]},
+ "piernas": {"pie": "zapato", "colores": ["pies", "pies"], "largo": 1.04},
+ "cola": {"tipo": "ninguna"},
+ "marcas": [],
+ "prendas": [],
+ "ropa": {"abajo": {"tipo": "medias"}, "arriba": {"tipo": "vestido"}, "cuello": {"tipo": "hojas"}},
+ "ojos": {"forma": "canica", "tamano": 1.0, "pestanas": true},
+ "cejas": {},
+ "colores": {"piel": "#b8733f", "nariz": "#c67a48", "rubor": "#d0603f", "pelo": "#3d2b66", "ceja": "#35245a", "iris": "#7a55b8", "arriba": "#a9c934", "abajo": "#74397f", "pies": "#f2a22b", "cuello": "#3f8f4a", "brote": "#3f8f4a", "tallo": "#357a3f", "hilo": "#ffe3ae"}
+}

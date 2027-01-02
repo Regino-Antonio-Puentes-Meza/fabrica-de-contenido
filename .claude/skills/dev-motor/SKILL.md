@@ -15,11 +15,14 @@ Si te han pedido hacer o corregir un vídeo, no es la tuya: usa `short-animado` 
 - Lo nuevo entra **detrás de una opción** (`acabado`, `estilo`…) con el valor de antes por defecto hasta que el dueño lo
   apruebe.
 - `motor/VERSIONES.md`: una línea por cambio que se note en la imagen.
+- **Rehacer una pieza del kit para el decorado blando** (fieltro y liso): en `motor/kit/blandas.js`, con `rehacer('<pieza>', …)`, el mismo nombre y las mismas opciones; la de siempre no
+  se toca. Su origen va en `motor/kit/origenes.json` (desde cero, o heredada de un objeto de «3D realista», que se lee y no se modifica): la prueba falla si falta.
+  Cuáles tocan y en qué orden, en `docs/PLAN-ESCENARIOS.md` § 2.
 
 ## Las tres comprobaciones
 
 1. **Mirar el antes y el después**: fotos de la demo (`motor/demo/`) con `herramientas/fotos.py`, antes y después del cambio, en
-   cada acabado y estilo: lo que se toca para uno se cuela en otro. Un cambio que no buscaba cambiar la imagen no debe cambiarla.
+   clásico, pulido y 3D, y con los tres decorados: lo que se toca para uno se cuela en otro. Un cambio que no buscaba cambiar la imagen no debe cambiarla.
 2. **Repetible**: el mismo fotograma dos veces sale igual, byte a byte (`python herramientas/repetible.py`; lo
    corre la prueba `prueba_motor_repetible`). El render se reparte entre máquinas: cualquier ruido (oclusión, partículas,
    tramas) lleva semilla fija por fotograma, nunca `Math.random()` ni el reloj.

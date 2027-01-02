@@ -41,6 +41,7 @@ function poseDe(clave, t, sujeto, aspecto) {
   cx /= suj.length; cy /= suj.length; cz /= suj.length;
   let alto = clave.alto ?? pl.alto * (altura ? altura / 1.7 : 1);
   if (suj.length === 1 && suj[0].ancho && clave.alto === undefined) alto = Math.max(alto, (suj[0].ancho * 1.15) / aspecto);   // una pieza ancha entra entera
+  if (suj.length === 1 && suj[0].cabe && clave.alto === undefined) alto = Math.max(alto, (suj[0].cabe[clave.plano || 'medio'] || 0) / aspecto);   // y la cabeza de un muñeco, que es más ancha que un vídeo vertical, también
   if (suj.length > 1) { // que quepan todos a lo ancho
     let ancho = 0; for (const s of suj) ancho = Math.max(ancho, Math.hypot(s.pos[0] - cx, s.pos[2] - cz) * 2);
     alto = Math.max(alto, (ancho + 1.1) / aspecto);

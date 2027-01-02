@@ -1,0 +1,46 @@
+{
+ "id": "ocurrencio",
+ "orden": 2,
+ "nombre": "Ocurrencio",
+ "especie": "burro",
+ "dicho": "burro",
+ "sexo": "hombre",
+ "edad": "adulto",
+ "signo": "( )",
+ "descripcion": "Un burro violeta y grandullón, con dos orejas largas que juntas hacen un paréntesis, un flequillo de lana ámbar que se le vuelca a un lado, una pajarita lima torcida y manos y pezuñas azul noche.",
+ "caracter": "Alegre y hablador sin filtro: lo que piensa ya lo ha dicho.",
+ "humor": "El comentario de más, en el peor momento y como quien no quiere la cosa. Se ríe de la situación o de sí mismo.",
+ "nunca": "Reírse de alguien.",
+ "frases": [
+   "¡Genial! ¡Nos gana un queso! ¡Y eso que no tiene patas! … ¡Uy! ¿Eso lo dije en voz alta?",
+   "¡Genial! ¡Un puente viejo, de noche y con viento! ¿Traigo la merienda o ya cenamos abajo?",
+   "¡Yo no digo nada! ¡Digo que, si alguien pregunta, yo dije que no!"
+ ],
+ "actua": {"pose": "encoger", "expresion": "pillo"},
+ "suena": "De chico guasón y con prisa: sube con cada chiste, lo suelta y sigue, sin esperar la risa.",
+ "habla": {"velocidad": 1.12, "tono": -1.0, "espera": 0.0},
+ "ruidos": [
+   {"dice": ["hiaaa", "iaaah", "jiaaa", "hee-haw", "hi-han", "ih-oh"], "suena": "rebuzno-largo.mp3", "db": -3.5, "boca": [["i", 0.04, 0.4], ["a", 0.6, 1.0], ["i", 1.15, 1.45], ["a", 1.55, 2.02]]}
+ ],
+ "voces": {
+   "es-MX": {"nombre": "pablo", "id": "61510db3-e266-4dfb-8dd6-e4f976b1351e", "genero": "hombre", "ficha": "Reliable Contact · Pablo's inviting and clear voice offers a friendly presence, perfect for guiding listeners with the feel of a reliable contact.", "por": "fabrica", "modelo": "sonic-3.6", "velocidad": 1.12, "tono": -1.0, "espera": 0.0},
+   "es-ES": {"nombre": "gonzalo", "id": "58e531e3-b212-49df-adee-c335a19c2429", "genero": "hombre", "ficha": "Grounded Storyteller · Warm, authentic Spanish male perfect for natural communication.", "por": "fabrica", "modelo": "sonic-3.6", "velocidad": 1.16, "tono": 0.0, "espera": 0.0},
+   "en": {"nombre": "matt", "id": "bfd3644b-d561-4b1c-a01f-d9af98cb67c0", "genero": "hombre", "ficha": "Goofy Friend · High pitched, silly male for fun characters and entertainment use cases", "por": "fabrica", "modelo": "sonic-3.6", "velocidad": 1.14, "tono": 0.0, "espera": 0.0}
+ },
+ "talla": 1.22,
+ "brio": 1.0,
+ "semilla": 5,
+ "cabeza": {"forma": "pera", "tamano": 1.05},
+ "hocico": {"tipo": "largo", "color": "claro"},
+ "orejas": {"tipo": "largas", "dentro": "claro"},
+ "copete": {"tipo": "tupe", "color": "segundo", "crin": true},
+ "cuerpo": {"forma": "barril"},
+ "brazos": {"tipo": "dedos", "largo": 1.0, "mano": 1.12, "guante": 0.72, "colores": ["oscuro", "oscuro"]},
+ "piernas": {"pie": "pezuna", "calcetin": 0.62, "colores": ["oscuro", "oscuro"]},
+ "cola": {"tipo": "mechon", "punta": "segundo"},
+ "marcas": [{"tipo": "barriga", "alto": 0.82, "baja": 0.16}],
+ "prendas": [{"tipo": "pajarita", "color": "acento", "nudo": "segundo"}],
+ "ojos": {"forma": "gajo", "tamano": 1.05},
+ "cejas": {"grueso": 1.7, "hebras": 2, "largo": 0.84},
+ "colores": {"principal": "#7458ab", "segundo": "#f2a22b", "claro": "#d8c6f2", "acento": "#a9c934", "oscuro": "#2b3566", "nariz": "#4a2536", "iris": "#58a8e4", "rubor": "#e8607c", "ceja": "#f2a22b", "hilo": "#ffe3ae", "hilo2": "#8f74cc"}
+}

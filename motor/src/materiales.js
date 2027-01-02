@@ -17,7 +17,6 @@ export const UNI = {
   // el acabado «pulido» (plan de trabajo, F4); con el «clasico», 0 y nada cambia
   uBorde: { value: 0 },                              // luz de borde en el mundo: separa las piezas del fondo
   uVolumen: { value: 0 },                            // volumen dentro del dibujo de los personajes, según el sol
-  uSuave: { value: 0 },                              // 1: el mundo se modela suave, sin escalones (estilo «3D detallado»)
   uSolPantalla: { value: new THREE.Vector2(0.5, 0.8) },   // hacia dónde está el sol en la pantalla (lo pone el motor)
 };
 
@@ -29,13 +28,6 @@ varying vec3 vEmite;
 uniform float uTarjetaDir;
 uniform float uTarjetaAmb;
 uniform float uBorde;
-uniform float uSuave;
-#ifdef DETALLE
-uniform float uBrillo;
-uniform float uDureza;
-uniform float uTinte;                       // 1: el reflejo, del color de la pieza (pelo)
-uniform vec3 uDentro;
-#endif
 #ifdef TARJETA
 uniform float uVolumen;
 uniform vec2 uSolPantalla;
@@ -46,15 +38,6 @@ void RE_Direct_Lambert( ${FIRMA} ) {
   #ifdef TARJETA
     vec3 dl = mix( vec3( dot( directLight.color, vec3( 0.3333 ) ) ), directLight.color, 0.55 );
     reflectedLight.directDiffuse += dl * uTarjetaDir * material.diffuseColor;
-  #elif defined( DETALLE )
-    // estilo «3D detallado»: luz que envuelve, un tono cálido en el paso a la sombra (la luz que se cuela por la piel),
-    // brillo y borde. A la misma exposición que los otros estilos: vale para cualquier plató
-    vec3 dd = mix( vec3( dot( directLight.color, vec3( 0.3333 ) ) ), directLight.color, 0.7 ) * uTarjetaDir * 1.75;
-    float nd = dot( geometryNormal, directLight.direction );
-    float kd = saturate( ( nd + 0.25 ) / 1.25 ); kd *= kd * ( 1.6 - 0.6 * kd );
-    reflectedLight.directDiffuse += dd * ( kd + uDentro * exp( -12.0 * nd * nd ) ) * material.diffuseColor;
-    float nh = saturate( dot( geometryNormal, normalize( directLight.direction + geometryViewDir ) ) );
-    reflectedLight.directDiffuse += dd * uBrillo * mix( vec3( 1.0 ), material.diffuseColor * 3.0, uTinte ) * pow( nh, uDureza ) * smoothstep( 0.0, 0.2, nd );
   #elif defined( PERSONAJE )
     // el personaje 3D: la luz de las tarjetas (se lee igual de bien en cualquier plató), pero con su lado de sombra
     vec3 dp = mix( vec3( dot( directLight.color, vec3( 0.3333 ) ) ), directLight.color, 0.55 );
@@ -64,7 +47,7 @@ void RE_Direct_Lambert( ${FIRMA} ) {
   #else
     float ndl = dot( geometryNormal, directLight.direction );
     float k = 0.56 * smoothstep( 0.0, 0.07, ndl ) + 0.44 * smoothstep( 0.36, 0.52, ndl );
-    k = mix( k * ( 0.82 + 0.18 * saturate( ndl ) ), saturate( ndl ), uSuave );
+    k *= 0.82 + 0.18 * saturate( ndl );
     reflectedLight.directDiffuse += directLight.color * k * material.diffuseColor;
     if ( uBorde > 0.0 ) {                    // luz de borde: el canto de lo que mira de lado a la cámara, del lado del sol
       float rim = pow( 1.0 - saturate( dot( geometryNormal, geometryViewDir ) ), 3.0 );
@@ -76,10 +59,6 @@ void RE_IndirectDiffuse_Lambert( ${FIRMA_I} ) {
   #ifdef TARJETA
     vec3 irr = mix( vec3( dot( irradiance, vec3( 0.3333 ) ) ), irradiance, 0.45 );
     reflectedLight.indirectDiffuse += irr * uTarjetaAmb * material.diffuseColor;
-  #elif defined( DETALLE )
-    vec3 ird = mix( vec3( dot( irradiance, vec3( 0.3333 ) ) ), irradiance, 0.5 );
-    float fr = pow( 1.0 - saturate( dot( geometryNormal, geometryViewDir ) ), 3.5 );
-    reflectedLight.indirectDiffuse += ird * uTarjetaAmb * ( 0.68 * material.diffuseColor + 0.07 * fr );
   #elif defined( PERSONAJE )
     vec3 irp = mix( vec3( dot( irradiance, vec3( 0.3333 ) ) ), irradiance, 0.45 );
     reflectedLight.indirectDiffuse += irp * uTarjetaAmb * 0.8 * material.diffuseColor;
@@ -123,7 +102,7 @@ function dibujos(m, tarjeta, personaje = false) {
     sh.uniforms.uTarjetaDir = UNI.uTarjetaDir;
     sh.uniforms.uTarjetaAmb = UNI.uTarjetaAmb;
     sh.uniforms.uSolDir = UNI.uSolDir;
-    sh.uniforms.uBorde = UNI.uBorde; sh.uniforms.uSuave = UNI.uSuave;
+    sh.uniforms.uBorde = UNI.uBorde;
     if (tarjeta) { sh.uniforms.uVolumen = UNI.uVolumen; sh.uniforms.uSolPantalla = UNI.uSolPantalla; sh.uniforms.uLado = m.userData.uLado || { value: 1 }; }
     let v = sh.vertexShader, f = sh.fragmentShader;
     v = sustituye(v, '#include <common>', '#include <common>\nattribute vec3 emite;\nvarying vec3 vEmite;\nuniform vec3 uSolDir;');
@@ -171,60 +150,6 @@ export function matPersonaje(color, { mapa = null, alfa = 0, dosCaras = false } 
   if (alfa) { m.alphaTest = alfa; m.alphaToCoverage = true; }
   dibujos(m, false, true);
   if (!mapa) CACHE.set(k, m);
-  return m;
-}
-
-/** Material del estilo «3D detallado». tipo: 'piel' (labios y rubor por la máscara del modelo), 'tela', 'pelo' u 'ojo' (el
- *  iris, pintado hacia donde mira). `partes`: [[color, el de su textura], [ídem de la prenda de abajo]]; `vaiven`: { mueve, cuelga }. `brillo` y `dureza`: el reflejo. */
-export function matDetalle({ tipo, color, mapa = null, normal = null, alfa = 0, brillo = 0, dureza = 20, dosCaras = tipo === 'pelo', labios = '#c4545a', mira = null, hunde = null, vertices = false, partes = null, vaiven = null }) {
-  const m = new THREE.MeshLambertMaterial({ color, vertexColors: vertices, map: mapa, normalMap: normal, normalScale: new THREE.Vector2(0.6, 0.6), side: dosCaras ? THREE.DoubleSide : THREE.FrontSide });
-  if (alfa) { m.alphaTest = alfa; m.alphaToCoverage = true; }
-  dibujos(m, false, true); const antes = m.onBeforeCompile;
-  m.onBeforeCompile = (sh) => {
-    antes(sh);
-    let v = sh.vertexShader, f = sustituye(sh.fragmentShader, '#define PERSONAJE', '#define DETALLE');
-    Object.assign(sh.uniforms, { uBrillo: { value: brillo }, uDureza: { value: dureza }, uTinte: { value: tipo === 'pelo' ? 1 : 0 }, uDentro: { value: new THREE.Color(...(tipo === 'piel' ? [0.3, 0.1, 0.06] : tipo === 'pelo' ? [0.08, 0.05, 0.03] : [0, 0, 0])) } });
-    if (tipo === 'piel') {
-      sh.uniforms.uLabios = { value: new THREE.Color(labios) };
-      v = sustituye(v, '#include <common>', '#include <common>\nattribute vec4 mascara;\nvarying vec4 vMascara;'); v = sustituye(v, '#include <begin_vertex>', '#include <begin_vertex>\nvMascara = mascara;');
-      f = sustituye(f, '#include <common>', '#include <common>\nvarying vec4 vMascara;\nuniform vec3 uLabios;');
-      f = sustituye(f, '#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb = mix( diffuseColor.rgb, diffuseColor.rgb * vec3( 1.0, 0.62, 0.58 ), vMascara.g * 0.4 );\ndiffuseColor.rgb = mix( diffuseColor.rgb, uLabios, vMascara.r * 0.85 );');
-    }
-    if (partes) {                                      // la ropa: su prenda de arriba (máscara.r) y la de abajo (máscara.g), de otro color
-      const luz = (c) => 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b, par = ([c, base]) => { const q = new THREE.Color(c || '#ffffff'); return new THREE.Vector4(q.r, q.g, q.b, c ? 1 / luz(new THREE.Color(base || '#5f7d99')) : 0); };
-      sh.uniforms.uArriba = { value: par(partes[0]) }; sh.uniforms.uAbajo = { value: par(partes[1]) };
-      v = sustituye(v, '#include <common>', '#include <common>\nattribute vec4 mascara;\nvarying vec4 vMascara;'); v = sustituye(v, '#include <begin_vertex>', '#include <begin_vertex>\nvMascara = mascara;');
-      f = sustituye(f, '#include <common>', '#include <common>\nvarying vec4 vMascara;\nuniform vec4 uArriba, uAbajo;');
-      f = sustituye(f, '#include <map_fragment>', `#include <map_fragment>
-        float luzTela = dot( diffuseColor.rgb, vec3( 0.2126, 0.7152, 0.0722 ) );
-        if ( uArriba.a > 0.0 ) diffuseColor.rgb = mix( diffuseColor.rgb, uArriba.rgb * luzTela * uArriba.a, step( 0.5, vMascara.r ) );
-        if ( uAbajo.a > 0.0 ) diffuseColor.rgb = mix( diffuseColor.rgb, uAbajo.rgb * luzTela * uAbajo.a, step( 0.5, vMascara.g ) );`);
-    }
-    if (vaiven) {                                      // el pelo se mueve: más, cuanto más cuelga. uVaiven: [x, y, z] y uCuelga: [desde dónde, cuánto]
-      sh.uniforms.uVaiven = vaiven.mueve; sh.uniforms.uCuelga = vaiven.cuelga;
-      v = sustituye(v, '#include <common>', '#include <common>\nuniform vec3 uVaiven;\nuniform vec2 uCuelga;');
-      v = sustituye(v, '#include <begin_vertex>', '#include <begin_vertex>\nfloat cuelga = clamp( ( uCuelga.x - position.y ) / uCuelga.y, 0.0, 1.6 ); transformed += uVaiven * cuelga * cuelga;');
-    }
-    if (tipo === 'ojo') {
-      sh.uniforms.uMira = mira; sh.uniforms.uHunde = hunde || { value: new THREE.Vector2() };
-      v = sustituye(v, '#include <common>', '#include <common>\nattribute vec3 haciaOjo;\nvarying vec3 vOjo;\nuniform vec2 uHunde;'); v = sustituye(v, '#include <begin_vertex>', '#include <begin_vertex>\nvOjo = haciaOjo; transformed -= normalize( haciaOjo ) * ( position.x > 0.0 ? uHunde.x : uHunde.y );');
-      f = sustituye(f, '#include <common>', '#include <common>\nvarying vec3 vOjo;\nuniform vec2 uMira;');
-      f = sustituye(f, '#include <map_fragment>', `#include <map_fragment>
-        vec3 o = normalize( vOjo ), g = normalize( vec3( uMira.x * 0.45, uMira.y * 0.35, 1.0 ) );
-        float a = acos( clamp( dot( o, g ), -1.0, 1.0 ) );
-        vec3 iris = diffuseColor.rgb * ( 0.62 + 0.75 * smoothstep( 0.35, -0.45, o.y - g.y ) );      // más claro abajo: luz que lo cruza
-        float rayos = 0.5 + 0.5 * sin( atan( o.y - g.y, o.x - g.x ) * 34.0 ); iris *= 0.92 + 0.12 * rayos;
-        iris = mix( iris, iris * 0.28, smoothstep( 0.46, 0.6, a ) );                                 // el aro oscuro
-        vec3 ojo = mix( iris, vec3( 0.93, 0.92, 0.93 ), smoothstep( 0.6, 0.635, a ) );
-        ojo = mix( vec3( 0.012, 0.01, 0.016 ), ojo, smoothstep( 0.25, 0.29, a ) );
-        ojo *= 1.0 - 0.42 * smoothstep( 0.2, 0.75, o.y );                                            // la sombra del párpado
-        ojo = mix( ojo, vec3( 1.5 ), 1.0 - smoothstep( 0.11, 0.135, length( o.xy - g.xy - vec2( -0.2, 0.22 ) ) ) );
-        ojo = mix( ojo, vec3( 1.0 ), 0.6 * ( 1.0 - smoothstep( 0.045, 0.065, length( o.xy - g.xy - vec2( 0.2, -0.2 ) ) ) ) );
-        diffuseColor.rgb = ojo;`);
-    }
-    sh.vertexShader = v; sh.fragmentShader = f;
-  };
-  m.customProgramCacheKey = () => 'detalle-3-' + tipo + (partes ? '-ropa' : '') + (vaiven ? '-vaiven' : '');
   return m;
 }
 

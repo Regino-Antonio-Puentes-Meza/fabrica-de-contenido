@@ -55,7 +55,8 @@ crearCorto({
   tinta: { color: '#0d0a12', cerca: 3.5, lejos: 2.3 },       // ancho de la línea en px (a 1080 de ancho) cerca y lejos
   calidad: 'alta',              // 'baja' se elige sola en un Chrome sin tarjeta (mismo encuadre y colores)
   acabado: 'pulido',            // el de por defecto; 'clasico' es el de antes del 27-12-2026, píxel a píxel (ver § 11)
-  estilo: '2d',                 // '3d': personajes 3D (§ 5b); 'detallado': personas y animales modelados (§ 5c); por defecto, las tarjetas de siempre
+  estilo: '2d',                 // '3d': personajes 3D (§ 5b) y muñecos (§ 5c); por defecto, las tarjetas de siempre
+  decorado: 'clasico',          // 'fieltro' o 'liso': de qué están hechos los platós (§ 3). O data-decorado en index.html
   labios: 'letras',             // la boca sigue las letras de cada palabra (§ 5); 'antes', se abre y se cierra sin más, como antes del 28-12-2026
 });
 ```
@@ -95,7 +96,7 @@ export default {
 - **Repeticiones** (en vez de `en`): `fila: { desde, hasta, n }`, `rejilla: { origen, nx, nz, dx, dz }`,
   `dispersa: { n, zona: [x0, z0, x1, z1], semilla, escala: [min, max], gira: true, libre: [[x, z, radio], ...], separa, y }`.
   `libre` deja claros (el camino, donde actúan los personajes). Cuatro o más copias sin luces ni animación se instancian.
-- **Fondos**: `tipo` (montanas, colinas, bosque, ciudad, muralla, pueblo, dunas), `distancia`, `alto`, `base`, `color`,
+- **Fondos**: `tipo` (montanas, colinas, bosque, ciudad, muralla, pueblo, dunas, cafetal), `distancia`, `alto`, `base`, `color`,
   `color2`, `semilla`, `repite`, `bruma` (0..1) y, en ciudad y pueblo, `luces: true` + `encendidas: 0.4` (ventanas que brillan).
 - **Sala** (interiores): `sala: { ancho: 8, fondo: 7, alto: 3.2, pared: '#3f51b8', suelo: 'tablones', techo: '#2c3170',
   zocalo: '#dcd6f0', zocaloAlto: 0.16, huecos: [{ pared: 'fondo', x: -1.7, y: 1.0, ancho: 1.4, alto: 1.3 }] }`.
@@ -107,6 +108,30 @@ export default {
   Con sala no hay suelo exterior salvo que lo pidas (`suelo: { textura: 'hierba', y: -0.05 }`).
 - **`montar(plato)`**: función opcional que se llama al final: `plato.pon(['barril', { en: [1, 0, 0] }])`, `plato.piezas.id`,
   `plato.marcas`.
+
+### De qué está hecho el decorado
+
+`decorado` dice el material de todo el mundo, con las mismas piezas, los mismos nombres y las mismas opciones. Va en el plató, en `crearCorto` o en
+`data-decorado` de `index.html`; manda el plató. Los personajes no cambian. Un vídeo nuevo en 3D ya trae `data-decorado="fieltro"`.
+
+| | Cómo es |
+|---|---|
+| `'clasico'` | El de antes, y el que sale si no se dice nada: línea de tinta, caras planas y texturas pintadas |
+| `'fieltro'` | De la tela de los muñecos (§ 5c): fibra, cantos redondos y costuras. Sin línea de tinta |
+| `'liso'` | Las mismas formas, lisas y mates, sin tejido ni costuras. Sin línea de tinta |
+
+- En los dos últimos, **ocho piezas tienen otra forma**: `arbol` (redondo), `arbusto`, `hierba`, `flores`, `casa`, `camino` (de tierra), `farola` y `banco_calle`. Se
+  piden igual. Las demás salen con su forma, los cantos redondeados y el material nuevo.
+- **Un pueblo paisa** (como Jardín o Jericó) se levanta con las piezas de «Pueblo paisa» (§ 14): `hilera_casas` para una cuadra entera, `casa_paisa` para elegir casa a casa
+  (`combo` cambia sus cuatro colores de una vez; `color`, `zocalo`, `madera` y `marco`, uno solo), y sueltas `puerta_paisa`, `ventana_paisa`, `balcon_paisa`, `tejado_paisa`…
+  Alrededor: `iglesia_paisa`, `fuente` o `kiosco_parque`, `arbol_podado`, `farol`, `matera`, el suelo `{ textura: { tipo: 'empedrado' } }` y el fondo `cafetal`. Ejemplo:
+  `motor/escenarios/plaza_paisa/platos/plaza.js`. De noche, las casas y la iglesia se encienden con `luces: true`.
+- **Un solo material por historia**: una plaza de fieltro y un castillo clásico parecen de dos vídeos distintos. Además, la línea de tinta es una para todos los platós: con uno
+  blando, desaparece también en los clásicos.
+- **Un escenario guardado** (`python herramientas/escenarios_guardados.py`) trae el suyo puesto: su base está en `escenarios/<id>/`, no se toca, y los cambios de un vídeo van
+  en `platos/<id>.js`.
+- **Un día de niebla**: `luz: { base: 'dia', niebla: { color: '#dfe6ea', cerca: 5, lejos: 40 }, fondo: { bruma: 0.95 }, cielo: { arriba: '#b9c9d6', medio: '#d3dde4',
+  horizonte: '#dfe6ea' } }`. Con la `niebla` sola, los fondos pintados seguirían nítidos detrás. Lluvia y nieve no hay.
 
 ### El banco de pruebas de un plató
 
@@ -207,31 +232,37 @@ Lo que cambia en un actor:
 - **Piel**: `piel: '#f2c9a5'` da un personaje de color natural; sin decirla, blanca, como en 2D. Con un reparto humano, dale a
   cada uno su tono: en 3D se ve también en las manos y en los pies.
 
-## 5c. Personajes del «3D detallado» (`estilo: 'detallado'`)
+## 5c. Muñecos (`muneco`, solo en 3D)
 
-Personas y animales modelados (`modelos/*.glb`), con esqueleto, dedos y 52 gestos de cara (`src/personaje_detallado.js`). Se escriben
-con las mismas fichas de actor; cómo se planifica un vídeo así, en la skill `estilo-detallado`. En este estilo no hay línea de tinta.
+Los personajes de dibujo de la casa, en dos acabados que van juntos en la misma escena: los animales de **fieltro** (Catalejo, Ocurrencio, Yavoy, Farándula,
+Edredona) y los de **«Semillas»**, lisos y mates, que son gente, robots y animales con ropa (Tulipa, Bellotti, Hojarasco, Guisandra). Y los que se hagan con una
+frase, de cualquiera de los dos. Quién hay, cómo es cada uno y cómo se mete en un vídeo: `python herramientas/munecos.py`. Su cuerpo ya está hecho, en
+`motor/munecos/<id>.json` y `.bin` dentro de la escena, así que en el reparto solo se dice cuál es (`src/muneco3d.js`):
 
-- **Reparto**: `{ modelo: 'lola' | 'mateo' | 'amara' | 'bruno' | 'rosa' | 'ramon' | 'lucia' | 'leo' }` o `{ animal: 'perro' | 'gato' | 'pajaro' }`, obligatorio.
-  Colores: `piel`, `colorPelo`, `colorCejas`, `ojos`, `labios`, `ropa: { color }` (arriba) y `piernas` (abajo). `altura`, en metros, si no es la suya.
-- **Todo lo de § 5b sobre `mira` en grados, `miraA` y andar** vale igual. Al hablar, los labios, la mandíbula y la lengua hacen cada letra. Un animal sin voz ladra con `habla`.
-- **Estado inicial**: `postura` (`pie`, `cuclillas`, `sentado`, `suelo`, `rodillas`, `tumbado`, `bocabajo`) y `asiento` (metros).
-- **Acciones de cuerpo**, solo aquí:
+```js
+reparto: { yavoy: { muneco: 'yavoy' }, tulipa: { muneco: 'tulipa' }, tulipa_lluvia: { muneco: 'tulipa_lluvia', quien: 'tulipa' } }
+```
 
-| Acción | Qué hace |
-|---|---|
-| `postura: 'sentado'` (+ `asiento`, `dur`) | Pasa a esa postura por las de en medio |
-| `anda: [x, y, z]` (+ `corre: true`, `vel`, `dur`) | Arranca y frena; los pies, clavados en cada pisada |
-| `salta: 0.4` (+ `hasta: [x, y, z]`, `dur`) | Impulso (0,34 s), vuelo y amortiguación |
-| `tirate: [x, y, z]` | Se lanza de plancha y queda bocabajo |
-| `cae: true \| 'atras'`, `levanta: true` | De bruces o de espaldas; se levanta por pasos |
-| `coge: 'taza', de: [x, y, z]` (+ `mano`) | Alcanza la cosa en 0,5 s y se la lleva; hasta entonces está puesta en `de` |
-| `deja: [x, y, z]` | La deja ahí, y ahí se queda |
-
-- **Animales**: lo mismo; `coge` es con la boca, `corre` es al galope y `rodillas`, la reverencia de jugar. El pájaro va a saltitos y vuela si
-  `anda` empieza o acaba en alto, o con `corre`.
-- Lo que se ignora: `cuerpo`, `sombrero`, `pelo`, `gafas`, `barba`, los patrones y el calzado (van con el modelo). Las multitudes son tarjetas.
-- El movimiento sale de `src/movimiento.js` y los objetos de la mano, de `src/objetos3d.js`. Los modelos se hacen en `taller/`.
+- **En el reparto no lleva nada más**: ni `ropa`, ni `pelo`, ni otros colores, que son de los personajes de siempre. `altura` (metros, sin contar las orejas ni
+  el gorro) solo si la historia lo hace gigante o diminuto; la suya va de 0,92 (Yavoy) a 1,42 (Bellotti), así que una mesa de persona les queda alta.
+- **Cambiarse de ropa es otro modelo suyo.** A los de «Semillas» se les hace antes, con `python herramientas/munecos.py viste videos/<n> tulipa "Lluvia"` (uno de sus
+  conjuntos) o con una frase («el pelo rosa y un jersey verde»). La orden deja el modelo en la escena y dice su línea del reparto. Con `quien: 'tulipa'` sigue
+  siendo ella: sus palabras, su voz y sus labios. En un mismo plano no salen los dos. A los de fieltro no se les cambia nada.
+- **Mejor un reparto entero de muñecos.** Se pueden mezclar con los personajes de siempre, pero se nota: una persona de brazos de palo no parece de su
+  mismo mundo. Si hace falta un tendero, una médica o un robot, se hace con una frase. Con un muñeco en el reparto, el mundo va sin línea de tinta; con `tinta: { activa: true }` en
+  `crearCorto` vuelve.
+- **Expresiones**: las de siempre y dos más, `curioso` y `bonachon`. Con la cara actúan solas las orejas, la cola, la cresta y el pico.
+- **Poses, acciones y objetos**: los de siempre, y además lo que pide un cuerpo de verdad (`src/movimiento.js`): `postura` (`cuclillas`, `sentado` con su
+  `asiento` en metros, `suelo`, `rodillas`, `tumbado`, `bocabajo`), `coge` y `deja`, `cae` y `levanta`, `tirate`. Al andar, cada pisada se queda clavada.
+- **La cámara los encuadra por la cabeza**, que es muy ancha: en `primer` y en `detalle` se aleja lo justo para que quepa entera en vertical. Dos
+  en primer plano no caben: `medio` o `entero`.
+- **Al mirarse** se abren más hacia la cámara que una persona (46° en vez de 28°), y la cabeza se vuelve un poco hacia ella: de perfil se les pierde media cara.
+- **Hablan como todos**: los labios salen de sus palabras (§ 5), y quien tiene pico mueve la mitad de abajo. El «¡Miau!» de Catalejo, el «¡Guau!»
+  de Yavoy, el «¡Hiaaa!» de Ocurrencio y el «¡Graaa!» de Farándula son de un animal grabado, y el «¡Bip!» de Guisandra, de robot. Los pone `voz.py` (`ruidos` en su ficha; los sonidos, en
+  `motor/munecos/ruidos/`): en la escena es una palabra suya más, con la boca ya a tiempo.
+- **Los de «Semillas» llevan manoplas**: los dedos se cierran a la vez y no señalan con uno solo.
+- **Cuesta algo menos que un vídeo 3D con los de siempre**: en la misma escena con cinco, de 111 a 132 ms por fotograma contra 143 a 153 (31-12-2026,
+  en una tarjeta integrada). Lo que se ahorra es la línea de tinta.
 
 ## 6. Cámara
 
@@ -413,9 +444,13 @@ registrar('noria', { mundo: 'comun', desc: 'Noria de feria de 9 m; gira sola.', 
 - **Lo demás**: `luz({ en, color, fuerza, alcance, parpadea })`, `parte(nombre, { en, gira })`, `pon(grupo, { en, gira, escala })`
   (otra pieza dentro: `p.pon(hacer('barril'), { en: [1, 0, 0] })`), `anima(fn)`, `fin()`.
 - **Texturas** (`tex.*`, se repiten en metros reales): sillares, ladrillo, tablones, madera, tejas, paja, enlucido, hierba,
-  tierra, adoquin, baldosa, chapa, hormigon, papel, marmol, agua, roca, tela; imágenes que no se repiten: alfombra, pantalla,
+  tierra, adoquin, empedrado, baldosa, chapa, hormigon, papel, marmol, agua, roca, tela; imágenes que no se repiten: alfombra, pantalla,
   cartel, estandarte, cuadro. Todas con `color` y `semilla`. Una nueva:
   `texturaPropia('clave-unica', metros | null, 512, (g, w, h, r) => { /* Canvas2D; r() = azar con semilla */ })`.
+- **De dónde viene su forma**: si la copias de un objeto de «3D realista» (`motor/taller/estudio/objetos.py`, que se lee y no se toca), dilo en la ficha:
+  `{ mundo: 'comun', origen: 'realista:moto', desc: … }`. Sin decirlo, cuenta como hecha desde cero. Lo apunta la fábrica al guardar el escenario.
+- **En fieltro o liso** (§ 3), una pieza nueva sale sola con los cantos redondos; `canto` en `caja` dice cuánto. Para formas blandas, `../motor/src/telas.js`:
+  `bulto`, `hojasEn`, `lengua` (una teja, un pétalo), `tira` (una brizna) y `puntadas`, que se ponen con `p.malla(geometria, { color })`. Ejemplos, en `motor/kit/blandas.js`.
 - **Tinta**: cada llamada es una parte con su contorno. `'objeto'` (por defecto) lleva línea también donde toca el suelo;
   `'edificio'` no la lleva contra el suelo; `'suelo'` (terreno, salas) no lleva línea ni contra otro suelo ni contra el cielo.
 
@@ -459,10 +494,10 @@ Se regeneran con `node herramientas/catalogo.mjs` (en la carpeta del motor).
 - **Patrones de ropa** (15): liso, franjas, rayas, rombos, cuadros, puntos, escamas, traje, peto, botones, remiendos, mitades, chaleco, delantal, banda
 - **Objetos en la mano** (21): espada, lanza, escudo, antorcha, bandera, moneda, saco, billete, boleto, maletin, telefono, portatil, libro, taza, llave, martillo, pergamino, lupa, megafono, cubo, bolsa
 - **Efectos** (22): zetas, sudor, exclamacion, interrogacion, estrellas, chispas, humo, fuego, polvo, salpicadura, notas, velocidad, monedas, billetes, boletos, destello, explosion, onda, corazones, enfado, bombilla, brillos
-- **Texturas** `tex.*` (23): sillares, ladrillo, tablones, madera, tejas, paja, enlucido, hierba, tierra, adoquin, baldosa, chapa, hormigon, papel, marmol, agua, roca, tela, alfombra, pantalla, cartel, estandarte, cuadro
-- **Fondos** (7): montanas, colinas, bosque, ciudad, muralla, pueblo, dunas
+- **Texturas** `tex.*` (25): sillares, ladrillo, tablones, madera, tejas, paja, enlucido, pano, hierba, tierra, adoquin, empedrado, baldosa, chapa, hormigon, papel, marmol, agua, roca, tela, alfombra, pantalla, cartel, estandarte, cuadro
+- **Fondos** (8): montanas, colinas, cafetal, bosque, ciudad, muralla, pueblo, dunas
 
-### Catálogo del kit (153 piezas)
+### Catálogo del kit (168 piezas)
 
 Cada línea: **nombre** — qué es y cómo va colocada · `opciones con su valor por defecto`. Además, todas aceptan `en`, `gira`, `escala`, `id` y las repeticiones.
 
@@ -604,6 +639,24 @@ Cada línea: **nombre** — qué es y cómo va colocada · `opciones con su valo
 - **tocon** — Tocón de árbol (0,5 m de alto) con anillos arriba y raíces; sirve de asiento. `hacha` le clava un hacha. · `alto: 0.5, radio: 0.38, color: "#8a5a33", hacha: false`
 - **trigal** — Parcela de trigo maduro (8 m de ancho, 5 de fondo y 0,8 de alto): surcos dorados a lo largo de X con espigas sueltas en el borde de delante. · `ancho: 8, fondo: 5, alto: 0.8, color: "#e2b84a", semilla: 1`
 - **tronco** — Tronco caído (2,4 m de largo, 0,35 de radio) con anillos en los cortes y una rama. A lo largo de X. · `largo: 2.4, radio: 0.35, color: "#8a5a33"`
+
+#### Pueblo paisa (15)
+
+- **anden** — Andén (acera) angosto a lo largo de X: losas con juntas y bordillo de piedra (a +Z), 0,16 m de alto. `largo` 8, `ancho` 1,3. · `largo: 8, ancho: 1.3, color: "#dcae86", borde: "#cdbfae", semilla: 1`
+- **arbol_podado** — Árbol de parque recortado con tijera (`alto` 3,2 m). `forma`: "bolas" (tres, de mayor a menor), "cono", "cubo", "hongo" o "columna". `alcorque: true` le pone alrededor su bordillo con flores (radio 0,85). · `alto: 3.2, forma: "bolas", color: "#4a9c46", tronco: "#8f5a3a", alcorque: true, bordillo: "#fdf3df", flor: "#f0445f", semilla: 1`
+- **balcon_paisa** — Balcón de madera con baranda de bolillos y matas colgadas (`largo` 3 × `fondo` 0,9 m). El origen es su suelo, en la pared (z = 0). `postes`: lo que suben los pies derechos hasta el alero (0 = sin ellos). `flores`: de 0 a 1, cuántas matas. · `combo: "azul", color: null, zocalo: null, madera: null, marco: null, largo: 3, fondo: 0.9, postes: 0, flores: 0.8, semilla: 1`
+- **casa_paisa** — Casa de pueblo antioqueño (fachada a +Z, `ancho` 6 × `fondo` 5 m, pisos de `alto` 3,1): pared de color, zócalo, puerta de dos hojas, ventanas con bolillos, balcón con matas y tejado de teja con mucho alero. `combo`: "azul", "amarillo", "verde", "rojo", "ocre", "blanco", "blanco_rojo", "blanco_verde", "rosa", "menta" o "lila"; `color`, `zocalo`, `madera` y `marco` cambian uno solo. `pisos`: 1 o 2. `balcon`: "corrido", "sueltos" o false. `puerta`: en qué vano va (0, 1…). `luces: true` enciende las ventanas. Se pegan una a otra por los lados. · `combo: "azul", color: null, zocalo: null, madera: null, marco: null, ancho: 6, fondo: 5, alto: 3.1, pisos: 2, balcon: "corrido", flores: true, vanos: null, puerta: null, abierta: false, teja: "#c9603a", luces: false, semilla: 1`
+- **fachada_paisa** — Solo la cara de una casa paisa (a +Z), sin tejado ni fondo: para forrar un muro o un interior que da a la calle. Las opciones de `casa_paisa`. · `combo: "azul", color: null, zocalo: null, madera: null, marco: null, ancho: 6, alto: 3.1, pisos: 1, balcon: "corrido", flores: true, vanos: null, puerta: null, abierta: false, luces: false, semilla: 1`
+- **farol** — Farol de plaza antigua: columna de hierro y linterna de cuatro cristales (`alto` 3,4 m). `tipo: "pared"` es la linterna sola en su brazo (el origen es la pared, z = 0, a la altura del brazo). Da luz de noche. · `tipo: "poste", alto: 3.4, color: "#24604c", luz: true, colorLuz: "#ffd28a", fuerza: 1.5, alcance: 8`
+- **fuente** — Pila de piedra de plaza con el agua corriendo: vaso de ocho lados (`radio` 1,7 m), dos tazas y remate (2,9 m). El agua se mueve sola. `agua: false` la deja seca. · `radio: 1.7, color: "#d9cdbd", adorno: "#2f74c0", agua: true`
+- **hilera_casas** — Una cuadra: `n` casas paisas pegadas a lo largo de X (fachadas a +Z), cada una de un color, con pisos, anchos y balcones distintos según `semilla`. `combos`: la lista de colores, en orden; `pisos`: 1, 2 o null (mezclados). `anden: true` le pone la acera delante. El centro de la cuadra queda en `en`. · `n: 4, combos: null, pisos: null, fondo: 5, flores: true, anden: true, luces: false, semilla: 1`
+- **iglesia_paisa** — Iglesia de pueblo, colonial: fachada clara de 12,6 m (a +Z) con dos torres de campanario y cúpula (17 m hasta la cruz), portada en arco, rosetón, reloj y gradas. `fondo`: lo que mide la nave hacia atrás. `adorno`: pilastras y cornisas; `cupula`: las cúpulas. `luces: true` enciende el rosetón y los campanarios. · `color: "#fff6e4", adorno: "#e9a93f", zocalo: "#b5523a", cupula: "#c9603a", puerta: "#2b7d5e", fondo: 12, luces: false, semilla: 1`
+- **jardinera** — Arriate de parque (`ancho` 2,4 × `fondo` 1,1 m): bordillo pintado, seto recortado detrás y flores delante (a +Z). · `ancho: 2.4, fondo: 1.1, bordillo: "#fdf3df", color: "#4a9c46", flores: ["#f0445f","#ffc93c","#d8369a"], semilla: 1`
+- **kiosco_parque** — Kiosco de la banda: templete de ocho lados con gradas (a +Z), baranda de bolillos, postes de madera y tejado de teja (`radio` 2,2 m, 4,9 de alto). Cabe un grupo dentro; su suelo está a 0,6 m. · `combo: "blanco_verde", color: null, zocalo: null, madera: null, marco: null, radio: 2.2, teja: "#c9603a", luz: true, fuerza: 1.2, alcance: 7, semilla: 1`
+- **matera** — Matera de barro con flores. `tipo`: "suelo" (0,9 m), "pared" (colgada de su aro: el origen es la pared, z = 0) o "colgante" (de tres cuerdas: el origen es el gancho, arriba). `flor`: "geranio", "buganvilia" (cuelga) o un color. · `tipo: "suelo", flor: "geranio", tiesto: "#c9603a", semilla: 1`
+- **puerta_paisa** — Puerta de madera de dos hojas con tableros, montante de bolillos, marco y talla (`ancho` 1,2 × `alto` 2,35 m). Se pega a una pared: su plano es z = 0. `abierta: true` abre las hojas. · `combo: "azul", color: null, zocalo: null, madera: null, marco: null, ancho: 1.2, alto: 2.35, abierta: false`
+- **tejado_paisa** — Tejado de teja de barro a dos aguas, con la cumbrera a lo largo de X y el alero salido, sobre canes de madera. El origen es lo alto del muro. Cubre `ancho` × `fondo`. · `ancho: 6, fondo: 5, alero: 0.9, pendiente: 24, teja: "#c9603a", madera: "#8a5433", semilla: 1`
+- **ventana_paisa** — Ventana de madera con postigos abiertos, talla y reja de bolillos (`ancho` 0,95 × `alto` 1,35 m; el origen es su alféizar). Se pega a una pared: su plano es z = 0. · `combo: "azul", color: null, zocalo: null, madera: null, marco: null, ancho: 0.95, alto: 1.35, postigos: true, reja: true, luces: false`
 
 #### Común (26)
 

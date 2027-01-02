@@ -29,7 +29,7 @@ costaría un vídeo (`estima`), si tiene lo que necesita (`listo`) y cómo se pi
 
 | Proveedor | Estilos | Dónde pinta | Delega en |
 |---|---|---|---|
-| `hyperframes` | 2D, 3D y 3D detallado | Una máquina de vast.ai, en minutos | `herramientas/manos.py` |
+| `hyperframes` | 2D y 3D | Una máquina de vast.ai, en minutos | `herramientas/manos.py` |
 | `blender` | 3D realista | En este equipo, gratis y en horas; o en varias máquinas de vast.ai a la vez (más cuanto más dura el vídeo), en minutos, con el permiso de quien encargó el vídeo | `herramientas/realista.py` (y él, en `cuadrilla.py` y `manos.py`) |
 
 - **Con cuál se hace un vídeo lo dice su estilo** (`estilos` en cada proveedor; cada estilo tiene uno solo): no hace falta

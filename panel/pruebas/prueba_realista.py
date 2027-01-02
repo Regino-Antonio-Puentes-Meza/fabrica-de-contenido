@@ -151,6 +151,8 @@ def corre(*a, espera: float = 120, **env) -> subprocess.CompletedProcess:
 
 
 def realista(*a, **k) -> subprocess.CompletedProcess:
+    if "--rehacer" in a:                                       # el sello de un montaje lleva el segundo en que se hizo. Blender tarda minutos; el de mentira, una décima: dos
+        time.sleep(1.05 - time.time() % 1)                     # montajes en el mismo segundo parecían el mismo, y valía la revisión del de antes (31-12-2026: fallaba a ratos)
     return corre("herramientas/realista.py", *a, **k)
 
 
@@ -257,7 +259,7 @@ try:
     que = "import sys, json; sys.path.insert(0, 'herramientas'); import formatos; formatos.ESTILOS['realista']['disponible'] = True; print(json.dumps(formatos.estilos()))"
     con, sin = json.loads(corre("-c", que).stdout), json.loads(corre("-c", que, FABRICA_BLENDER=T / "no-hay").stdout)
     comprueba("el estilo solo se puede elegir donde hay Blender, y donde no, se dice", con["realista"]["disponible"] and not con["realista"]["falta"] and not sin["realista"]["disponible"] and "Blender" in sin["realista"]["falta"]
-              and all(sin[x]["disponible"] and not sin[x]["falta"] for x in ("2d", "3d", "detallado")), (con["realista"], sin["realista"]))
+              and all(sin[x]["disponible"] and not sin[x]["falta"] for x in ("2d", "3d")), (con["realista"], sin["realista"]))
 
     print("2. Montar solo lo que cambia")
     r = realista("monta", "charla", FALSO_NO_MONTA="calle")

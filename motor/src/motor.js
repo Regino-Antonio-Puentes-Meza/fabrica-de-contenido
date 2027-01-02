@@ -5,12 +5,12 @@ import '../kit/index.js';
 import { Plato } from './plato.js';
 import { Actor, prepararFicha, evaluarActor } from './reparto.js';
 import { Actor3D } from './personaje3d.js';
-import { ActorDetallado } from './personaje_detallado.js';
+import { Muneco3D } from './muneco3d.js';
 import { prepararCamara, evaluarCamara, aplicarCamara, PLANOS } from './camara.js';
 import { Tuberia } from './post.js';
 import { Subtitulos } from './subtitulos.js';
 import { Efectos } from './efectos.js';
-import { bocaEn, bocaDibujo } from './boca.js';
+import { bocaDibujo } from './boca.js';
 import { Multitud } from './multitud.js';
 import { resolverLuz, mezclarLuz } from './luces.js';
 import { limita, semillaDe } from './util.js';
@@ -24,10 +24,11 @@ export { PLANOS } from './camara.js';
 export { EXPRESIONES, POSES, SOMBREROS, PELOS, PATRONES, OBJETOS } from './personaje.js';
 export { EFECTOS } from './efectos.js';
 export { FONDOS } from './cielo.js';
+export { DECORADOS } from './decorado.js';
 export * as util from './util.js';
 export { THREE };
 
-const CABEZA = { '2d': [0.29, 0.78, 0], '3d': [0.29, 0.78, 0.15], detallado: [0.135, 0.84, 0.09] };      // de lo alto del cuerpo, en cada estilo: lo que ocupa la cabeza, a qué altura va la boca y cuánto por delante
+const CABEZA = { '2d': [0.29, 0.78, 0], '3d': [0.29, 0.78, 0.15] };      // de lo alto del cuerpo, en cada estilo: lo que ocupa la cabeza, a qué altura va la boca y cuánto por delante
 /** El nombre de un personaje como su etiqueta del guion: «Lucía Pérez» es `lucia_perez` (lo mismo que herramientas/formatos.py). */
 const etiqueta = (s) => String(s).normalize('NFD').replace(/[^\x20-\x7e]/g, '').replace(/[^A-Za-z0-9]+/g, '_').replace(/^_+|_+$/g, '').toLowerCase();
 
@@ -115,23 +116,26 @@ class Corto {
     UNI.uBorde.value = this.acabado === 'pulido' ? 0.45 : 0;
     UNI.uVolumen.value = this.acabado === 'pulido' ? 1 : 0;
     this.tuberia = new Tuberia(r, this.ancho, this.alto, { calidad: this.calidad, acabado: this.acabado });
+    // la línea de tinta es del dibujo: si en el reparto hay muñecos cosidos (muneco3d.js), el mundo va sin ella, como ellos, salvo que la historia la pida
+    if (Object.values(def.reparto || {}).some((a) => a && a.muneco)) this.tuberia.tinta.activa = false;
     if (def.tinta) Object.assign(this.tuberia.tinta, def.tinta);
 
-    // platós
+    // platós. De qué está hecho el decorado (decorado.js): el de la historia, el `data-decorado` de index.html o el de siempre; un plató puede traer el suyo
+    this.decorado = def.decorado || this.raiz.dataset.decorado || undefined;
+    if ([this.decorado, ...Object.values(def.platos || {}).map((p) => p.decorado)].some((d) => d && d !== 'clasico') && !(def.tinta || {}).activa) this.tuberia.tinta.activa = false;      // lo blando no lleva línea
     this.platos = {};
     for (const [nombre, pd] of Object.entries(def.platos || {})) {
       const t1 = performance.now();
-      this.platos[nombre] = new Plato(nombre, pd, { calidad: this.calidad, acabado: this.acabado });
+      this.platos[nombre] = new Plato(nombre, pd, { calidad: this.calidad, acabado: this.acabado, decorado: this.decorado });
       this.tiempos['plato:' + nombre] = Math.round(performance.now() - t1);
     }
     // reparto
     // el estilo (plan de trabajo, F5): '2d', las tarjetas de siempre, o '3d', personajes 3D (personaje3d.js) con el mismo reparto
     // El de la historia o, si no lo dice, el `data-estilo` de index.html (lo pone fabrica.py con el del encargo)
     this.estilo = def.estilo || this.raiz.dataset.estilo || '2d';
-    if (!['2d', '3d', 'detallado'].includes(this.estilo)) throw new Error(`estilo desconocido: «${this.estilo}» (2d, 3d, detallado)`);
-    if (this.estilo === 'detallado') { UNI.uSuave.value = 1; this.tuberia.tinta.activa = false; this.tuberia.ao.minimo = 0.012; this.tuberia.ao.calido = 1; }      // sin línea de tinta ni escalones de luz
+    if (!['2d', '3d'].includes(this.estilo)) throw new Error(`estilo desconocido: «${this.estilo}» (2d, 3d)`);
     this.reparto = {};
-    for (const [nombre, ad] of Object.entries(def.reparto || {})) this.reparto[nombre] = this.estilo === 'detallado' ? await ActorDetallado.crear(nombre, ad) : this.estilo === '3d' ? new Actor3D(nombre, ad) : new Actor(nombre, ad);
+    for (const [nombre, ad] of Object.entries(def.reparto || {})) { if (ad.muneco && this.estilo !== '3d') throw new Error(`reparto, «${nombre}»: los muñecos (${ad.muneco}) son del estilo 3D, y esta historia va en ${this.estilo}`); this.reparto[nombre] = ad.muneco ? await Muneco3D.crear(nombre, ad) : this.estilo === '3d' ? new Actor3D(nombre, ad) : new Actor(nombre, ad); }
     // planos
     this._prepararPlanos();
     // subtítulos
@@ -148,11 +152,11 @@ class Corto {
     return this;
   }
 
-  /** Lo justo para saber dónde está cada uno y qué hace su boca (`bocas`): sin tarjeta gráfica, sin tipografía y sin modelos. */
+  /** Lo justo para saber dónde está cada uno y qué hace su boca (`bocas`): sin tarjeta gráfica y sin tipografía. */
   async _montarParaMedir() {
     const def = this.def; this.camara = new THREE.PerspectiveCamera(40, this.ancho / this.alto, 0.12, 1400); this.estilo = def.estilo || this.raiz.dataset.estilo || '2d';
     this.platos = {}; for (const [nombre, pd] of Object.entries(def.platos || {})) this.platos[nombre] = new Plato(nombre, pd, { calidad: 'baja' });
-    this.reparto = {}; for (const [nombre, ad] of Object.entries(def.reparto || {})) this.reparto[nombre] = { nombre, semilla: semillaDe(nombre), parpadeo: () => 0, ...(this.estilo === 'detallado' ? await ActorDetallado.medida(nombre, ad) : { altura: ad.altura ?? 1.7 }) };
+    this.reparto = {}; for (const [nombre, ad] of Object.entries(def.reparto || {})) this.reparto[nombre] = { nombre, semilla: semillaDe(nombre), parpadeo: () => 0, altura: ad.altura ?? 1.7, ...(ad.muneco ? await Muneco3D.medida(nombre, ad) : null) };
     this._prepararPlanos(); this.montado = true; return this;
   }
 
@@ -190,11 +194,11 @@ class Corto {
     const tramos = f.habla === true ? [[pl.de, pl.a]] : f.habla || [];
     return (f._palabras = f.habla === false ? [] : mias.length ? mias : this.palabras.filter((w) => tramos.some(([a, b]) => w.fin > a + 0.01 && w.ini < b - 0.01)));
   }
-  /** La boca de un actor en un instante (boca.js): null, callado; sin definir, la de antes (`labios: 'antes'`, o un animal sin voz, que ladra). */
+  /** La boca de un actor en un instante (boca.js): null, callado; sin definir, la de antes (`labios: 'antes'`). */
   _bocaDe(nombre, f, pl) {
     const p = this.labios === 'letras' ? this._palabrasDe(nombre, f, pl) : null;
-    if (!p || (this.reparto[nombre].animal && !(p[0] && p[0].quien))) return undefined;
-    return (t) => { const b = p.length ? (this.estilo === 'detallado' ? bocaEn : bocaDibujo)(p, t, this.idioma) : null; return b && b.habla > 0.01 ? b : null; };
+    if (!p) return undefined;
+    return (t) => { const b = p.length ? bocaDibujo(p, t, this.idioma) : null; return b && b.habla > 0.01 ? b : null; };
   }
 
   _prepararPlanos() {
@@ -247,7 +251,7 @@ class Corto {
     if (pl.actores[nombre]) {
       const actor = this.reparto[nombre];
       const e = evaluarActor(pl.actores[nombre], t, { actor, t0: pl.de, t1: pl.a });
-      return { pos: e.pos, altura: actor.altura * (e.escala ?? 1) * (1 - 0.3 * e.agachado) * (e.altoK ?? 1), rotZ: e.rotZ };
+      return { pos: e.pos, altura: actor.altura * (e.escala ?? 1) * (1 - 0.3 * e.agachado) * (e.altoK ?? 1), rotZ: e.rotZ, cabe: actor.cabe };
     }
     if (plato.piezas[nombre]) {
       const b = new THREE.Box3().setFromObject(plato.piezas[nombre]);
@@ -279,9 +283,9 @@ class Corto {
           const o = estados[e.miraA] ? estados[e.miraA].pos : this._sujeto(pl, plato, e.miraA, t).pos;
           if (Math.hypot(o[0] - e.pos[0], o[2] - e.pos[2]) > 0.05) {
             // hacia el otro, pero abierto hacia la cámara: de perfil puro se pierde la cara (como mucho 28°, a 90° de ella;
-            // de frente o de espaldas, nada)
+            // de frente o de espaldas, nada; un muñeco, con la cara tan plana, 46)
             const d = Math.atan2(o[0] - e.pos[0], o[2] - e.pos[2]) - frente, s = Math.sin(d);
-            yaw = frente + d - 28 * (Math.PI / 180) * s * Math.abs(s);
+            yaw = frente + d - (this.reparto[nombre].abre ?? 28) * (Math.PI / 180) * s * Math.abs(s);
           }
         }
         if (e.dirAnda && Math.hypot(e.dirAnda[0], e.dirAnda[1]) > 0.01) {
@@ -295,7 +299,6 @@ class Corto {
           e.yaw0 = yaw; e.yawVa = yaw + d; yaw += d * (m ? sv(m.dt / 0.4) * sv((m.dur - m.dt) / 0.4) : 1);
         }
         e.yaw = yaw;
-        if (e.boca) { const i = this._palabraI(t); if (i >= 0) { const w = this.palabras[i]; e.sonido = { texto: w.texto, k: limita((t - w.ini) / Math.max(0.05, w.fin - w.ini)) }; } }
       }
     }
     return { pose, estados };
@@ -313,9 +316,9 @@ class Corto {
     const pl = this.planos[i], plato = this.platos[pl.plato]; plato.restaurar();
     const { estados } = this._estados(pl, t, (n, tt) => this._sujeto(pl, plato, n, tt)), cam = this.camara, r2 = (x) => Math.round(x * 1e3) / 1e3;
     return Object.entries(estados).map(([nombre, e]) => {
-      const a = this.reparto[nombre], [cabeza, boca, delante] = CABEZA[this.estilo], h = a.altura * (e.escala ?? 1), y = h * boca * (e.altoK ?? 1) * (1 - 0.3 * e.agachado), rz = e.rotZ || 0, m = cam.matrixWorld.elements;
+      const a = this.reparto[nombre], [cabeza, boca, delante] = a.cabezaMide || CABEZA[this.estilo], h = a.altura * (e.escala ?? 1), y = h * boca * (e.altoK ?? 1) * (1 - 0.3 * e.agachado), rz = e.rotZ || 0, m = cam.matrixWorld.elements;
       const p = new THREE.Vector3(e.pos[0] - Math.sin(rz) * y * m[0], e.pos[1] + e.salto + Math.cos(rz) * y, e.pos[2] - Math.sin(rz) * y * m[2]), d = p.distanceTo(cam.position);      // caído, la cabeza queda a un lado
-      const cara = Math.atan2(cam.position.x - p.x, cam.position.z - p.z), giro = this.estilo === '2d' ? (e.espaldas ? 180 : 0) : Math.abs(Math.atan2(Math.sin(e.yaw - cara), Math.cos(e.yaw - cara))) * (180 / Math.PI);
+      const cara = Math.atan2(cam.position.x - p.x, cam.position.z - p.z), va = Math.atan2(Math.sin(cara - e.yaw), Math.cos(cara - e.yaw)), giro = this.estilo === '2d' ? (e.espaldas ? 180 : 0) : Math.abs(va - (a.cuello ? a.cuello(va) : 0)) * (180 / Math.PI);
       if (delante) p.add(new THREE.Vector3(Math.sin(e.yaw), 0, Math.cos(e.yaw)).multiplyScalar(h * delante));
       const alto = (h * cabeza * this.alto) / (2 * Math.tan((cam.fov * Math.PI) / 360) * d), q = p.project(cam);
       return { actor: nombre, plano: i + 1, abre: r2(e.boca), giro: Math.round(giro), alto: Math.round(alto), en: [Math.round(((q.x + 1) / 2) * this.ancho), Math.round(((1 - q.y) / 2) * this.alto)],
@@ -451,7 +454,7 @@ export function crearBanco(plato, o = {}) {
   return crearCorto({
     duracion: b.duracion ?? camaras.length, subtitulos: false, palabras: [],
     platos: { banco: plato },
-    reparto: { figurante1: { modelo: 'lola', ropa: { color: '#d1495b', cinturon: '#5b3a29' } }, figurante2: { modelo: 'mateo', cuerpo: 'tunica', ropa: { color: '#2e86ab', patron: 'franjas', color2: '#f6f5ae' }, sombrero: 'gorro' } },
+    reparto: { figurante1: { ropa: { color: '#d1495b', cinturon: '#5b3a29' } }, figurante2: { cuerpo: 'tunica', ropa: { color: '#2e86ab', patron: 'franjas', color2: '#f6f5ae' }, sombrero: 'gorro' } },
     planos: camaras.map((c, i) => ({ plato: 'banco', de: i, camara: { ...c, empuje: 0 }, actores, desenfoque: c.desenfoque ?? 0 })),
     ...(b.corto || {}),
   });
@@ -475,7 +478,7 @@ export function crearVitrina(lista, o = {}) {
   return crearCorto({
     duracion: entradas.length, subtitulos: false, palabras: [],
     platos: { vitrina: plato },
-    reparto: { figurante1: { modelo: 'lola', ropa: { color: '#d1495b', cinturon: '#5b3a29' } } },
+    reparto: { figurante1: { ropa: { color: '#d1495b', cinturon: '#5b3a29' } } },
     planos: entradas.map((_, i) => ({
       plato: 'vitrina', de: i, desenfoque: 0, radioSombra: 26,
       camara: { a: 'v' + i, plano: 'entero', apunta: 0.5, lado: o.lado ?? 28, altura: o.altura ?? 14, focal: 40, empuje: 0 },

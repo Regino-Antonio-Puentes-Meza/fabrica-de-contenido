@@ -1,5 +1,6 @@
-// Los objetos de la mano con cuerpo (estilo «3D detallado»): los mismos nombres que en el dibujo (OBJETOS de personaje.js) y algunos
-// más. Cada uno tiene su agarre en el origen, +Y hacia arriba (o hacia la punta) y +Z hacia delante. `tipo` dice cómo se lleva:
+// Los objetos de la mano con cuerpo: los mismos nombres que en el dibujo (OBJETOS de personaje.js) y algunos más. Son para los
+// personajes 3D nuevos (docs/PLAN-PERSONAJES.md, F5): hoy no los usa nadie. Cada uno tiene su agarre en el origen, +Y hacia arriba
+// (o hacia la punta) y +Z hacia delante. `tipo` dice cómo se lleva:
 //   largo    por el mango: sigue al puño (espada, antorcha…)      derecho  siempre de pie (taza, vela…)
 //   cuelga   del asa, a plomo (cubo, maletín…)                    plano    de cara a quien lo mira (libro, teléfono…)
 // `base`: cuánto queda por debajo del agarre, para apoyarlo en una mesa o en el suelo.

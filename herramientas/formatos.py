@@ -77,10 +77,21 @@ MODOS_VOCES = {
 ESTILOS = {
     "2d": {"nombre": "2D", "lema": "Personajes de dibujo en un mundo 3D: el de siempre", "disponible": True},
     "3d": {"nombre": "3D", "lema": "Dibujos animados 3D que se giran y andan de perfil y de espaldas", "disponible": True},
-    "detallado": {"nombre": "3D detallado", "lema": "Personas y animales con dedos, gestos de cara y movimiento de verdad: andan, corren, se sientan, cogen cosas", "disponible": True},
     "realista": {"nombre": "3D realista", "lema": "Personas casi de verdad, con telas, luz y clima, pintadas en Blender: tarda horas, no minutos", "disponible": True},
 }
+# Los que ya no se hacen, y con cuál se hace hoy lo que los pide. Sin esto, un encargo o un perfil de antes pasaría a 2D sin que nadie se enterara.
+# «3D detallado» se quitó el 31-12-2026 (docs/PLAN-PERSONAJES.md).
+RETIRADOS = {"detallado": ("3D detallado", "3d")}
 MAX_PERSONAJES = 6
+
+
+def estilo_de(pedido) -> tuple[str, str]:
+    """(el estilo con que se hace hoy lo que pide un encargo o un perfil, y lo que hay que decirle a quien lo pidió). Solo cambia uno que ya no se
+    hace; los demás vuelven tal cual, y sin nada que decir."""
+    if pedido not in RETIRADOS:
+        return pedido, ""
+    nombre, hoy = RETIRADOS[pedido]
+    return hoy, f"El estilo «{nombre}» ya no se hace: va en {ESTILOS[hoy]['nombre']}"
 
 
 def estilos() -> dict:
@@ -267,7 +278,7 @@ def reglas(video_o_encargo) -> dict:
         "formato": clave, "nombre": FORMATOS[clave]["nombre"], "ancho": ancho, "alto": alto, "forma": forma(ancho, alto),
         "plataformas": bool(plataformas), "duracion_objetivo": obj, "duracion_min": minimo, "duracion_max": tope,
         "palabras": palabras, "palabras_ideal": ideal, "planos": planos, "subtitulos": subtitulos(ancho, alto),
-        "zonas_seguras": bool(plataformas), "estilo": e.get("estilo") if e.get("estilo") in ESTILOS else "2d",
+        "zonas_seguras": bool(plataformas), "estilo": s if (s := estilo_de(e.get("estilo"))[0]) in ESTILOS else "2d",
         "idioma": re.sub(r"[^\w-]", "", str(e.get("idioma") or "")),
         "contenido": tipo, "contenido_nombre": CONTENIDOS[tipo]["nombre"], "guia": CONTENIDOS[tipo]["guia"],
         "contenido_descripcion": (contenido.get("descripcion") or "").strip(),

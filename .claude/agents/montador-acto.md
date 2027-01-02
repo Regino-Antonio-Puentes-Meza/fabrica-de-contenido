@@ -35,9 +35,7 @@ Te dicen: el vídeo (`videos/<nombre>/`, `V`), el nombre de tu acto y sus planos
   habla, en su palabra: `acciones: [{ t: 'p31', expresion: 'sorpresa' }]` (su `cara`) y, si trae `efecto`, ese efecto junto
   a su cabeza en la misma palabra (`efectos: [{ tipo: 'exclamacion', … t: 'p31' }]`). Quien escucha reacciona con una cara
   que le cuadre. Es lo que se oye en la voz: no la cambies por otra.
-- **En un vídeo «3D detallado»** (`data-estilo="detallado"`): lee `motor/API.md` § 5c y la skill `estilo-detallado` (qué personajes hay, y
-  las acciones de cuerpo: `postura`, `coge`, `deja`, `tirate`, `corre`). Foto de cada acción antes, en medio y al acabar.
-- **En un vídeo 3D** (`data-estilo="3d"` en `V/escena/index.html`): lee `motor/API.md` § 5b y la skill `estilo-3d`. `mira` va en
+- **En un vídeo 3D** (`data-estilo="3d"` en `V/escena/index.html`): lee `motor/API.md` § 5b (y § 5c si en el reparto hay muñecos) y la skill `estilo-3d`. `mira` va en
   grados, los que hablan se miran con `miraA`, y cada giro se fotografía a la mitad y al final.
 - **La transición de entrada** de cada plano, la del plan (corte, destello, fundido, barrido).
 - Si el plan pide algo que el motor no hace, la forma más parecida que sí hace (y lo dices al final). Mover una pieza del

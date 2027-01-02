@@ -11,7 +11,7 @@ const ESTADO = {
   retirada: ["Retiradas", "Las retiraste tú, o sus vídeos salieron peor en la crítica"],
   caducada: ["Caducadas", "Nadie las confirmó en 10 vídeos"],
 };
-const CUANDO = { puerta: (v) => `puerta ${v}`, estilo: (v) => ({ detallado: "3D detallado", realista: "3D realista" }[v] || v.toUpperCase()), nicho: (v) => v, idioma: (v) => v,
+const CUANDO = { puerta: (v) => `puerta ${v}`, estilo: (v) => ({ realista: "3D realista" }[v] || v.toUpperCase()), nicho: (v) => v, idioma: (v) => v,
   modo_voces: (v) => ({ narrador: "narrador", dialogo: "diálogo", dialogo_narrador: "diálogo con narrador" }[v] || v), contenido: (v) => v };
 const min = (x) => (x == null ? "—" : x >= 60 ? `${Math.floor(x / 60)} h ${Math.round(x % 60)} min` : `${Math.round(x)} min`);
 const usd = (x) => (x == null ? "—" : `${Number(x).toFixed(2).replace(".", ",")} $`);
@@ -239,6 +239,12 @@ function Aprendizaje({ ctx }) {
         ${d.motor.length ? html`<ol class="ap-motor">${d.motor.map((x) => html`<li><span>${x.pide}</span><b class="chip peq">${x.veces}</b></li>`)}</ol>`
           : html`<p class="muted">Lo que los vídeos necesitan del motor y no sabe hacer: la lista de mejoras para quien lo cambia.</p>`}
       </div>
+    </div>
+    <div class="tarjeta pad">
+      <div class="titulo-sec"><h2>De dónde sale cada pieza del decorado 3D</h2></div>
+      ${Object.entries(d.origenes_como).map(([k, que]) => { const l = d.origenes.filter((x) => x.como === k); return l.length ? html`<div class="ap-grupo"><div class="mm-cab">${que[0].toUpperCase() + que.slice(1)} · ${l.length}</div>
+        ${k === "material" ? html`<details><summary class="muted">Ver cuáles</summary><p class="muted">${l.map((x) => x.dice).join(", ")}</p></details>`
+          : html`<ul class="ap-origen">${l.map((x) => html`<li><b>${x.dice}</b>${x.de ? html` <span class="chip peq">de «${x.de}»</span>` : ""} <small class="muted">${x.cambios || x.donde}</small></li>`)}</ul>`}</div>` : ""; })}
     </div>
     <${Realista} ctx=${ctx} />
   </section>`;

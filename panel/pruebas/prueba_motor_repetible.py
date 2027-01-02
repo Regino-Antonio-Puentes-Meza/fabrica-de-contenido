@@ -26,13 +26,6 @@ poses = re.search(r"const POSE = \{(.*?)\n\};", (R / "motor/src/personaje.js").r
 sin = [x for x in re.findall(r"^  (\w+): \{", poses, re.M) if x != "abajo" and f" {x}: [" not in manos]
 comprueba("cada calzado del reparto tiene su forma en 3D, y cada pose su gesto de mano", not sin and all(f"  {x}: () =>" in manos for x in re.findall(r"(\w+):", calzados)), sin)
 
-fichero = (R / "motor/src/personaje_detallado.js").read_text(encoding="utf-8")
-lista = {n for x in ("GENTE", "ANIMALES") for n in re.findall(r"(\w+): '", re.search(rf"export const {x} = \{{(.*?)\}};", fichero).group(1))}
-hay, fichas = {f.stem for f in (R / "motor/modelos").glob("*.glb")}, {f.stem for f in (R / "motor/taller/fichas").glob("*.json")}
-comprueba("cada modelo del «3D detallado» está en la lista del motor, con su fichero y su ficha del taller", lista == hay == fichas and len(lista) >= 11, lista ^ hay | lista ^ fichas)
-skill = (R / ".claude/skills/estilo-detallado/SKILL.md").read_text(encoding="utf-8")
-comprueba("y la skill los nombra a todos", all(f"`{n}`" in skill for n in lista), [n for n in lista if f"`{n}`" not in skill])
-
 if not (shutil.which("npx") and shutil.which("ffmpeg")):
     print("  (sin node o ffmpeg: no se pinta nada)")
 else:

@@ -1,0 +1,53 @@
+{
+ "id": "guisandra",
+ "orden": 9,
+ "nombre": "Guisandra",
+ "especie": "robot",
+ "dicho": "robot",
+ "acabado": "liso",
+ "sexo": "mujer",
+ "edad": "joven",
+ "signo": "%",
+ "descripcion": "Una robot redonda como una vaina: el cuerpo menta se abre por delante y enseña tres guisantes, los brazos y las piernas son ciruela, las manos y los pies fucsia, y la antena, vencida a la derecha, acaba en una bola ámbar.",
+ "caracter": "Precisa, servicial y siempre de buen humor: lo calcula todo, menos si hacía falta.",
+ "humor": "Pronósticos exactos de cosas que a nadie le importan. Y acierta.",
+ "nunca": "Redondear una cifra.",
+ "frases": [
+   "¡Bip, bip! ¡Atención! ¡El queso vuelve en tres, dos, uno…! ¡Agáchense!",
+   "¡Que aparezca ese calcetín: doce por ciento! ¡Que aparezca el otro: ochenta y ocho!",
+   "¡Lo avisé el jueves! … ¡Pero nadie preguntó!"
+ ],
+ "actua": {"pose": "saludar", "expresion": "contento"},
+ "suena": "Aguda y alegre, de azafata de concurso: anuncia igual de contenta una catástrofe que la merienda.",
+ "habla": {"velocidad": 1.05, "tono": 0.0, "espera": 0.1},
+ "ruidos": [
+   {"dice": ["bip", "beep", "boop", "blip", "piep", "ピッ", "삐"], "suena": ["bip-1.mp3", "bip-2.mp3"], "db": -6.7, "boca": [["b", 0.0, 0.02], ["i", 0.02, 0.22], ["p", 0.22, 0.27]]}
+ ],
+ "voces": {
+   "es-MX": {"nombre": "regina", "id": "e5e5c8d7-3924-4ff6-981a-cb667034be29", "genero": "mujer", "ficha": "Friendly Specialist · Regina delivers measured, professional support with calm authority and crisp Mexican Spanish articulation.", "por": "fabrica", "modelo": "sonic-3.6", "velocidad": 1.05, "tono": 0.0, "espera": 0.1},
+   "es-ES": {"nombre": "renata", "id": "d3793b7b-4996-409c-9d59-96dd09f47717", "genero": "mujer", "ficha": "Cheerful Conversationalist · Lively and upbeat matured voice, ideal for ads and narrations", "por": "fabrica", "modelo": "sonic-3.6", "velocidad": 1.0, "tono": 1.5, "espera": 0.1},
+   "en": {"nombre": "kelsey", "id": "050f5a7a-9d2b-4b76-84e3-2d056a0a3eb0", "genero": "mujer", "ficha": "Ball of energy · Upbeat voice with lively energy and friendly warmth, perfect for energetic and engaging conversations", "por": "fabrica", "modelo": "sonic-3.6", "velocidad": 1.02, "tono": 2.5, "espera": 0.1}
+ },
+ "vestuario": {
+   "Fiesta": "vestido violeta y un lazo ámbar",
+   "Cocina": "gorro de cocinero y delantal blanco",
+   "Frío": "gorro fucsia con borla blanca y bufanda ámbar"
+ },
+ "talla": 1.1,
+ "brio": 0.95,
+ "semilla": 9,
+ "cabeza": {"forma": "guisante", "tamano": 1.0, "color": "claro"},
+ "hocico": {"tipo": "boca"},
+ "orejas": {"tipo": "cascos"},
+ "copete": {"tipo": "antena"},
+ "cuerpo": {"forma": "vaina", "color": "oscuro", "vaina": {"semillas": 3}},
+ "brazos": {"tipo": "manopla", "colores": ["acento", "acento"], "mano": 1.1},
+ "piernas": {"pie": "zapato", "colores": ["acento", "acento"], "pie_tamano": 1.12},
+ "cola": {"tipo": "ninguna"},
+ "marcas": [{"tipo": "capucha"}],
+ "prendas": [],
+ "ropa": {},
+ "ojos": {"forma": "gajo", "tamano": 1.0, "pieza": true, "sube": 0},
+ "cejas": {"largo": 0.52, "sube": 0.004},
+ "colores": {"principal": "#6fcdb4", "segundo": "#4a2536", "claro": "#fbecd0", "oscuro": "#4a2536", "acento": "#d62f5d", "acento2": "#f2a22b", "parpado": "#8fdcc8", "iris": "#7458ab", "rubor": "#f5a08c", "ceja": "#4a2536", "hilo": "#fff0cf"}
+}

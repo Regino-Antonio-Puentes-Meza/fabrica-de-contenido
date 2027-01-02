@@ -10,9 +10,12 @@
 //     la parte brille (lo que pasa de 1 lleva resplandor). Con `textura` y `emite: true` emite la textura (pantallas).
 //   - Cada parte lleva su propia tinta alrededor. `funde: true` la une a la parte anterior (sin línea entre las dos).
 //     `tinta: false` saca la parte del pase de tinta.
+//   - Con el decorado blando (decorado.js) la misma pieza sale con los cantos redondos, más lados y el material de telas.js, sin cambiarle nada.
 import * as THREE from './tres.js';
 import { matMundo, matLetrero, CAPA, TINTA } from './materiales.js';
 import { tex } from './pintura.js';
+import { blando } from './decorado.js';
+import { matTela, cajaBlanda } from './telas.js';
 import { rad } from './util.js';
 
 const _c = new THREE.Color();
@@ -78,7 +81,7 @@ export class Pieza {
   _mete(geo, o, uvHecho) {
     let g = geo.index ? geo.toNonIndexed() : geo;
     if (geo.index) geo.dispose();
-    if (o.plana) g.computeVertexNormals();
+    if (o.plana && !blando()) g.computeVertexNormals();
     const n = g.attributes.position.count;
     if (!g.attributes.uv) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(n * 2), 2));
     if (!g.attributes.normal) g.computeVertexNormals();
@@ -89,8 +92,9 @@ export class Pieza {
     // color
     const emiteMapa = !!(t && o.emite === true);
     _c.set(t ? (o.tinte || '#ffffff') : (o.color || '#c8c8d0'));
+    const so = g.attributes.sombra;                          // lo que se oscurece cada punto (las formas de telas.js)
     const col = new Float32Array(n * 3), emi = new Float32Array(n * 3), tid = new Float32Array(n);
-    for (let i = 0; i < n; i++) { col[i * 3] = _c.r; col[i * 3 + 1] = _c.g; col[i * 3 + 2] = _c.b; }
+    for (let i = 0; i < n; i++) { const k = so ? so.getX(i) : 1; col[i * 3] = _c.r * k; col[i * 3 + 1] = _c.g * k; col[i * 3 + 2] = _c.b * k; }
     if (o.emite && o.emite !== true) {
       _c.set(o.emite); const f = o.fuerza ?? 1.6;
       for (let i = 0; i < n; i++) { emi[i * 3] = _c.r * f; emi[i * 3 + 1] = _c.g * f; emi[i * 3 + 2] = _c.b * f; }
@@ -105,7 +109,7 @@ export class Pieza {
     const clave = [t ? t.uuid : '-', emiteMapa ? (o.fuerza ?? 1.5) : 0, o.alfa || 0, cristal, letrero ? 1 : 0, conTinta ? 1 : 0, sombra ? 1 : 0].join('|');
     let cubo = this._cubos.get(clave);
     if (!cubo) {
-      const mat = letrero ? matLetrero(t, { alfa: o.alfa || 0 }) : matMundo({ mapa: t, emiteMapa, fuerza: o.fuerza ?? 1.5, alfa: o.alfa || 0, cristal });
+      const mat = letrero ? matLetrero(t, { alfa: o.alfa || 0 }) : blando() && !emiteMapa && !cristal ? matTela({ mapa: t, alfa: o.alfa || 0 }) : matMundo({ mapa: t, emiteMapa, fuerza: o.fuerza ?? 1.5, alfa: o.alfa || 0, cristal });
       cubo = { mat, geos: [], conTinta, sombra, cristal };
       this._cubos.set(clave, cubo);
     }
@@ -114,22 +118,24 @@ export class Pieza {
   }
 
   // ---- sólidos ----
+  /** Una geometría ya hecha (las formas de telas.js), con su color, su sitio y su giro como las demás. */
+  malla(geo, o = {}) { return this._mete(geo, o, true); }
   /** Caja. `tam: [ancho, alto, fondo]`. */
   caja(o = {}) {
     const [w, h, d] = o.tam || [1, 1, 1];
-    const g = new THREE.BoxGeometry(w, h, d);
+    const g = blando() && Math.min(w, h, d) > 0.018 ? cajaBlanda(w, h, d, o.canto) : new THREE.BoxGeometry(w, h, d);
     if (!o.centro) g.translate(0, h / 2, 0);
     const t = o.textura;
     if (t && t.userData.metros) {
-      const [mx, my] = t.userData.metros, uv = g.attributes.uv;
+      const [mx, my] = t.userData.metros, uv = g.attributes.uv, nc = uv.count / 6;      // los puntos de cada cara
       const dims = [[d, h], [d, h], [w, d], [w, d], [w, h], [w, h]];
-      for (let c = 0; c < 6; c++) for (let i = c * 4; i < c * 4 + 4; i++) uv.setXY(i, (uv.getX(i) * dims[c][0]) / mx, (uv.getY(i) * dims[c][1]) / my);
+      for (let c = 0; c < 6; c++) for (let i = c * nc; i < c * nc + nc; i++) uv.setXY(i, (uv.getX(i) * dims[c][0]) / mx, (uv.getY(i) * dims[c][1]) / my);
     }
     return this._mete(g, o, true);
   }
   /** Cilindro o cono. `radio`, `radio2` (arriba; 0 = cono), `alto`, `lados`, `abierto`, `arco` (grados). */
   cilindro(o = {}) {
-    const r1 = o.radio ?? 0.5, r2 = o.radio2 ?? r1, h = o.alto ?? 1, lados = o.lados ?? 18;
+    const r1 = o.radio ?? 0.5, r2 = o.radio2 ?? r1, h = o.alto ?? 1, pedidos = o.lados ?? 18, lados = blando() && pedidos >= 7 ? Math.max(pedidos, Math.max(r1, r2) < 0.07 ? 10 : 24) : pedidos;      // con 4 o 5 lados no es una cosa redonda: es su forma
     const g = new THREE.CylinderGeometry(r2, r1, h, lados, 1, !!o.abierto, 0, rad(o.arco ?? 360));
     if (!o.centro) g.translate(0, h / 2, 0);
     const t = o.textura;
@@ -142,7 +148,7 @@ export class Pieza {
   }
   /** Esfera (centro en `en`). `achata` aplasta en Y; `media: true` = cúpula con la base en `en`. */
   esfera(o = {}) {
-    const r = o.radio ?? 0.5, lados = o.lados ?? 20;
+    const r = o.radio ?? 0.5, lados = blando() ? Math.max(o.lados ?? 20, r < 0.07 ? 10 : 24) : o.lados ?? 20;
     const g = new THREE.SphereGeometry(r, lados, Math.max(6, Math.round(lados * 0.6)), 0, Math.PI * 2, 0, o.media ? Math.PI / 2 : Math.PI);
     if (o.achata) g.scale(1, o.achata, 1);
     const t = o.textura;
@@ -152,7 +158,7 @@ export class Pieza {
   /** Torno: gira un perfil `[[radio, y], ...]` (de abajo arriba) alrededor del eje Y. */
   torno(o = {}) {
     const pts = (o.perfil || [[0.5, 0], [0.5, 1]]).map(([r, y]) => new THREE.Vector2(Math.max(r, 0.0001), y));
-    const g = new THREE.LatheGeometry(pts, o.lados ?? 20);
+    const g = new THREE.LatheGeometry(pts, blando() ? Math.max(o.lados ?? 20, 24) : o.lados ?? 20);
     const t = o.textura;
     if (t && t.userData.metros) {
       let largo = 0, rmax = 0; for (let i = 1; i < pts.length; i++) largo += pts[i].distanceTo(pts[i - 1]); for (const p of pts) rmax = Math.max(rmax, p.x);
@@ -167,9 +173,9 @@ export class Pieza {
   extrusion(o = {}) {
     const forma = new THREE.Shape((o.forma || [[0, 0], [1, 0], [1, 1], [0, 1]]).map(([x, y]) => new THREE.Vector2(x, y)));
     for (const a of o.agujeros || []) forma.holes.push(new THREE.Path(a.map(([x, y]) => new THREE.Vector2(x, y))));
-    const fondo = o.fondo ?? 0.2, bisel = o.bisel || 0;
-    const g = new THREE.ExtrudeGeometry(forma, { depth: fondo, bevelEnabled: bisel > 0, bevelThickness: bisel, bevelSize: bisel, bevelSegments: 2, curveSegments: 10 });
-    g.translate(0, 0, -fondo / 2);
+    const fondo = o.fondo ?? 0.2, bisel = o.bisel || 0, canto = !bisel && blando() && fondo > 0.03 ? Math.min(0.03, fondo * 0.22) : 0;      // blando: el canto se redondea hacia dentro, y la pieza mide lo mismo
+    const g = new THREE.ExtrudeGeometry(forma, canto ? { depth: fondo - canto * 2, bevelEnabled: true, bevelThickness: canto, bevelSize: canto, bevelOffset: -canto, bevelSegments: 2, curveSegments: 10 } : { depth: fondo, bevelEnabled: bisel > 0, bevelThickness: bisel, bevelSize: bisel, bevelSegments: 2, curveSegments: 10 });
+    g.translate(0, 0, -(fondo - canto * 2) / 2);
     if (o.textura && !o.textura.userData.metros) { // textura que no se repite: se ajusta a la caja de la silueta
       let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
       for (const [x, y] of o.forma || [[0, 0], [1, 1]]) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }

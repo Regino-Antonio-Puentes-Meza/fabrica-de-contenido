@@ -242,7 +242,7 @@ BORDE = 0.15                                                 # los segundos que 
 MINIMO = 4                                                   # segundos de voz para sacar el desfase del sonido: con menos, no es de fiar
 # lo que da una boca que va bien, en fotogramas, respecto a sus palabras y respecto al sonido: el 2D y el 3D cambian de boca cada dos
 # fotogramas; el realista hace la media de cada uno. Medido el 28-12-2026 con voces de espeak-ng en 42 idiomas
-SESGO = {"2d": (0.0, -0.75), "3d": (0.0, -0.75), "detallado": (0.5, -0.5), "realista": (0.0, -0.5)}
+SESGO = {"2d": (0.0, -0.75), "3d": (0.0, -0.75), "realista": (0.0, -0.5)}      # un vídeo de antes puede ser de un estilo que ya no está: se mide como el 3D
 
 
 def de_hablar(abre: np.ndarray, habla: np.ndarray, palabras: list[dict]) -> np.ndarray:
@@ -350,10 +350,10 @@ def mide(casos: list[tuple], suena: dict | None = None, idioma: str = "", estilo
             fuertes, cerradas = fuertes + int(q.sum()), cerradas + int((abre[q] < CERRADA).sum())
     r["segundos"] = round(n / FPS, 1)
     if n >= 15 and letra:
-        r["desfase"] = round(_busca(letra, PASO)[0] - SESGO[estilo][0], 2)
+        r["desfase"] = round(_busca(letra, PASO)[0] - SESGO.get(estilo, SESGO["3d"])[0], 2)
         if suena and n >= MINIMO * FPS:
             d, c = _busca(voz, PASO)
-            r["desfase_voz"], r["parecido"] = round(d - SESGO[estilo][1], 2), round(c, 2)
+            r["desfase_voz"], r["parecido"] = round(d - SESGO.get(estilo, SESGO["3d"])[1], 2), round(c, 2)
     if calla >= 15:                                          # con menos muestras, un tanto por ciento no dice nada
         r["silencio"] = round(100 * abierta / calla)
     if fuertes >= 40:
@@ -375,11 +375,11 @@ def parecido(palabras: list[dict], idioma: str) -> float:
 # ------------------------------------------------------------------------------------------------ comprobar un vídeo
 
 # Los límites, de lo medido con esas mismas voces (28-12-2026). Una boca que va bien da un desfase de menos de 0,8, no sigue abierta más del 5 %
-# de los silencios, no va cerrada en más del 16 % de las vocales fuertes (7 % en el detallado) y junta siempre los labios. Con 3 fotogramas de
+# de los silencios, no va cerrada en más del 16 % de las vocales fuertes y junta siempre los labios. Con 3 fotogramas de
 # desfase metidos a propósito saltan los 42 idiomas; con 0 o con 1, ninguno
 DESFASE = 2.0                                                # fotogramas
 SILENCIO, SIN_CERRAR = 15, 70                                # %
-CALLADA = {"2d": 30, "3d": 30, "detallado": 20, "realista": 30}      # % de vocales fuertes con la boca cerrada
+CALLADA = 30                                                 # % de vocales fuertes con la boca cerrada
 PERFIL, ESPALDAS = 75, 100                                   # grados entre la cara y la cámara: desde cuándo no se le ve bien la boca, y nada
 LEJOS = 0.055                                                # lo alto de la cabeza, en partes del cuadro: con menos, la boca no se distingue en un móvil
 
@@ -562,8 +562,8 @@ def juzga(m: dict, estilo: str, de: str, fallos: list, avisos: list) -> None:
         (fallos if m["segundos"] >= 10 or m["parecido"] >= 0.5 else avisos).append(f"{de}la boca va {_tarde(m['desfase_voz'])} respecto al sonido (tope: {DESFASE:g})")
     if m.get("silencio", 0) > SILENCIO:
         fallos.append(f"{de}con la voz callada, la boca sigue abierta el {m['silencio']} % del tiempo (tope: {SILENCIO})")
-    if m.get("cerrada", 0) > CALLADA[estilo]:
-        fallos.append(f"{de}la boca va cerrada en el {m['cerrada']} % de las vocales fuertes (tope: {CALLADA[estilo]})")
+    if m.get("cerrada", 0) > CALLADA:
+        fallos.append(f"{de}la boca va cerrada en el {m['cerrada']} % de las vocales fuertes (tope: {CALLADA})")
     if m.get("cierres", 100) < SIN_CERRAR:
         fallos.append(f"{de}los labios solo se juntan en el {m['cierres']} % de las «p», «b» y «m» (mínimo: {SIN_CERRAR})")
 
@@ -618,7 +618,7 @@ def plan(video: Path) -> dict:
                               "camara": llano(col("camara")), "todo": llano(" ".join(c))})
     if not filas:
         return {"avisos": ["planos.md no tiene la tabla de planos con su columna «Palabras»"], "frases": 0}
-    lejanos = LEJANOS + (("conjunto",) if (_json(video / "encargo.json") or {}).get("estilo") in ("detallado", "realista") else ())      # con cabezas de verdad, más pequeñas
+    lejanos = LEJANOS + (("conjunto",) if (_json(video / "encargo.json") or {}).get("estilo") == "realista" else ())      # con cabezas de verdad, más pequeñas
     for quien, i, j in _frases(palabras):
         if quien in ("", "narrador"):
             continue

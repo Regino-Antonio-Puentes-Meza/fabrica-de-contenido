@@ -14,7 +14,7 @@ Son opcionales: salen en un vídeo si se eligen en el perfil o en el Estudio, o 
     python herramientas/principales.py elimina <quien>  ·  restaura [<quien>]   los de serie (Key y Regi) se pueden recuperar
     python herramientas/principales.py voz <quien> es-MX                propone voces para él en ese idioma (no gasta) y dice la que tiene
     python herramientas/principales.py voz <quien> es-MX ximena         esa es la suya desde ahora («auto»: la que mejor le va; «quita»: ninguna)
-    python herramientas/principales.py carta <quien>[,<quien>…] [--estilo 2d|3d|detallado]   lo que lee de ellos el director de un vídeo
+    python herramientas/principales.py carta <quien>[,<quien>…] [--estilo 2d|3d|realista]   lo que lee de ellos el director de un vídeo
 
 Con `--json`, para leerlo desde otro programa. La miniatura y el maestro de Blender los hace `motor/taller/estudio/maestro.py`.
 
@@ -651,27 +651,11 @@ def en_2d(f: dict) -> dict:
     return {**d, **(f.get("en_2d") or {})}
 
 
-def en_detallado(f: dict) -> dict:
-    """El que más se le parece de los modelos del «3D detallado» (motor/API.md § 5c), con sus colores. Es una aproximación: la cara es la del modelo."""
-    V, _ = _taller()
-    k, c = f["capa"], f["cuerpo"]["cuerpo"]
-    edad, peinado = float(c.get("age", 0.5)), k["pelo"]["peinado"]      # la edad de MakeHuman: 0,19 son 10 años; 0,5, 25; 1, 90
-    vestuario = f["vestuario"].get(f.get("ropa") or "", {})
-    prenda = V.busca(vestuario["prenda"], V.PRENDA, V.IGUAL_PRENDA) if vestuario.get("prenda") else None
-    if f["sexo"] == "hombre":
-        modelo = "leo" if edad < 0.3 else "ramon" if edad > 0.72 else "bruno" if prenda == "traje" else "mateo"
-    else:
-        modelo = "lucia" if edad < 0.3 else "rosa" if edad > 0.72 else "amara" if peinado == "afro" else "lola"
-    arriba, abajo = _colores(f)
-    return {"modelo": modelo, "piel": V.mueve(k["piel"], 0.12), "colorPelo": k["pelo"]["color"], "colorCejas": k["pelo"].get("cejas") or k["pelo"]["color"], "ojos": k["ojos"],
-            "labios": k["labios"], "ropa": {"color": arriba}, "piernas": "#26344f" if prenda == "vestido" or not prenda and k["ropa"].get("entero") == "vestido" else abajo}
-
-
 def _copia(f: dict, fijo: bool, por: str) -> dict:
     """Lo que se lleva un vídeo de un personaje: lo que hace falta para sacarlo, sin la malla. Si luego se edita o se borra, el vídeo no cambia."""
     ropas = {n: dict(zip(("ropa", "piernas"), _colores(f, r))) for n, r in f["vestuario"].items()}
     return {**{k: f.get(k) for k in ("id", "nombre", "sexo", "descripcion", "nota", "ropa")}, "edad": edad(f), "voces": f.get("voces") or {}, "fijo": fijo,
-            "por": por, "vestuario": ropas, "en_2d": en_2d(f), "en_detallado": en_detallado(f)}
+            "por": por, "vestuario": ropas, "en_2d": en_2d(f)}
 
 
 def nombrados(texto: str) -> list[dict]:
@@ -742,10 +726,8 @@ def para_carta(personajes: list[dict] | None, estilo: str = "2d") -> list[str]:
             x += f" En `escena/reparto.json`: `\"{slug(p['nombre'])}\": {es}`, y sale con su cara exacta."
             r.append(x + (f" Su vestuario, para `ropa`: {', '.join(p['vestuario'])}." if p.get("vestuario") else ""))
             continue
-        como = p.get("en_detallado") if estilo == "detallado" else p.get("en_2d")
-        if como:
-            x += f" En el `reparto` de la escena: `{slug(p['nombre'])}: {json.dumps(como, ensure_ascii=False)}`"
-            x += " (el modelo que más se le parece, con sus colores)." if estilo == "detallado" else "."
+        if (como := p.get("en_2d")):
+            x += f" En el `reparto` de la escena: `{slug(p['nombre'])}: {json.dumps(como, ensure_ascii=False)}`."
         if p.get("vestuario"):
             x += " Su vestuario, para cambiar `ropa.color` y `piernas`: " + ", ".join(f"{n} ({v['ropa']}, {v['piernas']})" for n, v in p["vestuario"].items()) + "."
         r.append(x)

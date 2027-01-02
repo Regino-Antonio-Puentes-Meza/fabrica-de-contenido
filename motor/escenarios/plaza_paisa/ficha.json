@@ -1,0 +1,24 @@
+{
+ "nombre": "Plaza pueblo paisa",
+ "categorias": [
+  "urbano"
+ ],
+ "nota": "La plaza de un pueblo antioqueño, como Jardín o Jericó: casas de colores con balcones, iglesia al fondo, fuente, árboles podados y montañas cafeteras. En el centro cabe un grupo de cinco.",
+ "decorado": "fieltro",
+ "luz": "dia",
+ "interior": false,
+ "plato": "platos/plaza.js",
+ "piezas": {
+  "arbol_podado": 4,
+  "hilera_casas": 4,
+  "banco_calle": 2,
+  "farol": 2,
+  "matera": 2,
+  "fuente": 1,
+  "iglesia_paisa": 1,
+  "jardinera": 1
+ },
+ "piezas_propias": [],
+ "origen": {},
+ "creado": "2027-01-01T12:00:00"
+}

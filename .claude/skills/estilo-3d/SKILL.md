@@ -1,6 +1,6 @@
 ---
 name: estilo-3d
-description: Cómo se hace un vídeo de la fábrica en estilo 3D (los personajes de siempre con cuerpo 3D, que se giran, andan de perfil y de espaldas y se miran al hablar) en vez del 2D. Lo que cambia respecto a short-animado en el plan de planos, la cámara, los diálogos y las fotos. Úsala cuando el encargo diga `"estilo": "3d"`, junto con short-animado.
+description: Cómo se hace un vídeo de la fábrica en estilo 3D (los personajes de siempre con cuerpo 3D, o los muñecos de la casa, de fieltro o lisos, que se giran, andan de perfil y de espaldas y se miran al hablar) en vez del 2D. Lo que cambia respecto a short-animado en el plan de planos, la cámara, los diálogos y las fotos. Úsala cuando el encargo diga `"estilo": "3d"`, junto con short-animado.
 ---
 
 # Un vídeo en 3D
@@ -19,6 +19,42 @@ natural distinto para cada uno (en 3D también es el color de las manos). Las ma
 
 El estilo ya viene puesto en `escena/index.html` (`data-estilo="3d"`): no lo quites, y no hace falta decirlo en `crearCorto`.
 El banco de platós (`banco.mjs`) saca los figurantes en 3D solo. El render cuesta lo mismo que en 2D.
+
+## Si salen muñecos
+
+Tu carta dice cuáles, con su carácter, su humor y cómo se ponen en el reparto; la referencia es `motor/API.md` § 5c.
+
+- **El guion los escribe a su manera**: cada uno tiene su humor y algo que nunca haría. No se cruzan, y nadie explica su propio chiste.
+- **La cara, el cuerpo y la voz no se les cambian nunca.** A los de fieltro, tampoco los colores ni lo que llevan. A los de «Semillas» (Tulipa, Bellotti, Hojarasco,
+  Guisandra y los lisos que se hagan) se les cambian **la ropa y el pelo**, si la historia lo pide: `python herramientas/munecos.py viste videos/<n> tulipa "Lluvia"`,
+  o con una frase. Deja el modelo en la escena y te dice su línea del reparto. Que se cambien por algo que pasa (llueve, van a una fiesta), no en cada plano.
+- **Lo que dicen se escribe animado**: frases cortas, exclamaciones, preguntas, sustos, algo repetido. En español Cartesia saca la alegría del
+  texto: medido el 31-12-2026, la voz de Yavoy da 147 Hz leyendo un aviso y 248 gritando «¡Se escapó rodando!». Con todos arriba, uno tranquilo hace gracia.
+- **Hablan; no se pasan la escena haciendo su ruido.** El «¡miau!», el «¡guau!» o el «¡bip!» va solo cuando la escena lo pide: un susto, una alarma, una persecución, se le escapa al reírse. Ni saludo ni
+  muletilla: casi todo lo que dicen va sin él, y en muchos vídeos no sale ninguno. Con más de dos del mismo, `voz.py` avisa.
+- **Cinco lo hacen de verdad**, con su sonido y no con su voz: Catalejo «¡Miau!» (1,2 s), Yavoy «¡Guau!» (0,3 s; caben dos o tres: «¡Guau, guau!»), Ocurrencio
+  «¡Hiaaa!» (2 s, para una risa que se le escapa), Farándula «¡Graaa!» (medio segundo) y Guisandra «¡Bip!» (0,3 s; mejor de dos en dos: «¡Bip, bip!»). Escríbelo solo, entre sus exclamaciones («¡Miau! ¡Quietos todos!»): `voz.py`
+  pone el sonido, su subtítulo y su boca, y no gasta caracteres. No añadas otro igual en `sonido.json`.
+- **Todos hablan con el acento del vídeo**, menos Tulipa (Puerto Rico) y Bellotti (Argentina), que suenan siempre a su tierra; su carta lo dice. Se nota en la voz: no hace
+  falta explicarlo, ni escribirles el acento, ni hacer chistes a costa de él.
+- **Son bajitos** (alrededor de un metro; Bellotti, 1,42): el plató se piensa a su altura, o se juega con que no llegan.
+- **Mejor todos muñecos.** Al lado de uno, una persona de las de siempre, con brazos de palo, parece de otro mundo.
+- **Si hace falta alguien más** (un tendero, una vecina médica, un robot, otro animal), se hace con una frase: `python herramientas/munecos.py crea "…" --video V`.
+  La gente, los robots y quien lleva ropa salen lisos; un animal sin ropa, de fieltro. Mira su foto antes de darle un papel, y lee los avisos: dicen qué no supo
+  hacer y qué color se cambió para que no recordara a un personaje conocido.
+- **Quien tiene pico dice menos con la cara.** De lejos se le leen la risa, la sorpresa, el enfado, la pena, el sueño y la sospecha; las suaves (curioso,
+  nervioso, bonachón) se confunden. Ahí, la pose y un plano más cerca.
+- **En las fotos**, además: que se les vea la cara entera cuando hablan, y las orejas o la cresta dentro del cuadro.
+
+## El decorado
+
+- **De qué está hecho** lo dice `escena/index.html`: un vídeo nuevo nace con `data-decorado="fieltro"`, y todos sus platós son de esa tela (`motor/API.md` § 3).
+  También puede poner `"liso"` o `"clasico"`; si no lleva nada, son los de antes. No lo cambies ni mezcles dos en un vídeo: lo elige quien lo encarga.
+- **Los sitios se siguen montando según la historia**, pieza a pieza, como en `short-animado`. Un escenario guardado solo se usa si tu carta lo trae: lo elige
+  quien lo encarga. Si no trae ninguno, no cojas uno de la galería aunque encaje.
+- **Si tu carta trae escenarios**, la historia pasa ahí. Ya están montados: no los levantes otra vez. Su base está en `escena/escenarios/<id>/` y no se toca; lo de este vídeo
+  (otra hora, niebla, unos banderines de más, una valla de menos) se cambia en `escena/platos/<id>.js`, que lo explica arriba. Fotografíalos igual que los demás.
+- **Lluvia, nieve y viento no hay** en este estilo: ni los prometas en el guion ni los pongas en el plan. Sí hay hora del día y niebla.
 
 ## Lo que se puede hacer ahora, y hay que usar
 

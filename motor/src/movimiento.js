@@ -1,4 +1,15 @@
-// Cómo se mueve un cuerpo de verdad (estilo «3D detallado»): personas y animales de cuatro patas. Todo es función pura del estado.
+// Cómo se mueve un cuerpo de verdad: personas y animales de cuatro patas. Todo es función pura del estado.
+//
+// Es para los personajes 3D nuevos (docs/PLAN-PERSONAJES.md, F5): hoy no lo lleva ninguno. Un actor lo usa si tiene `cuerpo: true`,
+// y entonces reparto.js entiende también, en su estado inicial, `postura` (con `asiento`) y, en sus acciones:
+//
+//   postura: 'sentado' (+ asiento, dur)     pasa a esa postura por las de en medio; `asiento`, a qué altura se sienta, en metros
+//   anda: [x, y, z] (+ corre, vel, dur)     arranca y frena, con los pies clavados en cada pisada
+//   salta: 0.4 (+ hasta: [x, y, z], dur)    impulso (0,34 s), vuelo y amortiguación
+//   tirate: [x, y, z]                       se lanza de plancha y queda bocabajo
+//   cae: true | 'atras', levanta: true      de bruces o de espaldas; se levanta por pasos
+//   coge: 'taza', de: [x, y, z] (+ mano)    alcanza la cosa en 0,5 s y se la lleva; hasta entonces está puesta en `de`
+//   deja: [x, y, z]                         la deja ahí, y ahí se queda
 //
 //   - Andar y correr: cada pisada se clava en un sitio del suelo y no se mueve hasta que el pie se levanta. Los pasos se
 //     cuadran con la distancia: se sale y se llega con los pies juntos, sin resbalar (27-12-2026: antes el cuerpo entero

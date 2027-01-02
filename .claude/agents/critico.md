@@ -65,8 +65,6 @@ Sin enfoque, lo miras todo. Tus hojas van en `videos/<nombre>/renders/critica-<e
 - **Subtítulos**: que no digan lo que dice la voz, que se salgan, que tapen la cara de quien actúa.
 - **Fallos técnicos**: fotogramas negros, saltos, un objeto que aparece o desaparece sin motivo, texto ilegible en un cartel.
 - **Labios**: que mueva la boca quien habla, y nadie más; que vaya con la voz y que se le vea.
-- **En un vídeo «3D detallado»** (`"estilo": "detallado"`): que se muevan de verdad (alguien anda, se sienta, coge algo; no solo hablan de
-  pie), que los pies no resbalen ni floten, que las manos lleguen a lo que cogen y que nadie atraviese un mueble.
 - **En un vídeo «3D realista»** (`"estilo": "realista"`): que las caras se lean y reaccionen (también la de quien escucha), que los ojos miren a quien
   toca y ningún plano empiece con ellos cerrados; que los pies pisen y no resbalen; que la ropa no se atraviese; que nadie salga de perfil o a oscuras
   cuando habla; que el sitio no parezca una maqueta vacía y que no quede ningún bulto a rayas. Mira la previa sabiendo que va a la mitad de tamaño y a la mitad de
@@ -74,6 +72,9 @@ Sin enfoque, lo miras todo. Tus hojas van en `videos/<nombre>/renders/critica-<e
   de sonido es barato; uno de encuadre, gesto o luz es medio, y conviene juntarlos por acto. Lo que este estilo no sabe hacer, en la skill `estilo-realista`.
 - **En un vídeo 3D** (`"estilo": "3d"` en su `encargo.json`): que se aproveche (alguien se gira, anda de perfil o de espaldas,
   la cámara rodea), que quien habla enseñe la boca y que ningún brazo ni sombrero atraviese el cuerpo o la cara.
+- **Un escenario que no vale** (enfoque `imagen`, vídeo en 3D): el sitio no se reconoce, está roto (piezas que flotan o se atraviesan) o mezcla materiales: unos platós de
+  fieltro y otros con línea de tinta. Un plató así va en `escenarios` (abajo): la fábrica no deja usarlo en otro vídeo hasta que una persona decida. No es para lo que
+  se arregla con otro encuadre u otra luz: eso es un cambio.
 - **Verdad**: una afirmación del guion que `investigacion.md` no respalda.
 
 ## Lo que escribes
@@ -91,7 +92,8 @@ Sin enfoque, lo miras todo. Tus hojas van en `videos/<nombre>/renders/critica-<e
   "cambios": [
     {"n": 1, "donde": "0,0 a 2,5 s (plano gancho)", "problema": "lo que se ve y por qué falla",
      "arreglo": "lo que hay que hacer, concreto", "coste": "barato | medio | caro"}
-  ]
+  ],
+  "escenarios": [{"plato": "el nombre de su fichero en escena/platos/, sin .js", "motivo": "una frase: lo lee quien decide si se elimina"}]
 }
 ```
 
@@ -102,6 +104,7 @@ Sin enfoque, lo miras todo. Tus hojas van en `videos/<nombre>/renders/critica-<e
   los baratos (otra expresión, otro encuadre, un efecto, acortar una parada, mover un subtítulo); los caros (un plató nuevo,
   regrabar la voz) solo si de verdad hacen falta.
 - No pidas lo que el motor no hace (mira `motor/API.md` si dudas; en «3D realista», la skill `estilo-realista`) ni nada que vaya contra la biblia.
+- **`escenarios`**: solo los platós que rechazas; si ninguno, quítalo. En la vuelta siguiente, no repitas el que ya se arregló: cuenta lo que diga la última.
 - **`vuelta`**: la que te dice quien te llama (1 si no lo dice). Sin ella, quien retome el vídeo no sabe si tu crítica es de
   esta previa o de la anterior.
 - **Las cámaras, en palabras** («más cerca, a la altura de la cara, el rey a la izquierda») o con coordenadas marcadas como

@@ -1,0 +1,50 @@
+{
+ "id": "hojarasco",
+ "orden": 8,
+ "nombre": "Hojarasco",
+ "especie": "zorro",
+ "dicho": "zorro",
+ "acabado": "liso",
+ "sexo": "hombre",
+ "edad": "joven",
+ "signo": "7",
+ "descripcion": "Un zorro joven y bajito, con la cara en forma de corazón, dos orejas que son hojas (la derecha, doblada), una cola grande que le asoma a la izquierda y un pañuelo petróleo de tres hojas.",
+ "caracter": "Estratega de todo: para abrir una puerta tiene un plan de siete pasos.",
+ "humor": "Planes complicadísimos para cosas sencillas, que se caen siempre en el paso más tonto.",
+ "nunca": "Hacer algo por el camino corto.",
+ "frases": [
+   "¡Tranquilos! ¡Tengo un plan de siete pasos! ¡Paso uno: correr! ¡Paso dos…! ¡Aaay, un charco!",
+   "¡Que nadie se mueva! ¡Esto estaba previsto… en el plan C!",
+   "¡Ha salido todo perfecto! … Menos lo que ha pasado."
+ ],
+ "actua": {"pose": "pensar", "expresion": "contento"},
+ "suena": "Joven y rápida, de inventor entusiasmado: sube un escalón con cada paso del plan, hasta que falla.",
+ "habla": {"velocidad": 1.1, "tono": 0.5, "espera": 0.0},
+ "voces": {
+   "es-MX": {"nombre": "andres", "id": "d46e87a1-7c6d-4b18-9359-926f4a35ffdf", "genero": "hombre", "ficha": "Trusted Voice · Dependable, measured Mexican male ideal for professional communication.", "por": "fabrica", "modelo": "sonic-3.6", "velocidad": 1.1, "tono": 0.5, "espera": 0.0},
+   "es-ES": {"nombre": "miguel", "id": "d813d699-27f0-4231-83b4-6bd1bce106ba", "genero": "hombre", "ficha": "Route Guide · A composed, soft, and articulate delivery makes this voice ideal for complex explanations and dependable customer interactions.", "por": "fabrica", "modelo": "sonic-3.6", "velocidad": 1.18, "tono": 3.0, "espera": 0.0},
+   "en": {"nombre": "jeremy", "id": "6cb8801d-259a-4bdc-978f-b45808d58cd3", "genero": "hombre", "ficha": "Energetic Promoter · High energy voice with clear and engaging tone, perfect for advertisements and promotions", "por": "fabrica", "modelo": "sonic-3.6", "velocidad": 1.12, "tono": 2.0, "espera": 0.0}
+ },
+ "vestuario": {
+   "Detective": "gabardina ámbar y sombrero marrón",
+   "Obra": "casco amarillo y chaleco lima",
+   "Frío": "jersey petróleo, pantalón marino y gorro rojo con borla crema"
+ },
+ "talla": 1.0,
+ "brio": 1.08,
+ "semilla": 7,
+ "cabeza": {"forma": "corazon", "tamano": 1.0, "color": "claro", "delante": 0.045},
+ "hocico": {"tipo": "trufa"},
+ "orejas": {"tipo": "hojas", "dentro": "claro"},
+ "copete": {"tipo": "ninguno"},
+ "cuerpo": {"forma": "cachorro", "color": "oscuro", "vaina": {"dentro": "claro", "ancho": 0.56, "alto": 0.8}},
+ "brazos": {"tipo": "manopla", "colores": ["oscuro", "oscuro"]},
+ "piernas": {"pie": "zapato", "colores": ["oscuro", "oscuro"], "pie_tamano": 0.9},
+ "cola": {"tipo": "brocha", "punta": "claro"},
+ "marcas": [{"tipo": "cascara"}],
+ "prendas": [],
+ "ropa": {"cuello": {"tipo": "panuelo"}},
+ "ojos": {"forma": "almendra", "tamano": 1.0, "bizco": -0.06},
+ "cejas": {"largo": 0.5},
+ "colores": {"principal": "#ee7524", "segundo": "#4a2536", "claro": "#ffe2b4", "oscuro": "#4a2536", "nariz": "#4a2536", "iris": "#f0a01c", "rubor": "#f3a07c", "ceja": "#4a2536", "cuello": "#177e86", "hilo": "#ffe3ae"}
+}

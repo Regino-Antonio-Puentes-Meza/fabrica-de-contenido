@@ -1,0 +1,46 @@
+{
+ "id": "farandula",
+ "orden": 4,
+ "nombre": "Farándula",
+ "especie": "loro",
+ "dicho": "guacamaya",
+ "sexo": "mujer",
+ "edad": "adulto",
+ "signo": "« »",
+ "descripcion": "Una guacamaya fucsia y petróleo, con las mejillas rosadas, una cresta en abanico de seis plumas, el pico ámbar, collar de cuentas, falda de volantes y una cola que arrastra como la de un vestido de gala.",
+ "caracter": "Dramática y parlanchina: todo lo que pasa le pasa a ella.",
+ "humor": "El titular exagerado, en tercera persona y con pausa para el aplauso.",
+ "nunca": "Quitarle a otro el mérito: lo que quiere es público, no el primer puesto.",
+ "frases": [
+   "¡Ay, qué tragedia! ¡Qué escándalo! ¡Un queso fugitivo! ¡Y yo, sin peinarme las plumas!",
+   "¿Una gotera? ¡Un diluvio! ¡Y yo sin paraguas a juego!",
+   "¡Silencio, por favor! ¡Farándula va a suspirar!"
+ ],
+ "actua": {"pose": "abrir", "expresion": "orgulloso"},
+ "suena": "Brillante y teatral: cada cosa que pasa es la noticia del año, y la da ella.",
+ "habla": {"velocidad": 1.1, "tono": 1.0, "espera": 0.0},
+ "ruidos": [
+   {"dice": ["graaa", "graaac", "cruaaac", "raaac", "squawk", "rawk", "kraah"], "suena": "graznido-ronco.mp3", "db": -3.7, "boca": [["g", 0.0, 0.05], ["a", 0.05, 0.46]]}
+ ],
+ "voces": {
+   "es-MX": {"nombre": "paola", "id": "e361b786-2768-4308-9369-a09793d4dd73", "genero": "mujer", "ficha": "Expressive Performer · Bold and lively voice for expressive performances and engaging content", "por": "fabrica", "modelo": "sonic-3.6", "velocidad": 1.1, "tono": 1.0, "espera": 0.0},
+   "es-ES": {"nombre": "lucia", "id": "c0925108-d541-4dc4-bbae-39f4e57ba10c", "genero": "mujer", "ficha": "Radiant Host · Bright, welcoming Spanish female that captures attention for events.", "por": "fabrica", "modelo": "sonic-3.6", "velocidad": 1.1, "tono": 2.0, "espera": 0.0},
+   "en": {"nombre": "vivian", "id": "ca31ce53-ebf6-4e51-b87d-2f65d5d1f7f8", "genero": "mujer", "ficha": "Fierce Narrator · Voice with rich emotion and expressive depth, perfect for dramatic readings and heartfelt narratio", "por": "fabrica", "modelo": "sonic-3.6", "velocidad": 1.1, "tono": 1.5, "espera": 0.0}
+ },
+ "talla": 1.12,
+ "brio": 0.95,
+ "semilla": 9,
+ "cabeza": {"forma": "huevo", "tamano": 1.08},
+ "hocico": {"tipo": "gancho", "color": "acento2", "punta": "segundo"},
+ "orejas": {"tipo": "ninguna"},
+ "copete": {"tipo": "abanico", "colores": ["segundo", "acento", "acento2"], "plumas": 6},
+ "cuerpo": {"forma": "ese"},
+ "brazos": {"tipo": "pluma", "largo": 1.05, "volante": "segundo", "colores": ["acento", "acento2", "acento"]},
+ "piernas": {"pie": "garra", "colores": ["acento2", "acento2"]},
+ "cola": {"tipo": "vestido", "colores": ["acento2", "acento", "segundo", "principal"], "plumas": 7},
+ "marcas": [{"tipo": "mejillas", "color": "claro"}, {"tipo": "comillas", "color": "claro", "tamano": 1.05, "sube": 0.3}],
+ "prendas": [{"tipo": "cuentas", "colores": ["acento2", "segundo", "claro"]}, {"tipo": "volantes", "colores": ["segundo", "acento", "principal"]}],
+ "ojos": {"forma": "canica", "tamano": 1.0, "pestanas": true},
+ "cejas": {},
+ "colores": {"principal": "#c42f6b", "segundo": "#177e86", "claro": "#f9c6da", "acento": "#a9c934", "acento2": "#f2a22b", "iris": "#8fbf2c", "rubor": "#c9266f", "ceja": "#177e86", "hilo": "#ffe3ae", "hilo2": "#c97a9a"}
+}

@@ -9,6 +9,13 @@
   malayalam y georgiano) © The Noto Project Authors, SIL Open Font License 1.1 (`fuentes/LICENSE-noto.txt`). Ficheros `woff2`
   de los paquetes `@fontsource/noto-sans*`.
 
+- **Los ruidos de los muñecos** (`munecos/ruidos/`), recortados y nivelados. Los bajados son todos **CC0**: no piden atribución.
+  - `bip-1.mp3` y `bip-2.mp3` (Guisandra): **propios**, hechos con ondas. Tres notas de 68 ms cada uno (784, 1175 y 988 Hz; 988, 1175 y 1568), una por guisante.
+  - `miau-largo.mp3` (Catalejo): «Cat Meowing», de lextrack (Freesound, 333916).
+  - `ladrido-1.mp3` a `ladrido-3.mp3` (Yavoy): «Small dog.wav», de ScouseMouseJB (Freesound, 351876).
+  - `rebuzno-largo.mp3` (Ocurrencio): «Donkey Braying 3», de BigSoundBank (1551).
+  - `graznido-ronco.mp3` (Farándula): «Parrots - Blue-and-Gold Macaw, Squawk», de TheKingOfGeeks360 (Freesound, 879960).
+
 ## Lo que se usa sin copiar
 
 - **HyperFrames** (HeyGen) — se llama con `npx hyperframes@0.8.61`; nada suyo vive en esta carpeta.
@@ -41,9 +48,7 @@ reescrito. Lo que sale de ahí:
 - La referencia de estilo (un canal del formato, estudiado en privado) solo ha servido para sacar reglas y números. No se
   ha copiado ninguno de sus personajes, planos ni guiones, y su canal no se nombra.
 
-## Modelos del estilo «3D detallado» (`modelos/`)
+## Los cuerpos del «3D realista» (`taller/`)
 
-- Las ocho personas (`lola`, `mateo`, `amara`, `bruno`, `rosa`, `ramon`, `lucia` y `leo`): malla base, ropa, ojos, pelo, calzado y gestos de la comunidad MakeHuman (makehumancommunity.org), todo **CC0**;
-  `taller/persona.py` se para si una pieza de su ficha no lo es. Las proporciones, las cejas,
-  las pestañas, el bigote, las gafas y las sandalias son propios.
-- `perro.glb`, `gato.glb` y `pajaro.glb`: propios, modelados por `taller/animal.py`.
+- Lo que `taller/persona.py` toma de la comunidad MakeHuman (makehumancommunity.org) para hacer a sus personas (malla base, ropa, ojos, pelo, calzado y gestos) es todo **CC0**:
+  se para si una pieza de una ficha no lo es. Las proporciones, las cejas, las pestañas, el bigote, las gafas y las sandalias son propios.

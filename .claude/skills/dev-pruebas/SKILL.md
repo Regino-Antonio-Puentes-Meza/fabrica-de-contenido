@@ -37,7 +37,10 @@ python panel/pruebas/prueba_formatos.py             # una suelta, en primer plan
 
 - **En Windows**, `python` es el alias de la tienda y no ejecuta nada, y faltan ffmpeg y node: se corre desde WSL.
   `wsl -e python3 panel/pruebas/todas.py` desde la raíz (en Git Bash, con `MSYS_NO_PATHCONV=1` delante para que no
-  cambie las rutas). WSL ve el repositorio en `/mnt/c/…`.
+  cambie las rutas). WSL ve el repositorio en `/mnt/c/…`, que es lento de leer: una prueba lanzada suelta desde ahí puede tardar minutos (la de la
+  ayuda, más de 100 s en vez de 4). Lánzala con `todas.py`, que la copia antes a `/tmp`.
+- **Dos tandas a la vez como mucho.** Cada prueba lleva su copia de la fábrica a `/tmp`, que en WSL es memoria (3,9 GB): con doce a la vez se llenó, y tres
+  fallaron con «No space left on device» sin que el código tuviera nada (1-1-2027).
 - **Siempre todas antes de un commit**, no solo la de lo que has tocado: las piezas se tocan entre sí (un cambio en
   `formatos.py` rompe el control de calidad, uno en el esquema rompe la ayuda).
 - Una prueba que falla **no se arregla quitando la comprobación**. Primero: ¿falla el código o la prueba? Lee el `→` del ✗
@@ -55,8 +58,10 @@ python panel/pruebas/prueba_formatos.py             # una suelta, en primer plan
 | `panel/ideas.py` (las categorías y lo que se le pide a Claude) | `prueba_ideas` |
 | «Revisar guion» (solo el texto, o con su voz) y los tiempos de la tarjeta: `panel/trabajos.py`, `panel/videos.py` | `prueba_revisar` |
 | `herramientas/formatos.py`, `fabrica.py nuevo` o la carta | `prueba_formatos` |
+| Quitar un estilo (`formatos.RETIRADOS`), o lo que pasa con los encargos y perfiles que lo pedían | `prueba_retirados` |
 | `herramientas/plataformas/`, `publicacion.py` | `prueba_publicacion`, `prueba_formatos` |
 | `herramientas/principales.py`, `panel/personajes.py` | `prueba_principales`, `prueba_foto`, `prueba_perfiles`, `prueba_estudio_escena` |
+| `herramientas/escenarios_guardados.py`, `panel/escenarios_panel.py`, `motor/escenarios/`, `motor/kit/blandas.js`, `pueblo.js` y `origenes.json` | `prueba_escenarios`; si se tocó el motor, `prueba_motor_repetible` |
 | `panel/desde_foto.py` (lo que se le pide a Claude y lo que se acepta de vuelta) | `prueba_foto`: nunca con la foto de nadie, y tiene que seguir pasando que no quede en ningún fichero |
 | `herramientas/voces.py`, `voz.py`, `idiomas.py` | `prueba_voces`, `prueba_dialogo`, `prueba_expresiones`, `prueba_reparto_voces` |
 | `herramientas/labios.py`, `motor/src/boca.js`, quién habla en `motor.js` | `prueba_labios` (las voces, en `labios_voces.json`, sin su audio) |

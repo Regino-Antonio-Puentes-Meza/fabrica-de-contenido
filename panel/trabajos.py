@@ -23,6 +23,7 @@ from pathlib import Path
 from nucleo import (modelo_en_plan, AJUSTES, DATOS, ESFUERZOS, HERRAMIENTAS, MODELOS, PYTHON, RAIZ, VIDEOS, WINDOWS, corre, escribe_json, lee_json, lineas_json,
                     mata_arbol, slug, vivo)
 import entrega  # noqa: E402   (de herramientas/, que nucleo pone en la ruta)
+import escenarios_guardados as escenarios  # noqa: E402
 import formatos  # noqa: E402
 import personajes  # noqa: E402
 import voces  # noqa: E402
@@ -48,6 +49,9 @@ def limpia_ideas(ideas: list) -> list[dict]:
         q = i.get("principales")                   # personajes de la galería, o nuevos sin decidir, por su id
         if isinstance(q, list):
             x["principales"] = list(dict.fromkeys(n for n in q if isinstance(n, str) and re.fullmatch(r"[a-z0-9_]{1,80}", n)))[:personajes.MAX_POR_VIDEO]
+        s = i.get("escenarios")                    # los guardados donde pasa, por su id
+        if isinstance(s, list):
+            x["escenarios"] = list(dict.fromkeys(n for n in s if isinstance(n, str) and re.fullmatch(r"[a-z0-9_]{1,60}", n)))[:escenarios.MAX_POR_VIDEO]
         g = i.get("guardar")                       # los nuevos marcados «¿Guardar como personaje principal?»: {id: nombre}
         if isinstance(g, dict):
             x["guardar"] = {str(k): " ".join(str(v or "").split())[:60] for k, v in list(g.items())[:personajes.MAX_POR_VIDEO]}
@@ -205,7 +209,9 @@ class Trabajos:
                 pedidas = [x for x in str(idea.get("voz") or "").split(",") if x.strip()]
                 if (fallo := formatos.valida_reparto(idea["modo_voces"], pedidas, idea.get("personajes") or [])):
                     raise ErrorTrabajo(fallo)
-            estilo = idea.get("estilo") or (perfil["contenido"].get("estilo") if perfil else "2d") or "2d"
+            estilo, aviso = formatos.estilo_de(idea.get("estilo") or (perfil["contenido"].get("estilo") if perfil else "2d") or "2d")
+            if perfil and not idea.get("estilo"):         # el del perfil, que ya viene cambiado: lo que hubiera que decir, también
+                aviso = perfil.get("aviso_estilo") or ""
             if not (este := formatos.estilos().get(estilo) or {}).get("disponible"):
                 raise ErrorTrabajo(f"{este['nombre']}: {este['falta'][0].lower() + este['falta'][1:]}. Elige otro estilo" if este.get("falta")
                                    else f"El estilo {este.get('nombre', estilo)} llega más adelante: de momento, elige otro")
@@ -220,7 +226,7 @@ class Trabajos:
             fichero_perfil = None
             if perfil:
                 args = [PYTHON, RAIZ / "fabrica.py", "nuevo", nombre,
-                        *_perfiles.args_de(perfil, {**idea, "idioma": idioma, "modelo": modelo, "esfuerzo": esfuerzo, "nicho": nicho})]
+                        *_perfiles.args_de(perfil, {**idea, "idioma": idioma, "modelo": modelo, "esfuerzo": esfuerzo, "nicho": nicho, "estilo": estilo})]
                 fichero_perfil = DATOS / f"perfil-{nombre}.json"
                 escribe_json(fichero_perfil, _perfiles.instantanea(perfil))
                 args += ["--perfil", fichero_perfil]
@@ -236,6 +242,8 @@ class Trabajos:
                         args += ["--personajes", ",".join(str(x).strip() for x in idea["personajes"])]
                 if idea.get("principales"):
                     args += ["--principales", ",".join(idea["principales"])]
+                if idea.get("escenarios") and estilo == escenarios.ESTILO:
+                    args += ["--estilo", estilo, "--escenarios", ",".join(idea["escenarios"])]
             if idea_txt:
                 args += ["--idea", idea_txt[:1500]]
             if fuente:
@@ -250,6 +258,9 @@ class Trabajos:
             modo = idea.get("modo") or "guion"
             self._pon(nombre, estado="nuevo", creado=time.time(), modo=modo,
                       perfil=perfil["id"] if perfil else None, programado=idea.get("programado"))
+            for x in (aviso, personajes.sin_salir(idea_txt, estilo)):
+                if x:
+                    self._aviso(nombre, x, "warn")
             if modo in HASTA:
                 self.encola(nombre, HASTA[modo])
             nombres.append(nombre)
@@ -362,9 +373,12 @@ class Trabajos:
         cuenta = self.cuentas.carpeta_claude()
         if not cuenta:
             raise ErrorTrabajo("Conecta una cuenta de Claude antes de generar (Ajustes → Cuentas).")
-        motivo = modelo_en_plan((lee_json(VIDEOS / n / "encargo.json", {}) or {}).get("modelo") or "", self._plan_claude())
+        e = lee_json(VIDEOS / n / "encargo.json", {}) or {}
+        motivo = modelo_en_plan(e.get("modelo") or "", self._plan_claude())
         if motivo:
             raise ErrorTrabajo(motivo)
+        # encargado en un estilo que ya no se hace: si no tiene escrita la escena, `producir` lo pasa al que lo sustituye
+        aviso = "" if formatos.escena_hecha(VIDEOS / n) else formatos.estilo_de(e.get("estilo"))[1]
         p = AJUSTES.get("produccion")
         args = [PYTHON, RAIZ / "fabrica.py", "lanzar", n, "--hasta", str(hasta), "--cuenta", str(cuenta),
                 "--tope-cupo", str(p.get("tope_cupo") or 92), "--max-min", str(p.get("max_min") or 300)]
@@ -382,6 +396,8 @@ class Trabajos:
         pid = int(m.group(1))
         self._pon(n, estado="corriendo", pid=pid, hasta=hasta, lanzado=time.time(), motivo=None, retomar=None)
         self._aviso(n, "Aplica tu cambio" if pedido else "Empieza " + ("el guion" if hasta <= 3 else "el vídeo"), "run")
+        if aviso:
+            self._aviso(n, aviso, "warn")
         return pid
 
     def bucle(self) -> None:

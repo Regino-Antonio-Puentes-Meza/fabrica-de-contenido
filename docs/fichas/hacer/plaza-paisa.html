@@ -1,0 +1,6 @@
+<!doctype html><html lang="es"><meta charset="utf-8"><title>Plaza pueblo paisa</title><link rel="stylesheet" href="/fuentes/fuentes.css">
+<style>body{margin:0;background:#342642;color:#fff6e2;font-family:Nunito,sans-serif;font-weight:900;padding:30px;width:2000px;box-sizing:border-box}h1{font-size:44px;margin:0 0 4px}p{margin:0 0 20px;font-size:21px;color:#d9cbe6;font-weight:400}h2{font-size:30px;margin:26px 0 10px}
+.a{display:grid;grid-template-columns:repeat(6,1fr);gap:8px}.b{display:grid;grid-template-columns:repeat(10,1fr);gap:10px}figure{margin:0}img{width:100%;border-radius:10px;display:block}figcaption{font-size:16px;margin-top:5px;text-align:center}</style>
+<h1>Plaza pueblo paisa, en estilo 3D animado</h1><p>De fieltro, a la manera de Jardín y Jericó. Cada casa, balcón, árbol o farol es una pieza suelta que se combina con las demás.</p><div class="a"></div><h2>Las piezas</h2><div class="b"></div>
+<script type="module">import { PIEZAS } from '/paginas/escena/paisa-lista.mjs';
+document.querySelector('.a').innerHTML = [0, 1, 2, 3, 4, 5].map((i) => `<img src="/fotos/plaza-${i}_5.jpg">`).join(''); document.querySelector('.b').innerHTML = PIEZAS.map(([n], i) => `<figure><img src="/fotos/pieza-${i}_5.jpg"><figcaption>${n}</figcaption></figure>`).join(''); window.listo = true;</script></html>

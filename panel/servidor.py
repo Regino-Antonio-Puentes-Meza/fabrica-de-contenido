@@ -41,6 +41,7 @@ from cuentas import (Cuentas, SERVICIOS, _claude_bin, _entorno_cli, estado_clave
                      registra_llave_vast)
 import ideas as generador  # noqa: E402
 import empuje  # noqa: E402
+import escenarios_panel  # noqa: E402
 from costes import Costes  # noqa: E402
 from trabajos import ErrorTrabajo, Trabajos, limpia_ideas, maquina  # noqa: E402
 from videos import Estados, foto_de, mp4_previa, ultima_foto  # noqa: E402
@@ -52,6 +53,7 @@ import ayuda  # noqa: E402
 import memoria  # noqa: E402   (de herramientas/: lo generado en «3D realista»)
 import desde_foto  # noqa: E402
 import modelos  # noqa: E402
+import munecos  # noqa: E402   (de herramientas/: los personajes de dibujo del estilo «3D»)
 import personajes  # noqa: E402
 import principales  # noqa: E402   (de herramientas/: la galería de personajes)
 import voz  # noqa: E402   (de herramientas/: cómo se lee un guion con personajes)
@@ -161,7 +163,7 @@ def inicio() -> dict:
             "claves": estado_claves(), "claude": CUENTAS.estado_claude(), "videos": v, "costes": COSTES.resumen(v),
             "onboarding": onboarding(), "avisos": TRABAJOS.avisos[-10:], "ahora": time.time(), "nichos": generador.lista(), "sonidos": sonidos(),
             "a_la_vez": {m: TRABAJOS.a_la_vez(m) for m in MODELOS}, "maquina": maquina(), "tiempos": ESTADOS.tiempos(), "empuje": empuje.clave_publica(),
-            "perfiles": [resumen_perfil(p) for p in PERFILES.lista()], "personajes": personajes.elenco(),
+            "perfiles": [resumen_perfil(p) for p in PERFILES.lista()], "personajes": personajes.elenco(), "escenarios": escenarios_panel.breve(),
             "modos_voces": formatos.MODOS_VOCES, "no_verbales": list(voz.NO_VERBALES),
             "estilos": {k: {**x, "medido": aprendizaje.por_estilo().get(k), **(pintar_un_video() if k == "realista" else {"pinta": [0, 0], "pinta_fuera": [0, 0]})}
                         for k, x in formatos.estilos().items()}}
@@ -258,7 +260,7 @@ def aprendido() -> dict:
     return {"analizados": d["analizados"], "manual": aprendizaje.manual(d), "manual_hasta": aprendizaje.MANUAL_HASTA,
             "confirma": aprendizaje.CONFIRMA, "lecciones": sorted(d["lecciones"], key=lambda x: (aprendizaje.ESTADOS.index(x["estado"]), -x["veces"])),
             "metricas": filas[-40:], "tendencia": aprendizaje.tendencia(filas), "biblioteca": aprendizaje.biblioteca()[:60],
-            "motor": aprendizaje.motor()[:12], "sin_analizar": sorted(set(terminados) - set(d["videos"])),
+            "motor": aprendizaje.motor()[:12], "origenes": aprendizaje.origenes(), "origenes_como": aprendizaje.COMO, "sin_analizar": sorted(set(terminados) - set(d["videos"])),
             "analizando": _ANALIZA["video"], "ultimo": _ANALIZA["ultimo"],
             "modelos": {k: m["nombre"] for k, m in MODELOS.items()}}
 
@@ -506,6 +508,27 @@ class Panel(BaseHTTPRequestHandler):
         m = re.fullmatch(r"/api/principales/foto/([a-z0-9_]{1,80})", p)
         if m:
             return self.fichero(principales.foto(m.group(1)), "image/jpeg")
+        if p == "/api/escenarios":
+            return self.json(escenarios_panel.datos())
+        m = re.fullmatch(r"/api/escenarios/foto/([a-z0-9_]{1,60})/([a-z]{1,12})", p)
+        if m:
+            return self.fichero(escenarios_panel.escenarios.foto(m.group(1), m.group(2)), "image/jpeg")
+        m = re.fullmatch(r"/api/escenarios/candidato/([a-z0-9-]{1,80})/([A-Za-z0-9_-]{1,60})", p)      # un plató de un vídeo, aún sin guardar
+        if m:
+            return self.fichero(escenarios_panel.escenarios.foto_candidato(m.group(1), m.group(2)), "image/jpeg")
+        if p == "/api/munecos":
+            return self.json(personajes.datos_munecos())
+        m = re.fullmatch(r"/api/munecos/foto/([a-z0-9_]{1,80})(?:/([a-z0-9_]{1,60}|-))?", p)      # y la de uno de sus conjuntos; «-», la de su ropa de siempre
+        if m:
+            return self.fichero(munecos.foto(m.group(1), m.group(2) or ""), "image/jpeg")
+        if p == "/api/munecos/voces":
+            try:
+                return self.json(personajes.propone_voces_muneco(uno("id"), uno("idioma")))
+            except ValueError as e:
+                return self.error(str(e), 400)
+        if p == "/api/munecos/muestra":            # cómo suena: la muestra gratuita de su voz, con su tono y su velocidad (o con otros, para probar)
+            f, por_que = personajes.muestra_muneco(uno("id"), uno("idioma"), uno("voz"), uno("velocidad"), uno("tono"))
+            return self.fichero(f, "audio/wav") if f else self.error(por_que, 404)
         if p == "/api/voces/propone":              # voces para un personaje de la galería (o uno nuevo) en un idioma
             try:
                 return self.json(personajes.propone_voces(uno("id"), uno("idioma")))
@@ -678,9 +701,14 @@ class Panel(BaseHTTPRequestHandler):
             except (KeyError, ValueError) as e:
                 return self.error(str(e).strip("'"))
             return self.json(aprendido())
-        if p in ("/api/principales", "/api/generaciones"):
+        if p == "/api/escenarios":
             try:
-                return self.json(personajes.haz(d) if p == "/api/principales" else personajes.opina(d))
+                return self.json(escenarios_panel.haz(d))
+            except (KeyError, ValueError) as e:
+                return self.error(str(e).strip("'"))
+        if p in ("/api/principales", "/api/munecos", "/api/generaciones"):
+            try:
+                return self.json({"/api/principales": personajes.haz, "/api/munecos": personajes.haz_muneco, "/api/generaciones": personajes.opina}[p](d))
             except (KeyError, ValueError) as e:
                 return self.error(str(e).strip("'"))
         if p == "/api/objetos":                        # modelar uno que piden las escenas, corregirlo, y el visto bueno (modelos.py)

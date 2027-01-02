@@ -24,6 +24,7 @@ from pathlib import Path
 from nucleo import AJUSTES, DATOS, escribe_json, lee_json, slug
 
 import esquema
+import formatos
 import personajes as elenco
 
 CARPETA = DATOS / "perfiles"
@@ -58,7 +59,9 @@ class Perfiles:
         if not isinstance(d, dict):
             raise ErrorPerfil("Ese perfil no existe")
         limpio, _ = esquema.valida(d)                 # un perfil viejo recibe los campos nuevos con su valor por defecto
-        return {**limpio, "id": pid, "archivado": bool(d.get("archivado")), "creado": d.get("creado"), "cambiado": d.get("cambiado")}
+        aviso = formatos.estilo_de(esquema.toma(d, "contenido.estilo"))[1]      # pedía un estilo que ya no se hace: hasta que se guarde, se dice
+        return {**limpio, "id": pid, "archivado": bool(d.get("archivado")), "creado": d.get("creado"), "cambiado": d.get("cambiado"),
+                **({"aviso_estilo": aviso} if aviso else {})}
 
     def lista(self, con_archivados: bool = False) -> list[dict]:
         salida = []
@@ -183,11 +186,14 @@ def args_de(perfil: dict, idea: dict | None = None) -> list[str]:
         args += ["--modo-voces", modo]
         if any(str(x).strip() for x in personajes):
             args += ["--personajes", ",".join(str(x).strip() for x in personajes)]
-    args += ["--estilo", idea.get("estilo") or p["contenido"].get("estilo") or "2d"]
-    # los personajes principales: los elegidos para este vídeo (aunque sea ninguno), o los del perfil que sigan en la galería
-    fijos = idea["principales"] if "principales" in idea else elenco.vivos(p["contenido"].get("principales"))
+    estilo = idea.get("estilo") or p["contenido"].get("estilo") or "2d"
+    args += ["--estilo", estilo]
+    # los personajes principales: los elegidos para este vídeo (aunque sea ninguno), o los del perfil que sigan en la galería y existan en ese estilo
+    fijos = idea["principales"] if "principales" in idea else elenco.vivos(p["contenido"].get("principales"), estilo)
     if fijos:
         args += ["--principales", ",".join(fijos)]
+    if idea.get("escenarios") and estilo == "3d":          # los guardados, elegidos en el Estudio: solo existen en 3D
+        args += ["--escenarios", ",".join(idea["escenarios"])]
     f = p["formato"]
     activas = p["plataformas"]["activas"]
     args += ["--plataformas", ",".join(activas) if activas else "ninguna", "--formato", f["clave"],

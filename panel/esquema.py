@@ -73,15 +73,15 @@ CAMPOS = [
      "ayuda": "Opcional: «nada de bromas sobre la competencia», «tutea siempre»…"},
     {"ruta": "contenido.estilo", "seccion": "contenido", "tipo": "estilo", "opciones": "estilos", "titulo": "Estilo de imagen",
      "defecto": "2d", "ayuda": "2D: personajes de dibujo, planos, en un mundo 3D (el de siempre). 3D: los mismos personajes con "
-                               "cuerpo, que se giran, andan de perfil y de espaldas y se miran al hablar. 3D detallado: personas y "
-                               "animales modelados, con dedos y gestos. Esos tres cuestan lo mismo de pintar. 3D realista: personas "
-                               "casi de verdad, hechas y pintadas en Blender; pide Blender en este servidor y horas de tarjeta. En el "
-                               "Estudio se puede cambiar para un vídeo."},
+                               "cuerpo, que se giran, andan de perfil y de espaldas y se miran al hablar. Los dos cuestan lo mismo de "
+                               "pintar. 3D realista: personas casi de verdad, hechas y pintadas en Blender; pide Blender en este "
+                               "servidor y horas de tarjeta. En el Estudio se puede cambiar para un vídeo."},
     {"ruta": "contenido.principales", "seccion": "contenido", "tipo": "principales", "opciones": "principales",
      "titulo": "Personajes principales", "defecto": [],
-     "ayuda": "Opcional. Los de la galería (Key, Regi y los que guardes) que salen en los vídeos de este canal, siempre con la misma "
-              "cara, la misma piel y el mismo pelo. Si no eliges a ninguno, no sale ninguno: la gente de cada vídeo se inventa a partir de su "
-              "idea. En el Estudio se puede cambiar para un vídeo."},
+     "ayuda": "Opcional. Los de la galería que salen en los vídeos de este canal, siempre iguales. Las personas (Key, Regi y las que "
+              "guardes) valen para cualquier estilo; los muñecos (Catalejo, Tulipa y los que guardes) solo existen en 3D, y llevan también su "
+              "voz. Si no eliges a ninguno, no sale ninguno: los personajes de cada vídeo se inventan a partir de su idea. En el Estudio se "
+              "puede cambiar para un vídeo."},
     # -- formato
     {"ruta": "formato.clave", "seccion": "formato", "tipo": "elige", "opciones": "formatos", "titulo": "Formato", "defecto": "vertical",
      "ayuda": "Con plataformas marcadas, solo vertical 9:16 (lo que piden Shorts, TikTok y Reels). Para otro tamaño, quita "
@@ -157,8 +157,9 @@ def _catalogos() -> dict[str, dict]:
         "modos_voces": formatos.MODOS_VOCES,
         "estilos": formatos.estilos(),
         "pintar": PINTAR,
-        "principales": {x["id"]: {"nombre": x["nombre"], "lema": x.get("descripcion") or "", "foto": x["foto"], "colores": x["colores"]}
-                        for x in personajes.elenco()["principales"]},
+        "principales": {x["id"]: {"nombre": x["nombre"], "lema": x.get("caracter") or x.get("descripcion") or "", "foto": x["foto"], "colores": x["colores"],
+                                  **({"tipo": x["tipo"], "solo": x["solo"]} if x.get("solo") else {})}
+                        for g in [personajes.elenco()] for x in (*g["principales"], *g["munecos"]["principales"])},
     }
 
 
@@ -239,6 +240,8 @@ def valida(perfil: dict) -> tuple[dict, dict[str, str]]:
                 if len(v) > c.get("max_largo", 500):
                     raise ValueError(f"como mucho {c.get('max_largo', 500)} caracteres")
             elif t in ("elige", "estilo"):
+                if t == "estilo":
+                    v = formatos.estilo_de(v)[0]        # uno que ya no se hace, el que lo sustituye (lo dice perfiles.py)
                 if v not in cats[c["opciones"]]:
                     raise ValueError("no es una de las opciones")
                 if t == "estilo" and not (x := cats[c["opciones"]][v]).get("disponible", True):

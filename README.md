@@ -105,20 +105,21 @@ Lo que conviene saber:
   `personajes.json`.
 - Cartesia no tiene un modo de diálogo en una sola petición; por eso es una llamada por intervención.
 
-### Estilo 2D, 3D, 3D detallado o 3D realista
+### Estilo 2D, 3D o 3D realista
 
 Junto al modelo, en el Estudio y en cada perfil: **2D** son los personajes de dibujo de siempre; **3D**, los mismos personajes
 con cuerpo, que se giran, andan de perfil y se miran al hablar. El render cuesta lo mismo.
-
-**3D detallado** son personas y animales modelados (ocho personas, de niños a mayores, un perro, un gato y un pájaro), con dedos,
-gestos de cara y movimiento de verdad: andan, corren, se sientan, saltan y cogen cosas. Cada vídeo les cambia los colores de la
-piel, el pelo y la ropa, pero no inventa personajes nuevos: para un rey o un vikingo, mejor 2D o 3D. Es nuevo: aún no hay vídeos
-enteros medidos con él.
 
 **3D realista** son personas casi de verdad, con telas, luz y clima, y cualquiera que se describa con una frase. Lo pinta Blender, así que pide una
 máquina con tarjeta gráfica y paciencia: un minuto de vídeo son unas seis horas en una RTX 3050 de portátil (de 6 a 13 s por fotograma, según el plano), y la previa, una. O en máquinas
 alquiladas, varias a la vez (más cuanto más dura el vídeo) y con tu permiso: alrededor de media hora y de medio dólar, previa incluida. Se
 instala aparte (`motor/taller/estudio/LEEME.md`); donde no está, el panel lo dice. Aquí Key, Regi y los demás principales salen con su cara exacta.
+
+### Escenarios guardados
+
+En **3D**, un decorado que haya quedado bien se guarda con su nombre en la pantalla **Escenarios** y se usa en otros vídeos sin volver a montarlo: con sus fotos, sus
+etiquetas y cuántas veces se ha usado. En cada vídeo se le puede cambiar la hora o añadir y quitar cosas sin tocar el guardado. Uno que no valga se elimina para siempre,
+después de enseñarte su foto. Los demás decorados se siguen montando según la historia. Desde la consola: `python3 herramientas/escenarios_guardados.py`.
 
 ### Lo que aprende la fábrica
 

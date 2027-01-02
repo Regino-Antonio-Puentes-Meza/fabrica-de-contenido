@@ -1,0 +1,51 @@
+{
+ "id": "bellotti",
+ "orden": 7,
+ "nombre": "Bellotti",
+ "especie": "persona",
+ "dicho": "abuelo",
+ "acabado": "liso",
+ "sexo": "hombre",
+ "edad": "mayor",
+ "signo": "&",
+ "descripcion": "Un señor mayor, alto y barrigón, con la nariz redonda, un bigote blanco enorme y una boina que es el sombrero de una bellota, vencida a la derecha. Chaqueta morada abierta, chaleco ámbar y pantalón petróleo.",
+ "caracter": "Cuentista de sobremesa: educado, cariñoso y nada de fiar con lo que cuenta.",
+ "humor": "Historias imposibles, contadas con una exactitud absurda: la hora, el peso y lo que había de cena.",
+ "nunca": "Reconocer que algo no pasó.",
+ "frases": [
+   "Esto ya me pasó una vez, pero con un pato. El pato, eso sí, saludaba.",
+   "Medía tres metros cuarenta. Con sombrero, lo mismo: era educado y se lo quitaba.",
+   "¿Mentira? Vos no estabas. El pato, tampoco."
+ ],
+ "actua": {"pose": "senalar", "expresion": "orgulloso"},
+ "suena": "Grave y de hombre mayor, con acento de Argentina y sin prisa: se para justo antes del dato que nadie le ha pedido.",
+ "acentos": ["es-AR", "en-GB"],
+ "habla": {"velocidad": 1.0, "tono": -2.0, "espera": 0.2},
+ "voces": {
+   "es-AR": {"nombre": "felipe", "id": "06cce9d4-865f-4ebc-ae1d-c72b0ab7f646", "genero": "hombre", "ficha": "Service Narrator · With a steady and reassuring delivery, this voice is ideal for detailed explanations and guiding users through processes.", "por": "fabrica", "modelo": "sonic-3.6", "velocidad": 1.0, "tono": -2.0, "espera": 0.2},
+   "en-GB": {"nombre": "griffin", "id": "34d923aa-c3b5-4f21-aac7-2c1f12730d4b", "genero": "hombre", "ficha": "Excited Narrator · Elderly male for narrations", "por": "fabrica", "modelo": "sonic-3.6", "velocidad": 1.0, "tono": 0.0, "espera": 0.2}
+ },
+ "vestuario": {
+   "Cocina": "gorro de cocinero celeste y delantal celeste",
+   "Invierno": "abrigo granate, gorro petróleo con borla y bufanda ámbar",
+   "Verano": "camiseta celeste a rayas, pantalón corto verde y sombrero de paja"
+ },
+ "talla": 1.42,
+ "brio": 0.85,
+ "semilla": 5,
+ "cabeza": {"forma": "bellota", "tamano": 1.0, "color": "piel"},
+ "hocico": {"tipo": "narizota"},
+ "orejas": {"tipo": "humanas"},
+ "pelo": {"tipo": "patillas"},
+ "copete": {"tipo": "ninguno"},
+ "cuerpo": {"forma": "bellota", "color": "piel"},
+ "brazos": {"tipo": "manopla", "colores": ["piel", "piel"], "mano": 1.12},
+ "piernas": {"pie": "zapato", "colores": ["pies", "pies"]},
+ "cola": {"tipo": "ninguna"},
+ "marcas": [{"tipo": "bigote"}],
+ "prendas": [],
+ "ropa": {"abajo": {"tipo": "pantalon"}, "arriba": {"tipo": "camiseta", "manga": 0}, "encima": {"tipo": "chaqueta"}, "gorro": {"tipo": "boina"}},
+ "ojos": {"forma": "canica", "tamano": 1.0},
+ "cejas": {"grueso": 1.75, "hebras": 2, "alto": 0.006},
+ "colores": {"piel": "#eeb48c", "nariz": "#e58a72", "rubor": "#ec8f74", "pelo": "#e9e4f2", "bigote": "#fbf6ff", "ceja": "#f3eefa", "iris": "#9a5f2c", "arriba": "#f2a22b", "encima": "#74397f", "abajo": "#177e86", "gorro": "#177e86", "pies": "#b8503c", "boton": "#fbecd0", "tallo": "#7a4a2c", "hilo": "#ffe3ae"}
+}

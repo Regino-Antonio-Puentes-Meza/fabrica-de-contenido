@@ -24,7 +24,7 @@
 - **27-12-2026, estilo 3D** (plan de trabajo, F5): `personaje3d.js`, con el esqueleto, la cara, la ropa y los objetos de
   `personaje.js`. `estilo: '3d'` o `data-estilo="3d"` en `index.html`. El 2D no cambia (referencias idénticas). Mismo coste. Con
   manos de cinco dedos (un gesto por pose) y calzado (`manos3d.js`).
-- **27-12-2026, estilo «3D detallado»** (G1 a G4): `estilo: 'detallado'` o `data-estilo="detallado"`. Ocho personas y tres animales
+- **27-12-2026, estilo «3D detallado»** (G1 a G4; retirado el 31-12-2026, abajo): `estilo: 'detallado'` o `data-estilo="detallado"`. Ocho personas y tres animales
   (`modelos/*.glb`, unos 34 MB: solo se copian a los vídeos de este estilo, y a la máquina solo van los que nombra la historia), con
   pisadas clavadas, posturas, saltos, caídas y manos que cogen cosas (`movimiento.js`, `objetos3d.js`). Su oclusión ambiental no
   cuenta los pliegues de menos de un par de centímetros (`ao.minimo`) y tira a cálido. El 2D y el 3D no cambian.
@@ -34,6 +34,21 @@
 - **27-12-2026, el suelo ya no tiembla** (los tres estilos): un suelo de más de 60 m era un plano de dos triángulos y su textura
   perdía precisión: los adoquines saltaban hasta 11 px por fotograma, sobre todo en el render sin tarjeta gráfica. Ahora va en
   trozos que crecen desde el centro (`planoGrande`, `ayudas.js`): 0,5 px como mucho. Los vídeos hechos llevan su motor: no cambian.
-- **Los modelos se hacen en `taller/`** con Blender 4.5.18 sin ventana (`persona.py`, `animal.py`, una ficha JSON por modelo). Las
-  personas necesitan la extensión MPFB 2.0.18 y sus paquetes; los animales se modelan enteros aquí. Nada de esto hace falta para un vídeo.
-- **`vendor/GLTFLoader.js` y `vendor/BufferGeometryUtils.js`**: de three 0.181.2 (MIT), con las rutas de `import` cambiadas y nada más.
+- **31-12-2026, fuera el estilo «3D detallado»** (docs/PLAN-PERSONAJES.md, F1): sus once modelos, `personaje_detallado.js`, su material y lo que añadió a la
+  oclusión ambiental. El 2D y el 3D no cambian (fotos idénticas byte a byte, antes y después). Se quedan `movimiento.js` y `objetos3d.js`, para los
+  personajes 3D nuevos. Un encargo de antes con ese estilo se hace en 3D, y lo dice (`formatos.RETIRADOS`). Los vídeos hechos llevan su motor: no cambian.
+- **1-1-2027, el pueblo paisa**: quince piezas nuevas (`kit/pueblo.js`), la textura `empedrado` y el fondo `cafetal`. Lo de antes no cambia (fotos idénticas byte a byte, en
+  clásico y en fieltro). La plaza entera cuesta un 7 % más por fotograma que la de fieltro (122 ms contra 114, en la tarjeta integrada del dueño).
+- **Los cuerpos del «3D realista» se hacen en `taller/`** con Blender 4.5.18 sin ventana (`persona.py`, una ficha JSON por persona), la extensión MPFB
+  2.0.18 y sus paquetes (`taller/estudio/LEEME.md`). A los demás estilos no les hace falta nada de esto.
+- **`vendor/GLTFLoader.js` y `vendor/BufferGeometryUtils.js`**: de three 0.181.2 (MIT), con las rutas de `import` cambiadas y nada más. Hoy no
+  los usa nadie: se guardaron para el cuerpo base de los personajes 3D nuevos, y los muñecos llevan su propio formato (abajo).
+- **31-12-2026, muñecos** (`docs/PLAN-PERSONAJES.md`), solo en `estilo: '3d'` y solo si el reparto lleva `muneco` (`API.md` § 5c): `muneco3d.js`, `caras3d.js` y
+  `fieltro.js`, con los cuerpos de `munecos/` (los hace `munecos/modela.py`, en Python y sin Blender). La cámara encuadra por su cabeza y el mundo va sin
+  línea de tinta. Lo demás no cambia: las 36 fotos de la demo (clásico, pulido y 3D) salen idénticas byte a byte, antes y después.
+- **31-12-2026, muñecos lisos («Semillas»)**: un muñeco con `"acabado": "liso"` va sin fieltro ni costuras, con piel, pelo y ropa (`munecos/semillas.py`), y en el reparto
+  `quien` lo une a su voz cuando lleva otra ropa. Los de fieltro salen igual byte a byte.
+- **1-1-2027, el decorado blando** (el dueño eligió el fieltro para los vídeos nuevos en 3D; `docs/PLAN-ESCENARIOS.md`): `decorado: 'fieltro'` o `'liso'` en la historia, en un plató o en
+  `data-decorado` (`decorado.js`, `telas.js`, `kit/blandas.js`; `API.md` § 3). Ocho piezas con otra forma (de dónde viene cada una, en `kit/origenes.json`), y las demás con
+  el canto redondo y el material nuevo. Por defecto, `'clasico'`: ocho fotos de la demo y de la plaza, idénticas byte a byte, antes y después. Por fotograma, +19 % en fieltro
+  y +11 % en liso. El banco de platós (`plantilla/banco.mjs`) lee el material de la página del vídeo.

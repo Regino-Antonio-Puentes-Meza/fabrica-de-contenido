@@ -7,7 +7,7 @@
                                          un narrador (la 1.ª voz de --voz), un diálogo (una voz por personaje, en orden) o un
                                          narrador (la 1.ª) y los personajes (las demás); los nombres, opcionales, en el orden de sus
                                          voces. Sin voz, a cada personaje se le elige la suya al grabar (herramientas/voces.py)
-                                     [--estilo 2d|3d|detallado|realista]   el estilo de la imagen (2d, el de siempre; los demás, en
+                                     [--estilo 2d|3d|realista]   el estilo de la imagen (2d, el de siempre; los demás, en
                                          `python herramientas/formatos.py`)
                                      [--plataformas youtube,tiktok,instagram,facebook|ninguna]   dónde se publicará (las cuatro)
                                      [--formato vertical|horizontal|cuadrado|retrato|libre --ancho 1920 --alto 1080]
@@ -15,7 +15,9 @@
                                      [--contenido historia|explicacion|anuncio|presentacion|propio --descripcion "<cómo>"]
                                      [--tono jugueton|serio|epico|didactico|cercano|misterio --tono-nota "<matiz>"]
                                      [--principales key,regi]   los personajes principales que salen (los de la galería, o uno nuevo sin guardar,
-                                         por su id: `python herramientas/principales.py`). Su copia queda en el encargo
+                                         por su id: `python herramientas/principales.py`; en 3D, también los muñecos de la casa,
+                                         `python herramientas/munecos.py`). Su copia queda en el encargo
+                                     [--escenarios plaza_liso]   los escenarios guardados donde pasa (solo en 3D), por su id: `python herramientas/escenarios_guardados.py`
                                      [--perfil <fichero.json>]   lo fijo del canal: {id, nombre, publicar: {youtube: {hashtags, firma}}}
                                      [--tope-vast 1.5]   lo más que puede gastar en máquinas alquiladas (en dólares)
                                      [--pintar aqui|maquinas]   en «3D realista», dónde se pinta: en este equipo (gratis, horas) o en
@@ -102,7 +104,8 @@ import despierto  # noqa: E402
 import entrega  # noqa: E402
 import formatos  # noqa: E402
 import idiomas  # noqa: E402
-import principales  # noqa: E402
+import escenarios_guardados as escenarios  # noqa: E402
+import munecos  # noqa: E402
 import publicacion  # noqa: E402
 import voces  # noqa: E402
 IDIOMAS = {k: i["guion"] for k, i in idiomas.IDIOMAS.items()}     # todos los acentos (herramientas/idiomas.py)
@@ -173,7 +176,7 @@ def nuevo() -> int:
     modo_voces = _arg("--modo-voces") or "narrador"
     if (fallo := formatos.valida_reparto(modo_voces, voces if modo_voces != "narrador" else voces[:1], personajes)):
         sys.exit(f"--modo-voces: {fallo}")
-    estilo = _arg("--estilo") or "2d"
+    estilo, aviso_estilo = formatos.estilo_de(_arg("--estilo") or "2d")
     if estilo not in formatos.ESTILOS:
         sys.exit(f"--estilo: {', '.join(formatos.ESTILOS)}")
     if not (este := formatos.estilos()[estilo])["disponible"]:
@@ -192,10 +195,14 @@ def nuevo() -> int:
         sys.exit("--pintar: aqui o maquinas")
     try:
         # los elegidos y los que se nombran (en la idea o entre los que hablan); en un diálogo, cada uno con su voz en este idioma
-        elenco = principales.para_video((_arg("--principales") or "").split(","), f"{_arg('--idea') or ''} · {', '.join(personajes)}",
-                                        idioma if modo_voces != "narrador" else "")
+        dicho = f"{_arg('--idea') or ''} · {', '.join(personajes)}"
+        elenco = munecos.elenco((_arg("--principales") or "").split(","), dicho, idioma if modo_voces != "narrador" else "", estilo)
     except ValueError as e:
         sys.exit(f"--principales: {e}")
+    try:
+        sitios = escenarios.elegidos((_arg("--escenarios") or "").split(","), estilo)
+    except ValueError as e:
+        sys.exit(f"--escenarios: {e}")
     video = VIDEOS / nombre
     if (video / "encargo.json").exists():
         sys.exit(f"{video} ya existe")
@@ -220,7 +227,8 @@ def nuevo() -> int:
                "contenido": {"tipo": contenido, "descripcion": descripcion},
                "tono": {"clave": tono, "nota": (_arg("--tono-nota") or "").strip()[:300]},
                "voz": _arg("--voz") or "", "voces": formatos.reparto(modo_voces, voces, personajes), "estilo": estilo,
-               "principales": elenco,              # quiénes son y cómo se ponen en la escena, copiados (herramientas/principales.py)
+               "principales": elenco,              # quiénes son y cómo se ponen en la escena, copiados (herramientas/principales.py y munecos.py)
+               **({"escenarios": sitios} if sitios else {}),      # los guardados donde pasa; su copia va en la escena (herramientas/escenarios_guardados.py)
                "modelo": _arg("--modelo", MODELO) or MODELO, "esfuerzo": _arg("--esfuerzo", "high") or "high",
                "plataformas": plataformas,
                "publicar": {k: v for k, v in (perfil.get("publicar") or {}).items() if k in plataformas and isinstance(v, dict)},
@@ -238,6 +246,10 @@ def nuevo() -> int:
     (video / "encargo.json").write_text(json.dumps(encargo, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     if not _monta_escena(video):
         print("  (el motor no tiene plantilla todavía: la escena se montará al producir)")
+    if aviso_estilo:
+        print(f"  {aviso_estilo}")
+    if estilo != munecos.ESTILO and (otros := munecos.nombrados(dicho)):
+        print(f"  la idea nombra a {' y '.join(f['nombre'] for f in otros)}, de los muñecos de la casa: solo salen en el estilo 3D, y este vídeo es de otro")
     print(f"{video}\n  lo siguiente: python fabrica.py producir {nombre}")
     return 0
 
@@ -259,15 +271,39 @@ def _monta_escena(video: Path) -> bool:
     manifiesto = MOTOR / "COPIAR.txt"            # qué carpetas del motor viajan con cada vídeo, una por línea
     carpetas = [x.strip() for x in manifiesto.read_text(encoding="utf-8").splitlines() if x.strip() and not x.startswith("#")] \
         if manifiesto.exists() else ["src", "kit", "vendor", "fuentes"]
-    if formatos.reglas(video)["estilo"] == "detallado":      # sus personajes son ficheros (34 MB): solo los lleva quien los usa
-        carpetas.append("modelos")
     for c in carpetas:
         if (MOTOR / c).is_dir():
             shutil.copytree(MOTOR / c, escena / "motor" / c, dirs_exist_ok=True)
     if (video / "voz" / "palabras.json").is_file():
         shutil.copyfile(video / "voz" / "palabras.json", escena / "palabras.json")
     _pon_tamano(video)
+    _trae_munecos(video)
+    _trae_escenarios(video)
     return True
+
+
+def _trae_munecos(video: Path) -> None:
+    """El cuerpo de los muñecos del encargo (herramientas/munecos.py), dentro de su escena: el motor los lee de ahí, también en la máquina alquilada."""
+    try:
+        e = json.loads((video / "encargo.json").read_text(encoding="utf-8"))
+        quienes = [p["muneco"] for p in e.get("principales") or [] if p.get("muneco")]
+        if quienes:
+            munecos.trae(video, quienes, apunta=False)
+    except (OSError, ValueError) as x:
+        print(f"  (no se pudieron traer los muñecos de su encargo: {x})")
+
+
+def _trae_escenarios(video: Path) -> None:
+    """Los escenarios guardados de su encargo, dentro de su escena. Si ya estaban, con los cambios que les haya hecho el director, no se tocan."""
+    try:
+        e = json.loads((video / "encargo.json").read_text(encoding="utf-8"))
+        ids = [x["id"] for x in e.get("escenarios") or []]
+        if ids:
+            escenarios.trae(video, ids, apunta=False)
+        if e.get("estilo") == escenarios.ESTILO:
+            escenarios.pon_decorado(video / "escena" / "index.html", escenarios.DE_SERIE)
+    except (OSError, ValueError) as x:
+        print(f"  (no se pudieron traer los escenarios de su encargo: {x})")
 
 
 def _escena_montada(video: Path) -> bool:
@@ -284,7 +320,7 @@ def _pon_tamano(video: Path) -> None:
     t = pagina.read_text(encoding="utf-8")
     t = re.sub(r'content="width=\d+, height=\d+"', f'content="width={r["ancho"]}, height={r["alto"]}"', t)
     t = re.sub(r'data-width="\d+" data-height="\d+"', f'data-width="{r["ancho"]}" data-height="{r["alto"]}"', t)
-    # y su estilo, 3D o 3D detallado si lo pide (el motor y el banco de platós lo leen de aquí; sin él, 2D)
+    # y su estilo, si no es el 2D (el motor y el banco de platós lo leen de aquí)
     t = re.sub(r' data-estilo="\w+"', "", t)
     if r["estilo"] != "2d":
         t = t.replace(' data-width="', f' data-estilo="{r["estilo"]}" data-width="', 1)
@@ -417,10 +453,35 @@ def _pon_voces(video: Path) -> None:
         return
     try:
         e = json.loads((video / "encargo.json").read_text(encoding="utf-8"))
-        if formatos.voces_de(e)["modo"] != "narrador" and principales.pon_voces(e):
+        if formatos.voces_de(e)["modo"] != "narrador" and munecos.pon_voces(e):
             (video / "encargo.json").write_text(json.dumps(e, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     except Exception as x:                 # noqa: BLE001
         print(f"    (sin las voces de la galería: {x})", flush=True)
+
+
+def _al_estilo_de_hoy(video: Path) -> str:
+    """Un vídeo encargado en un estilo que ya no se hace pasa al que lo sustituye, y se dice. Devuelve lo que hay que contarle al director, que puede tener
+    ya el plan escrito o retomar una conversación donde se le pidió el otro. Si su escena ya está escrita, sigue en el suyo: lleva dentro su motor y sus
+    personajes, y cambiarlo sería rehacerla (`_de_un_estilo_retirado` se lo cuenta)."""
+    e = json.loads((video / "encargo.json").read_text(encoding="utf-8"))
+    estilo, aviso = formatos.estilo_de(e.get("estilo"))
+    if not aviso or formatos.escena_hecha(video):
+        return ""
+    e["estilo"] = estilo
+    (video / "encargo.json").write_text(json.dumps(e, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    _pon_tamano(video)
+    print(f"    {aviso}", flush=True)
+    return (f"{aviso}. Carga la skill `estilo-{estilo}`; lo que ya hubiera escrito para los personajes de antes (el plan de planos, el reparto), pásalo a los "
+            "de este estilo.")
+
+
+def _de_un_estilo_retirado(e: dict) -> list[str]:
+    """Lo que se le dice al director de un vídeo cuya escena se escribió en un estilo que ya no se hace."""
+    if e.get("estilo") not in formatos.RETIRADOS:
+        return []
+    return [f"**Este vídeo es de «{formatos.RETIRADOS[e['estilo']][0]}», un estilo que ya no se hace**, y su escena ya está escrita: sigue en el suyo, no lo pases a "
+            "otro. Lo lleva todo dentro: el motor y los personajes, en `escena/motor/`, donde se mira lo que saben hacer, y el estilo, en "
+            "`escena/index.html` (no lo quites). La skill `estilo-3d` vale para él en lo que dice de girarse, andar y mirarse.", ""]
 
 
 def _carta(video: Path, continuar: bool, hasta: int = 8) -> str:
@@ -455,16 +516,17 @@ def _carta(video: Path, continuar: bool, hasta: int = 8) -> str:
     if r["tono"] != "jugueton" or r["tono_nota"]:
         lineas += [f"El tono: {r['tono_carta']}." + (f" Además: {r['tono_nota']}." if r["tono_nota"] else ""), ""]
     lineas += _carta_voces(e, rel)
-    lineas += principales.para_carta(e.get("principales"), r["estilo"])
-    if r["estilo"] == "3d":
+    lineas += munecos.para_carta(e.get("principales"), r["estilo"])
+    try:                                   # una ficha rota de la galería no deja a un vídeo sin carta
+        lineas += escenarios.para_carta(e, rel)
+    except Exception as x:                 # noqa: BLE001
+        print(f"    (sin los escenarios guardados: {x})", flush=True)
+    if (suyo := _de_un_estilo_retirado(e)):
+        lineas += suyo
+    elif r["estilo"] == "3d":
         lineas += ["**El estilo es 3D** (lo eligió quien lo encarga): los personajes son dibujos animados 3D, que se giran y se ven de "
                    "perfil y de espaldas. Carga también la skill `estilo-3d` (`.claude/skills/estilo-3d/SKILL.md`): dice lo que cambia "
                    "en el plan de planos y en la escena. `escena/index.html` ya lleva el estilo puesto; no lo quites.", ""]
-    elif r["estilo"] == "detallado":
-        lineas += ["**El estilo es 3D detallado** (lo eligió quien lo encarga): personas y animales con cuerpo, dedos, gestos de cara y "
-                   "movimiento de verdad. Carga también la skill `estilo-detallado` (`.claude/skills/estilo-detallado/SKILL.md`): dice "
-                   "qué personajes hay, qué saben hacer y lo que cambia en el plan de planos y en la escena. `escena/index.html` ya "
-                   "lleva el estilo puesto; no lo quites.", ""]
     elif r["estilo"] == "realista":
         lineas += ["**El estilo es 3D realista** (lo eligió quien lo encarga): personas semirrealistas en escenarios de verdad, montadas y "
                    "pintadas en Blender. Carga también la skill `estilo-realista` (`.claude/skills/estilo-realista/SKILL.md`), **antes de la "
@@ -543,6 +605,7 @@ def _carta_cambio(video: Path, cambio: str) -> str:
            "`herramientas/realista.py`: solo se vuelve a montar y a pintar el acto que toques, y los subtítulos se cambian sin pintar nada "
            "(`une`). Si te dice que el render queda pedido, apúntalo en `ESTADO.md` y acaba tu turno: se pinta y se te vuelve a llamar."]
           if formatos.reglas(e)["estilo"] == "realista" else []),
+        *["- " + x for x in _de_un_estilo_retirado(e) if x],
         "",
         "No rehagas nada que no haga falta: ni la investigación, ni los platós que no cambian, ni previas, ni las tres críticas. "
         f"Lo que el vídeo afirma tiene que seguir siendo verdad (`{rel}/investigacion.md`)"
@@ -830,7 +893,7 @@ def producir() -> int:
     _pon_voces(video)
     esperas = sin_hora = pintadas = 0
     tras_espera = False
-    nota = ""                                            # lo que se le cuenta al director al volver a llamarlo
+    nota = _al_estilo_de_hoy(video)                      # lo que se le cuenta al director al volver a llamarlo
     if cambio and not retomar:                           # un cambio nuevo: lo que quedara por pintar de otro ya no toca
         for f in (PEDIDO, PRESUPUESTO):
             (video / f).unlink(missing_ok=True)

@@ -1,0 +1,101 @@
+{
+ "leeme": "De dónde viene la forma de cada pieza rehecha para el decorado blando (kit/blandas.js) y de las nuevas del pueblo paisa (kit/pueblo.js). 'heredada': la geometría es de un objeto de «3D realista», copiada a mano aquí (de allí no se toca nada). 'desde_cero': modelada entera. Las que no están conservan su forma de siempre con el material nuevo. Lo enseña `python herramientas/aprendizaje.py origenes`.",
+ "piezas": {
+  "arbol": {
+   "como": "desde_cero",
+   "cambios": "copa de bultos unidos con hojas acolchadas; solo el redondo"
+  },
+  "arbusto": {
+   "como": "desde_cero",
+   "cambios": "un bulto con hojas acolchadas"
+  },
+  "hierba": {
+   "como": "desde_cero",
+   "cambios": "briznas gruesas y curvas"
+  },
+  "flores": {
+   "como": "desde_cero",
+   "cambios": "cinco pétalos rellenos y su botón, sobre una mata"
+  },
+  "casa": {
+   "como": "desde_cero",
+   "cambios": "tejas acolchadas, puerta en arco, cortinas; la misma planta y las mismas ventanas por semilla que la de siempre"
+  },
+  "camino": {
+   "como": "desde_cero",
+   "cambios": "dos cintas con la orilla ondulada; solo el de tierra"
+  },
+  "farola": {
+   "como": "heredada",
+   "de": "poste",
+   "fichero": "motor/taller/estudio/objetos.py",
+   "cambios": "los mismos perfiles, 1,55 veces más gruesos; cabezal redondo y amarillo"
+  },
+  "banco_calle": {
+   "como": "heredada",
+   "de": "banca",
+   "fichero": "motor/taller/estudio/objetos.py",
+   "cambios": "la misma disposición de patas, brazos y respaldo; tablones acolchados, menos y más anchos"
+  },
+  "casa_paisa": {
+   "como": "desde_cero",
+   "cambios": "junta la fachada, el tejado y el volumen; se cambia de color entera"
+  },
+  "hilera_casas": {
+   "como": "desde_cero",
+   "cambios": "varias casas paisas pegadas, con su andén"
+  },
+  "fachada_paisa": {
+   "como": "desde_cero",
+   "cambios": "zócalo, pilastras, puertas, ventanas y balcón"
+  },
+  "puerta_paisa": {
+   "como": "desde_cero",
+   "cambios": "dos hojas con tableros, montante de bolillos y talla"
+  },
+  "ventana_paisa": {
+   "como": "desde_cero",
+   "cambios": "postigos, talla y reja de bolillos"
+  },
+  "balcon_paisa": {
+   "como": "desde_cero",
+   "cambios": "baranda de bolillos y matas colgadas"
+  },
+  "tejado_paisa": {
+   "como": "desde_cero",
+   "cambios": "medias cañas de barro que se pisan, con canes de madera"
+  },
+  "iglesia_paisa": {
+   "como": "desde_cero",
+   "cambios": "dos torres con cúpula, portada en arco, rosetón y reloj; no copia ninguna de verdad"
+  },
+  "arbol_podado": {
+   "como": "desde_cero",
+   "cambios": "cinco formas recortadas, con hojas cosidas"
+  },
+  "fuente": {
+   "como": "desde_cero",
+   "cambios": "vaso de ocho lados y dos tazas; el agua se mueve"
+  },
+  "kiosco_parque": {
+   "como": "desde_cero",
+   "cambios": "templete de ocho lados con tejado de teja"
+  },
+  "matera": {
+   "como": "desde_cero",
+   "cambios": "tiesto de barro con geranios o buganvilia"
+  },
+  "farol": {
+   "como": "desde_cero",
+   "cambios": "linterna de cuatro cristales, de pie o de pared"
+  },
+  "anden": {
+   "como": "desde_cero",
+   "cambios": "losas y bordillo"
+  },
+  "jardinera": {
+   "como": "desde_cero",
+   "cambios": "seto recortado y flores en un bordillo"
+  }
+ }
+}

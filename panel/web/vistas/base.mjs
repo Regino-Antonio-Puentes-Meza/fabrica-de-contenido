@@ -29,8 +29,9 @@ export function vista(Componente) {
 export const GENERO = { F: "femenina", M: "masculina", N: "neutra" };
 export const nombreVoz = (v) => String(v || "").replace(/(^|[-\s])(\p{L})/gu, (m, a, b) => a.replace("-", " ") + b.toUpperCase());
 
-/** El botón de oír una voz: la muestra de Cartesia, que no gasta. Lo toca app.js, que oye los `data-oir` de cualquier pantalla. */
-export const Oir = ({ idioma, voz, nombre = nombreVoz(voz) }) => (voz ? html`<button type="button" class="mv-ic oir" data-oir=${voz} data-oir-idi=${idioma} aria-label=${"Oír a " + nombre}
+/** El botón de oír una voz: la muestra de Cartesia, que no gasta. Lo toca app.js, que oye los `data-oir` de cualquier pantalla. Con `de` (el id de un
+ *  muñeco) suena como él, con su tono y su velocidad; y con `vel` y `tono`, como sonaría así. */
+export const Oir = ({ idioma, voz, nombre = nombreVoz(voz), de, vel, tono }) => (voz ? html`<button type="button" class="mv-ic oir" data-oir=${voz} data-oir-idi=${idioma} data-oir-de=${de} data-oir-vel=${vel} data-oir-tono=${tono} aria-label=${"Oír a " + nombre}
   title="Oír una muestra (no gasta)">${["play", "stop"].map((i) => html`<svg class="i" aria-hidden="true"><use href=${"#i-" + i} /></svg>`)}</button>` : "");
 
 /** Los datos de una ruta GET del servidor dentro de un componente. Con `oir` (p. ej. ["videos"]) se vuelven a pedir cada

@@ -5,7 +5,7 @@
 - `src/` — el motor: `motor.js` (crearCorto, crearBanco, crearVitrina), `plato.js`, `cielo.js`, `luces.js`,
   `materiales.js`, `ayudas.js` (Pieza), `pintura.js` (23 texturas), `post.js` (tinta, lente, resplandor, tonos,
   transiciones), `camara.js`, `reparto.js`, `personaje.js`, `multitud.js`, `efectos.js` (21), `subtitulos.js`.
-- `kit/` — 153 piezas: medieval 39, actual 42, dinero 27, naturaleza 19, común 26.
+- `kit/` — 168 piezas: medieval 39, actual 42, dinero 27, naturaleza 19, pueblo paisa 15, común 26.
 - `plantilla/` — el proyecto en blanco (funciona con `snapshot .`, `check .` y `render .` directos) y `banco.mjs`.
 - `demo/` — 20 s, tres platós; fotos en `demo/fotos/`, sin tarjeta en `demo/fotos-sin-gpu/`, vídeo en `demo/renders/demo.mp4`.
 - `pruebas/` — bancos de trabajo (personajes, vitrinas del kit con sus hojas de contactos, `todo` = prueba de humo de

@@ -315,15 +315,18 @@ function Campo({ c, p, esq, ctx, cambia, error }) {
   } else if (c.tipo === "estilo") {
     ctl = html`<div class="conf-estilo" id=${id}><div class="segm acento" role="radiogroup" aria-label=${c.titulo}>${opciones.map(([k, o]) => html`
       <button type="button" role="radio" aria-checked=${v === k} class=${v === k ? "si" : ""} disabled=${!o.disponible} title=${o.falta ? `${o.lema}. ${o.falta}` : o.lema}
-        onClick=${() => cambia(c.ruta, k)}>${o.nombre}${o.disponible ? "" : html`<small>${o.falta ? "Aquí no" : "Pronto"}</small>`}</button>`)}</div>
+        onClick=${() => { cambia(c.ruta, k); if (p.aviso_estilo) cambia("aviso_estilo", ""); }}>${o.nombre}${o.disponible ? "" : html`<small>${o.falta ? "Aquí no" : "Pronto"}</small>`}</button>`)}</div>
+      ${p.aviso_estilo ? html`<p class="conf-error">${p.aviso_estilo}. Elige uno y guarda.</p>` : ""}
       <small class="faint">${(esq.catalogos.estilos?.[v] || {}).lema || ""}${(ctx?.estado().ini?.estilos?.[v]?.medido) ? ` · de media, ${Math.round(ctx.estado().ini.estilos[v].medido.minutos)} min por vídeo` : ""}</small></div>`;
   } else if (c.tipo === "principales") {
-    const lista = v || [];
-    ctl = html`<div class="conf-estilo"><div class="pj-lista" role="group" aria-label=${c.titulo}>${opciones.map(([k, o]) => html`<button type="button" class=${"pj-op" + (lista.includes(k) ? " si" : "")} aria-pressed=${lista.includes(k)} title=${o.lema || ""}
+    // un muñeco solo existe en 3D: con otro estilo se ve, pero no se elige (y el que ya lo estaba no sale, que se dice)
+    const lista = v || [], estilo = toma(p, "contenido.estilo") || "2d", fuera = (o) => !!o.solo && o.solo !== estilo, no = opciones.filter(([k, o]) => lista.includes(k) && fuera(o)).map(([, o]) => o.nombre);
+    ctl = html`<div class="conf-estilo"><div class="pj-lista" role="group" aria-label=${c.titulo}>${opciones.map(([k, o]) => html`<button type="button" class=${"pj-op" + (lista.includes(k) ? " si" : "")} aria-pressed=${lista.includes(k)} title=${fuera(o) ? "Un muñeco de la casa: solo sale en el estilo 3D" : o.lema || ""} disabled=${fuera(o) && !lista.includes(k)}
         onClick=${() => cambia(c.ruta, (l = []) => (l.includes(k) ? l.filter((x) => x !== k) : [...l, k]))}>
-        <span class="pj-cara" dangerouslySetInnerHTML=${{ __html: ctx.retrato({ ...o, id: k }) }}></span><b>${o.nombre}</b>${lista.includes(k) ? html`<span class="pj-ok" aria-hidden="true">✓</span>` : ""}</button>`)}
+        <span class="pj-cara" dangerouslySetInnerHTML=${{ __html: ctx.retrato({ ...o, id: k }) }}></span><b>${o.nombre}</b>${o.solo ? html`<small class="pj-solo">3D</small>` : ""}${lista.includes(k) ? html`<span class="pj-ok" aria-hidden="true">✓</span>` : ""}</button>`)}
       ${opciones.length ? "" : html`<p class="muted">No hay ninguno: <a href="#/personajes">crea uno en Personajes</a>.</p>`}</div>
-      ${opciones.length && !lista.length ? html`<small class="faint">Ninguno: la gente de cada vídeo sale de su idea</small>` : ""}</div>`;
+      ${opciones.length && !lista.length ? html`<small class="faint">Ninguno: los personajes de cada vídeo salen de su idea</small>` : ""}
+      ${no.length ? html`<small class="faint">${no.join(" y ")} solo ${no.length > 1 ? "salen" : "sale"} con el estilo 3D: con el de este perfil, no ${no.length > 1 ? "van" : "va"}</small>` : ""}</div>`;
   } else if (c.tipo === "varios" || c.tipo === "dias") {
     const ops = c.tipo === "dias" ? Object.entries(esq.catalogos.dias) : opciones, lista = v || [];
     ctl = html`<div class="conf-varios" role="group" aria-labelledby=${id}>${ops.map(([k, o]) => html`<label class=${"chip-elige" + (lista.includes(k) ? " si" : "")} title=${o.lema || ""}>

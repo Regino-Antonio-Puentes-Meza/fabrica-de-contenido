@@ -14,7 +14,7 @@ const { FONDOS } = await import('../src/cielo.js');
 const { NOMBRES_LUZ } = await import('../src/luces.js');
 const { PLANOS } = await import('../src/camara.js');
 
-const MUNDOS = [['medieval', 'Antiguo y medieval'], ['actual', 'Actual y tecnológico'], ['dinero', 'Dinero y finanzas'], ['naturaleza', 'Naturaleza'], ['comun', 'Común']];
+const MUNDOS = [['medieval', 'Antiguo y medieval'], ['actual', 'Actual y tecnológico'], ['dinero', 'Dinero y finanzas'], ['naturaleza', 'Naturaleza'], ['pueblo', 'Pueblo paisa'], ['comun', 'Común']];
 const corto = (v) => { const s = JSON.stringify(v); return s.length > 60 ? s.slice(0, 57) + '…' : s; };
 let md = '';
 md += `### Listas de nombres\n\n`;

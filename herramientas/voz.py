@@ -46,6 +46,9 @@ Se juntan con un hueco corto (las pausas se recortan igual que siempre) y se esc
 palabras: su `habla` es lo que va en `actores: { rey: { habla: [...] } }` del plano (motor/API.md). Sin etiquetas, todo va
 como siempre, con una sola voz. Las etiquetas se leen sin tildes ni mayúsculas: `[LUCÍA]` y `[Lucia]` son `lucia`.
 
+**El ruido de un animal** lo hace un animal, no la voz: cuando un muñeco que trae el suyo en su ficha (`ruidos`: Catalejo, Yavoy, Ocurrencio, Farándula y el bip de Guisandra) lo dice
+solo en su frase («¡Miau!», «¡Guau, guau!»), ahí suena uno grabado, sin su tono ni su velocidad y al volumen de su voz, con su palabra y su boca a tiempo. A Cartesia no se le pide ni se le paga.
+
 **El reparto del encargo** (`"voces"` en encargo.json, lo que se eligió en el panel: narrador, diálogo o diálogo con
 narrador). En un diálogo, las voces salen de ahí solas (`--voces` y `--voz` mandan sobre él) y, antes de llamar a Cartesia,
 se comprueba que **cada personaje y cada voz del reparto habla**: si no, no se graba ni se gasta nada y sale con 4 diciendo
@@ -74,6 +77,10 @@ el mismo `atempo`: estira el tiempo sin tocar el tono, y en una sola pasada desd
 apretada. Si ni así cabe, **no escribe voz.wav ni palabras.json** y sale con 3 diciendo cuántas palabras sobran: se recorta
 el guion y se vuelve a lanzar. La duración del vídeo es la de la voz más 0,35 s de cola (lo mismo que cuenta mezcla.py).
 
+**Quien tiene su manera de hablar** (los muñecos de la casa: Catalejo, Yavoy… `herramientas/munecos.py`) no va al ritmo de la casa: va a su
+velocidad, en su tono y con la pausa que hace antes de contestar, que son los mismos en todos sus vídeos. Todo eso se hace aquí, con ffmpeg, sobre lo
+que devolvió Cartesia: cambiarlo no vuelve a gastar. Al ritmo de la casa van los demás, y si el vídeo se pasa del tope, se aceleran todos lo mismo.
+
 **Y antes de grabar.** Cada voz corre lo suyo (en la primera prueba de verdad, 28-12-2026, dos voces de diálogo iban a 2,2 palabras
 por segundo, y las de la casa pasan de 3), y saberlo después de grabar es pagar dos veces. Lo que ha corrido cada voz se apunta al
 grabar (`ritmos.json`, con el catálogo de voces), y antes de llamar a Cartesia se echa la cuenta: si con esas voces el guion no cabe
@@ -93,6 +100,8 @@ import sys
 import urllib.error
 import urllib.request
 import wave
+from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -139,6 +148,7 @@ EMOCIONES = {
     "calma": ("calm", None, "neutro", None, False),
 }
 FUERTE_CADA = 8.0          # segundos entre dos expresiones fuertes, como poco
+RUIDOS_MAX = 2             # las veces que un muñeco hace su ruido en un vídeo sin que parezca una muletilla
 # Lo que no se dice con palabras, dentro de una frase: `¡No me digas! [risa]`. En los idiomas de EMOCION_IDIOMAS va a
 # Cartesia como su `[laughter]`; en los demás se quita (no se sabe si la lee en voz alta) y queda la cara.
 NO_VERBALES = {"risa": "[laughter]"}
@@ -183,15 +193,15 @@ def _pon_fonemas(palabras: list[dict], fonemas: list[list]) -> None:
 
 
 def locuta(texto: str, voz_id: str, idioma: str, emocion: str | None = None, config: dict | None = None,
-           crudo: bool = False, fonemas: bool | None = None) -> tuple[bytes, list[dict]]:
+           crudo: bool = False, fonemas: bool | None = None, modelo: str = "") -> tuple[bytes, list[dict]]:
     """El audio (PCM de 16 bits, 44,1 kHz, mono) y las palabras con su tiempo, de una sola llamada. Con `emocion` (una de
     EMOCIONES), lo que Cartesia admite de ella en ese idioma; `config` y `crudo` (el texto tal cual, con sus etiquetas) son
-    para la prueba de `voz.py emocion`."""
+    para la prueba de `voz.py emocion`. `modelo`: el de una voz fija, si no es el de la casa."""
     # los tres idiomas de la casa, como siempre (el idioma y el acento de su voz); los demás, con su `locale` si Cartesia lo
     # admite (si no, el idioma base, y el acento lo pone la voz, que es nativa de él)
     loc = (idiomas.IDIOMAS.get(idioma) or {}).get("locale") if idioma not in VOCES else None
     cfg = config if config is not None else config_de(idioma, emocion)
-    cuerpo = {"model_id": MODELO, "transcript": texto if crudo else texto_cartesia(texto, idioma), "voice": {"mode": "id", "id": voz_id},
+    cuerpo = {"model_id": modelo or MODELO, "transcript": texto if crudo else texto_cartesia(texto, idioma), "voice": {"mode": "id", "id": voz_id},
               **({"locale": loc} if loc else {"language": idioma.split("-")[0]}), "add_timestamps": True,
               **({"generation_config": cfg} if cfg else {}), **({"add_phoneme_timestamps": True} if (FONEMAS if fonemas is None else fonemas) else {}),
               "output_format": {"container": "raw", "encoding": "pcm_s16le", "sample_rate": 44100}}
@@ -244,11 +254,63 @@ def _ffmpeg(*args: object) -> None:
         sys.exit(f"ffmpeg: {r.stderr[-600:]}")
 
 
-def aprieta(cruda: Path, palabras: list[dict], salida: Path, factor: float, pausa_max: float | None) -> list[dict]:
-    """La voz a `factor` de velocidad y con las pausas recortadas; devuelve las palabras con sus tiempos nuevos."""
-    _ffmpeg("-i", cruda, "-af", f"atempo={factor:.4f}", "-ar", 44100, "-ac", 1, "-c:a", "pcm_s16le", salida)
-    pal = [{**p, "ini": p["ini"] / factor, "fin": p["fin"] / factor, "fonemas": [[s, a / factor, b / factor] for s, a, b in p.get("fonemas") or []]}
-           for p in palabras]
+_hechos: dict[tuple, bytes] = {}         # los trozos ya pasados a su velocidad: para buscar la que cabe en el tope se repite varias veces
+
+
+def _trozo(pcm: bytes, velocidad: float, tono: float) -> bytes:
+    """Un trozo de voz (PCM, 44,1 kHz, mono) a esa velocidad y en ese tono, con la duración exacta: las palabras se colocan con esa cuenta."""
+    largo = round(len(pcm) / 2 / velocidad) * 2
+    if not any(pcm) or not largo:
+        return bytes(largo)
+    k = (hashlib.sha1(pcm).digest(), round(velocidad, 4), tono)
+    if k not in _hechos:
+        r = subprocess.run(["ffmpeg", "-v", "error", "-f", "s16le", "-ar", "44100", "-ac", "1", "-i", "pipe:0", "-af", elige.filtro(velocidad, tono), "-f", "s16le", "-ar", "44100",
+                            "-ac", "1", "pipe:1"], input=pcm, capture_output=True)
+        if r.returncode:
+            sys.exit(f"ffmpeg: {r.stderr.decode('utf-8', 'replace')[-600:]}")
+        _hechos[k] = r.stdout[:largo] + bytes(max(0, largo - len(r.stdout)))
+    return _hechos[k]
+
+
+def _cada_uno_a_lo_suyo(cruda: Path, salida: Path, factor: float, suyos: list[tuple[float, float, dict]], mas: float):
+    """La voz cruda, con cada trozo a su ritmo: los `suyos` [(ini, fin, su manera de hablar)], a su velocidad (por `mas`, si hay que correr para caber), en
+    su tono y tras su pausa; lo demás, a `factor`. Deja el resultado en `salida` y devuelve cómo pasa un instante de la cruda a él, y las pausas que son
+    de alguien: [(cuándo empieza a hablar, cuántos segundos de más calla antes)]."""
+    with wave.open(str(cruda), "rb") as w:
+        sr, pcm = w.getframerate(), w.readframes(w.getnframes())
+    n, trozos, previo = len(pcm) // 2, [], 0
+    for ini, fin, m in sorted(suyos, key=lambda x: x[0]):
+        a, b = max(previo, round(ini * sr)), min(n, round(fin * sr))
+        trozos += [(previo, a, factor, 0.0, 0.0), (a, b, m.get("velocidad", 1.0) * mas, m.get("tono", 0.0), m.get("espera", 0.0))]
+        previo = max(previo, b)
+    trozos = [t for t in [*trozos, (previo, n, factor, 0.0, 0.0)] if t[1] > t[0]]
+    with ThreadPoolExecutor(6) as varios:
+        hechos = list(varios.map(lambda t: _trozo(pcm[t[0] * 2:t[1] * 2], t[2], t[3]), trozos))
+    fuera, mapa, pausas = bytearray(), [], []
+    for (a, _, velocidad, _, espera), h in zip(trozos, hechos):
+        if espera and fuera:                             # no al principio: el vídeo empieza en su primera palabra
+            fuera += bytes(round(espera * sr) * 2)
+            pausas.append((len(fuera) / 2 / sr, espera))
+        mapa.append((a / sr, len(fuera) / 2 / sr, velocidad))
+        fuera += h
+    _wav(salida, bytes(fuera), sr)
+
+    def en(x: float) -> float:
+        ini, sale, velocidad = next((m for m in reversed(mapa) if x >= m[0] - 1e-6), mapa[0])
+        return sale + (x - ini) / velocidad
+    return en, pausas
+
+
+def aprieta(cruda: Path, palabras: list[dict], salida: Path, factor: float, pausa_max: float | None,
+            suyos: list[tuple[float, float, dict]] | None = None, mas: float = 1.0) -> list[dict]:
+    """La voz a `factor` de velocidad y con las pausas recortadas; devuelve las palabras con sus tiempos nuevos. `suyos`: los trozos de quien habla a su
+    manera (`_cada_uno_a_lo_suyo`), que solo corren `mas` de lo suyo."""
+    en, propias = (lambda x: x / factor), []
+    if suyos:
+        en, propias = _cada_uno_a_lo_suyo(cruda, salida, factor, suyos, mas)
+    else:
+        _ffmpeg("-i", cruda, "-af", f"atempo={factor:.4f}", "-ar", 44100, "-ac", 1, "-c:a", "pcm_s16le", salida)
+    pal = [{**p, "ini": en(p["ini"]), "fin": en(p["fin"]), "fonemas": [[s, en(a), en(b)] for s, a, b in p.get("fonemas") or []]} for p in palabras]
     if pausa_max is not None:
         with wave.open(str(salida), "rb") as w:
             sr = w.getframerate()
@@ -272,14 +334,15 @@ def aprieta(cruda: Path, palabras: list[dict], salida: Path, factor: float, paus
             while j < n and niveles[j] < umbral:
                 j += 1
             a, b = k * paso / sr, j * paso / sr
+            deja = pausa_max + sum(e for t, e in propias if a - 0.02 <= t <= b + 0.02)      # y la que alguien hace siempre antes de contestar
             if k == 0:                                  # antes de la primera palabra: la voz empieza en el fotograma 1
                 if b > 0.05:
                     cortes.append((0.0, b - 0.03))
             elif j >= n:                                # después de la última: el vídeo acaba en su última palabra
                 if b - a > 0.2:
                     cortes.append((a + 0.15, b - a - 0.15))
-            elif b - a > pausa_max + 0.02:              # del centro: la respiración de los dos lados se queda
-                cortes.append((a + pausa_max / 2, b - a - pausa_max))
+            elif b - a > deja + 0.02:                   # del centro: la respiración de los dos lados se queda
+                cortes.append((a + deja / 2, b - a - deja))
             k = j
         fuera, previo = array.array("h"), 0
         rampa = int(sr * 0.004)                         # 4 ms de fundido a cada lado de un corte: sin chasquido
@@ -389,23 +452,27 @@ def aprende_ritmo(idioma: str, dichos: list[tuple[str, str, float]]) -> None:
     tmp.replace(idiomas.CACHE / "ritmos.json")
 
 
-def calcula(idioma: str, dichos: list[tuple[str, str]], objetivo: float) -> dict | None:
+def calcula(idioma: str, dichos: list[tuple[str, str]], objetivo: float, maneras: list[dict | None] | None = None, ruidos: float = 0.0) -> dict | None:
     """Lo que durará la voz de un guion, [(id de la voz, texto)], antes de grabarla: `casa`, los segundos al ritmo de la casa, y
     `minimo`, acelerada hasta donde se deja; `sabido`, si sale de lo medido con esas voces. None: no se sabe (una voz nueva en un
-    idioma sin ritmo de la casa)."""
-    r, segundos, sabido, palabras = _ritmos(), 0.0, True, 0
-    for voz_id, texto in dichos:
+    idioma sin ritmo de la casa). `maneras`: la de cada uno, si va a su velocidad y no a la de la casa. `ruidos`: los segundos de los que no dice la voz."""
+    r, segundos, sabido, palabras, propios, calla, de_casa = _ritmos(), 0.0, True, 0, 0.0, 0.0, 0
+    for (voz_id, texto), m in zip(dichos, maneras or [None] * len(dichos)):
         letras, n = _letras(texto), len(texto_cartesia(texto, idioma).split())
         a, b = r.get(f"{voz_id} {idioma.split('-')[0]}") or (0, 0)
         if not b and not PPS.get(idioma):
             return None
-        segundos += letras * b / a if a and b else n / NATURAL
+        s = letras * b / a if a and b else n / NATURAL
+        if m:
+            propios, calla = propios + s / m.get("velocidad", 1.0), calla + m.get("espera", 0.0)
+        else:
+            segundos, de_casa = segundos + s, de_casa + n
         sabido, palabras = sabido and b >= FIABLE_S, palabras + n
-    natural = palabras / max(0.1, segundos)
-    casa = min(ATEMPO_MAX, max(1.0, objetivo / natural))
-    huecos = (len(dichos) - 1) * HUECO_TURNO
-    return {"palabras": palabras, "natural": natural, "sabido": sabido, "casa": segundos / casa + huecos,
-            "minimo": segundos / min(ATEMPO_TOPE, casa * ACELERA_MAX) + huecos}
+    natural = palabras / max(0.1, segundos + propios)
+    casa = min(ATEMPO_MAX, max(1.0, objetivo / (de_casa / max(0.1, segundos)))) if de_casa else 1.0
+    huecos = (len(dichos) - 1) * HUECO_TURNO + calla + ruidos
+    return {"palabras": palabras, "natural": natural, "sabido": sabido, "casa": segundos / casa + propios + huecos,
+            "minimo": segundos / min(ATEMPO_TOPE, casa * ACELERA_MAX) + propios / ACELERA_MAX + huecos}
 
 
 def _arg(nombre: str, defecto: str | None = None) -> str | None:
@@ -433,6 +500,7 @@ def _voz_de(idioma: str, pedida: str | None) -> tuple[str, str]:
 
 ETIQUETA = re.compile(r"^\s*\[([^\[\]]{1,40})\]\s*(.*)$")
 HUECO_TURNO = 0.15          # segundos de silencio entre dos intervenciones (las pausas largas se recortan después, como siempre)
+HUECO_RUIDO = 0.07          # y entre el ruido que hace alguien y lo que dice: es la misma intervención
 
 
 def _etiqueta(linea: str) -> tuple[str, str | None, str] | None:
@@ -583,10 +651,10 @@ def asigna_voces(idioma: str, personajes: list[str], pedidas: dict[str, str], pr
     return {p: (x["voz"], x["id"]) for p, x in elige.reparte(idioma, personajes, quien, pedidas, previas, grupo)["voces"].items()}
 
 
-def _hecho(turno: dict, n: int, voz_id: str, idioma: str, carpeta: Path) -> tuple[str, dict | None]:
+def _hecho(turno: dict, n: int, voz_id: str, idioma: str, carpeta: Path, modelo: str = "") -> tuple[str, dict | None]:
     """La clave de una intervención (lo que se le pide a Cartesia) y su ficha, si ya está grabada así."""
     # la emoción cuenta solo si cambia lo que se pide (así, una intervención de antes sin emoción no se vuelve a pedir)
-    cfg = config_de(idioma, turno.get("emocion"))
+    cfg = {**config_de(idioma, turno.get("emocion")), **({"modelo": modelo} if modelo and modelo != MODELO else {})}
     clave = hashlib.sha1(f"{idioma}|{voz_id}|{texto_cartesia(turno['texto'], idioma)}{'|' + json.dumps(cfg, sort_keys=True) if cfg else ''}"
                          .encode("utf-8")).hexdigest()
     wav, ficha = carpeta / f"{n:02d}.wav", carpeta / f"{n:02d}.json"
@@ -594,21 +662,70 @@ def _hecho(turno: dict, n: int, voz_id: str, idioma: str, carpeta: Path) -> tupl
     return clave, hecho if hecho.get("clave") == clave else None
 
 
+def parte(turnos: list[dict], ruidos: dict[str, list[dict]]) -> list[dict]:
+    """Las intervenciones, partidas donde un muñeco hace su ruido ({personaje: los de su ficha}): cada trozo se graba, o suena, aparte. Las demás, tal cual."""
+    partes = []
+    for t in turnos:
+        trozos = elige.por_ruidos(t["texto"], ruidos.get(t["personaje"]))
+        partes += [t] if len(trozos) == 1 and not trozos[0][1] else [{**t, "texto": x, "sigue": k > 0, **({"ruido": r} if r else {})} for k, (x, r) in enumerate(trozos)]
+    return partes
+
+
+def junta(turnos: list[dict], partes: list[dict]) -> None:
+    """A cada intervención partida, de qué palabra a qué palabra va: para lo demás sigue siendo una."""
+    quedan = iter(turnos)
+    for p in partes:
+        if not p.get("sigue"):
+            t = next(quedan)
+            t["desde"] = p["desde"]
+        t["hasta"] = p["hasta"]
+
+
+def avisos_ruidos(partes: list[dict]) -> list[str]:
+    """Quién hace su ruido a cada paso: es para cuando la escena lo pide (el dueño, 31-12-2026). Avisa, y graba."""
+    veces = Counter(t["personaje"] for antes, t in zip([{}, *partes], partes) if t.get("ruido") and not (antes.get("ruido") and t.get("sigue")))      # «¡Guau, guau!» es una
+    return [f"{p} hace su ruido {n} veces: no es una muletilla, va solo donde la escena lo pide" for p, n in veces.items() if n > RUIDOS_MAX]
+
+
+def _fuerza(pcm: bytes) -> float:
+    """Lo fuerte que suena un trozo mientras suena (las pausas no cuentan)."""
+    x = array.array("h", pcm)
+    e = [sum(v * v for v in x[k:k + 882:4]) / 221 for k in range(0, len(x) - 881, 882)]
+    alto = [v for v in e if v > max(e) * 0.01]
+    return math.sqrt(sum(alto) / len(alto)) if alto else 0.0
+
+
+def _suena(ruido: dict, palabra: str, fuerza: float) -> tuple[bytes, list[dict]]:
+    """Un ruido, como si lo hubiera dicho la voz: su audio, `db` por debajo de la `fuerza` de quien lo hace, y su palabra con la boca a tiempo."""
+    r = subprocess.run(["ffmpeg", "-v", "error", "-i", str(elige.RUIDOS / ruido["suena"]), "-ac", "1", "-ar", "44100", "-f", "s16le", "pipe:1"], capture_output=True, stdin=subprocess.DEVNULL)
+    if r.returncode or not r.stdout:
+        sys.exit(f"ffmpeg no pudo con {ruido['suena']}: {r.stderr.decode('utf-8', 'replace')[-300:]}")
+    x = array.array("h", r.stdout)
+    sube = fuerza * 10 ** (ruido.get("db", 0) / 20) / (_fuerza(r.stdout) or 1) if fuerza else 1.0
+    sube = min(sube, 31000 / max(1, max(x), -min(x)))
+    dura = len(x) / 44100
+    return array.array("h", (round(v * sube) for v in x)).tobytes(), [{"texto": palabra, "ini": 0.0, "fin": dura, "fonemas": [[s, a, min(b, dura)] for s, a, b in ruido.get("boca") or []]}]
+
+
 def ensambla(turnos: list[dict], voces: dict[str, tuple[str, str]], idioma: str, dvoz: Path, rehacer: bool,
-             acentos: dict[str, str] | None = None) -> tuple[bytes, list[dict], int]:
-    """Una llamada a Cartesia por intervención (la que no cambió sale de voz/turnos/), todas unidas. `acentos`: el de quien no habla con el del vídeo. Devuelve el audio, las
-    palabras con su tiempo (y en `turnos`, de qué palabra a qué palabra va cada una: `desde`, `hasta`) y cuántas llamadas hizo."""
+             acentos: dict[str, str] | None = None, modelos: dict[str, str] | None = None) -> tuple[bytes, list[dict], int]:
+    """Una llamada a Cartesia por intervención (la que no cambió sale de voz/turnos/), todas unidas; lo que es un ruido (`parte`) no se pide. `acentos`: el de quien no habla con el del vídeo;
+    `modelos`: el de quien tiene su voz fija. Devuelve el audio, las palabras con su tiempo (y en `turnos`, de qué palabra a qué palabra va cada una,
+    `desde` y `hasta`, y su trozo del audio, `crudo`) y cuántas llamadas hizo."""
     carpeta = dvoz / "turnos"
     carpeta.mkdir(exist_ok=True)
     hueco = bytes(int(44100 * HUECO_TURNO) * 2)
-    pcm_total, palabras, t0, llamadas = b"", [], 0.0, 0
+    pcm_total, palabras, t0, llamadas, grabado = b"", [], 0.0, 0, []
     for n, t in enumerate(turnos):
+        if t.get("ruido"):
+            grabado.append((b"", []))
+            continue
         _, voz_id = voces[t["personaje"]]
         wav, ficha = carpeta / f"{n:02d}.wav", carpeta / f"{n:02d}.json"
-        suyo = (acentos or {}).get(t["personaje"], idioma)
-        clave, hecho = _hecho(t, n, voz_id, suyo, carpeta)
+        suyo, modelo = (acentos or {}).get(t["personaje"], idioma), (modelos or {}).get(t["personaje"], "")
+        clave, hecho = _hecho(t, n, voz_id, suyo, carpeta, modelo)
         if rehacer or not hecho:
-            pcm, pal = locuta(t["texto"], voz_id, suyo, t.get("emocion"))
+            pcm, pal = locuta(t["texto"], voz_id, suyo, t.get("emocion"), **({"modelo": modelo} if modelo and modelo != MODELO else {}))
             _wav(wav, pcm)
             ficha.write_text(json.dumps({"clave": clave, "palabras": pal}, ensure_ascii=False), encoding="utf-8")
             llamadas += 1
@@ -616,14 +733,20 @@ def ensambla(turnos: list[dict], voces: dict[str, tuple[str, str]], idioma: str,
             pal = hecho["palabras"]
         with wave.open(str(wav), "rb") as w:
             pcm = w.readframes(w.getnframes())
+        grabado.append((pcm, pal))
+    for n, (t, (pcm, pal)) in enumerate(zip(turnos, grabado)):
+        if t.get("ruido"):                            # tan fuerte como habla quien lo hace; si no dice nada más, como los demás
+            suyo = b"".join(x for y, (x, _) in zip(turnos, grabado) if y["personaje"] == t["personaje"])
+            pcm, pal = _suena(t["ruido"], t["texto"], _fuerza(suyo or b"".join(x for x, _ in grabado)))
         if n:
-            pcm_total += hueco
-            t0 += HUECO_TURNO
+            pcm_total += bytes(int(44100 * HUECO_RUIDO) * 2) if t.get("sigue") else hueco
+            t0 += HUECO_RUIDO if t.get("sigue") else HUECO_TURNO
         t["desde"] = len(palabras)
         palabras += [{**p, "ini": p["ini"] + t0, "fin": p["fin"] + t0, **({"fonemas": [[s, a + t0, b + t0] for s, a, b in p["fonemas"]]} if p.get("fonemas") else {})}
                      for p in pal]
         t["hasta"] = len(palabras) - 1
         pcm_total += pcm
+        t["crudo"] = [t0, t0 + len(pcm) / 2 / 44100]
         t0 += len(pcm) / 2 / 44100
     for viejo in carpeta.glob("*"):                 # intervenciones de un guion anterior que ya no existen
         if viejo.stem.isdigit() and int(viejo.stem) >= len(turnos):
@@ -638,6 +761,7 @@ def escribe_turnos(dvoz: Path, turnos: list[dict], voces: dict[str, tuple[str, s
     porque = lambda p: {k: v for k, v in ((reparto or {}).get(p) or {}).items() if k in ("genero", "por", "motivo") and v}      # noqa: E731
     habla: dict[str, list] = {}
     for t in turnos:
+        t.pop("crudo", None)                          # de trabajo: dónde estaba en lo que devolvió Cartesia
         t["ini"], t["fin"] = final[t["desde"]]["ini"], final[t["hasta"]]["fin"]
         t["habla"] = [f"p{t['desde']}", f"p{t['hasta']}f"]
         habla.setdefault(t["personaje"], []).append(t["habla"])
@@ -798,18 +922,22 @@ def main() -> None:
             sys.exit(4 if falta else 5)
     objetivo = float(_arg("--pps", str(ficha.get("pps_objetivo") or PPS.get(idioma) or 0)))
     tope, rehacer = _tope(video), "--rehacer" in sys.argv
-    acentos = {p: x["acento"] for p, x in reparto.items() if x.get("acento")}
+    acentos, modelos = [{p: x[k] for p, x in reparto.items() if x.get(k)} for k in ("acento", "modelo")]
+    maneras = {p: {k: x[k] for k in ("velocidad", "tono", "espera") if k in x} for p, x in reparto.items() if x.get("velocidad")}      # quien habla a su manera
+    partes = parte(turnos, {p: x["ruidos"] for p, x in reparto.items() if x.get("ruidos")})      # las intervenciones y, aparte, los ruidos de verdad
+    dicen = [(n, t) for n, t in enumerate(partes) if not t.get("ruido")]
     if turnos:
         nombre, voz_id = " + ".join(f"{p}: {n}" for p, (n, _) in voces.items()), "dialogo"
-        texto, dichos = " ".join(t["texto"] for t in turnos), [(voces[t["personaje"]][1], t["texto"]) for t in turnos]
-        pedidas = [n for n, t in enumerate(turnos) if rehacer or not _hecho(t, n, voces[t["personaje"]][1], acentos.get(t["personaje"], idioma), dvoz / "turnos")[1]]
+        texto, dichos = " ".join(t["texto"] for _, t in dicen), [(voces[t["personaje"]][1], t["texto"]) for _, t in dicen]
+        pedidas = [k for k, (n, t) in enumerate(dicen) if rehacer or not _hecho(t, n, voces[t["personaje"]][1], acentos.get(t["personaje"], idioma), dvoz / "turnos", modelos.get(t["personaje"], ""))[1]]
         pedir = bool(pedidas)
     else:
         nombre, voz_id = _voz_de(idioma, (_arg("--voz") or "").split(",")[0].strip() or ficha.get("voz_id"))   # con varias, la primera
         texto = " ".join(linea.strip() for linea in crudo.splitlines() if linea.strip())
         dichos, pedidas = [(voz_id, texto)], []
         pedir = rehacer or not cruda.exists() or not crudas.exists() or ficha.get("voz_id") != voz_id or ficha.get("texto") != texto
-    cuenta = calcula(idioma, dichos, objetivo)
+    cuenta = calcula(idioma, dichos, objetivo, [maneras.get(t["personaje"]) for _, t in dicen] if maneras else None,
+                     sum(max((b for _, _, b in t["ruido"].get("boca") or []), default=1.0) + HUECO_TURNO for t in partes if t.get("ruido")))
     if "--solo-reparto" in sys.argv:
         for p, x in reparto.items():
             print(f"{p}: «{x['voz']}» · {x['motivo']}")
@@ -830,7 +958,8 @@ def main() -> None:
         print(f"  ⚠ {dice}. Es una cuenta aproximada: se graba.")
     dvoz.mkdir(exist_ok=True)
     if turnos:
-        pcm, palabras, _ = ensambla(turnos, voces, idioma, dvoz, rehacer, acentos)
+        pcm, palabras, _ = ensambla(partes, voces, idioma, dvoz, rehacer, acentos, modelos)
+        junta(turnos, partes)
         _wav(cruda, pcm)
         crudas.write_text(json.dumps(palabras, ensure_ascii=False, indent=1), encoding="utf-8")
     elif pedir:
@@ -842,13 +971,19 @@ def main() -> None:
     pausa = float(_arg("--pausa-max", str(ficha.get("pausa_max") if ficha.get("pausa_max") is not None else 0.18)))
     # primero las pausas (suben solas el ritmo) y después el atempo que falte, hasta ATEMPO_MAX
     salida = dvoz / "voz.wav"
-    sin_pausas = aprieta(cruda, palabras, salida, 1.0, pausa)
-    if pedidas:
-        aprende_ritmo(idioma, [(*dichos[n], sin_pausas[t["hasta"]]["fin"] - sin_pausas[t["desde"]]["ini"]) for n, t in enumerate(turnos) if n in pedidas])
+    # cada uno a su manera; un ruido, tal como se grabó, y lo que calla alguien antes de contestar, una vez por intervención
+    suyos = [(*t["crudo"], {**(m if not t.get("ruido") else {"velocidad": 1.0, "tono": 0.0}), "espera": 0.0 if t.get("sigue") else m.get("espera", 0.0)})
+             for t in partes if (m := maneras.get(t["personaje"], {})) or t.get("ruido")]
+    sin_pausas = aprieta(cruda, palabras, salida, 1.0, pausa, suyos)
+    dura = lambda t: sin_pausas[t["hasta"]]["fin"] - sin_pausas[t["desde"]]["ini"]      # noqa: E731
+    if pedidas:                             # el ritmo que se aprende es el de la voz, no el de quien la lleva a su manera
+        aprende_ritmo(idioma, [(*dichos[k], dura(t) * maneras.get(t["personaje"], {}).get("velocidad", 1.0)) for k, (_, t) in enumerate(dicen) if k in pedidas])
     elif pedir:
         aprende_ritmo(idioma, [(voz_id, texto, sin_pausas[-1]["fin"] - sin_pausas[0]["ini"])])
-    factor = round(min(ATEMPO_MAX, max(1.0, objetivo / _pps(sin_pausas))), 3)
-    final = aprieta(cruda, palabras, salida, factor, pausa)
+    de_casa = [t for _, t in dicen if t["personaje"] not in maneras]
+    ritmo = _pps(sin_pausas) if not suyos else sum(t["hasta"] - t["desde"] + 1 for t in de_casa) / max(0.1, sum(dura(t) for t in de_casa)) if de_casa else 0
+    factor = round(min(ATEMPO_MAX, max(1.0, objetivo / ritmo)), 3) if ritmo else 1.0
+    final = aprieta(cruda, palabras, salida, factor, pausa, suyos)
     # El tope del vídeo. Las pausas ya recortadas no encogen con el atempo, así que la cuenta no es exacta a la primera: se
     # prueba, se mide y se corrige, apuntando 0,1 s por debajo.
     casa, dura_casa, cabe = factor, final[-1]["fin"], True
@@ -858,7 +993,7 @@ def main() -> None:
             if factor > casa * ACELERA_MAX + 0.0005 or factor > ATEMPO_TOPE:
                 cabe = False
                 break
-            final = aprieta(cruda, palabras, salida, factor, pausa)
+            final = aprieta(cruda, palabras, salida, factor, pausa, suyos, factor / casa)
             if final[-1]["fin"] + COLA <= tope:
                 break
         else:
@@ -872,7 +1007,7 @@ def main() -> None:
         ficha |= {"tope": tope, "atempo_casa": casa, "acelerada": round(factor / casa, 3), "cabe": cabe}
     if not cabe:
         # No cabe ni acelerada: la voz larga se queda para oírla, pero sin voz.wav ni palabras.json no se pasa la puerta 3.
-        larga = aprieta(cruda, palabras, dvoz / "voz-larga.wav", casa, pausa)
+        larga = aprieta(cruda, palabras, dvoz / "voz-larga.wav", casa, pausa, suyos)
         (dvoz / "palabras-larga.json").write_text(json.dumps(larga, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
         salida.unlink(missing_ok=True)
         (dvoz / "palabras.json").unlink(missing_ok=True)
@@ -890,7 +1025,7 @@ def main() -> None:
     pon_suena(salida, final)
     (dvoz / "palabras.json").write_text(json.dumps(final, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     habla = escribe_turnos(dvoz, turnos, voces, final, reparto) if turnos else {}
-    for a in avisos_emociones(turnos, final) if turnos else []:
+    for a in avisos_emociones(turnos, final) + avisos_ruidos(partes) if turnos else []:
         print(f"  ⚠ {a}")
     if not turnos:
         (dvoz / "turnos.json").unlink(missing_ok=True)
@@ -899,7 +1034,7 @@ def main() -> None:
     ficha_ruta.write_text(json.dumps(ficha, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     for resto in ("voz-larga.wav", "palabras-larga.json"):
         (dvoz / resto).unlink(missing_ok=True)
-    aviso = "" if ficha["pps"] >= objetivo - 0.15 else f"  ⚠ no llega a {objetivo} ni a x{ATEMPO_MAX}: acorta frases o cambia de voz"
+    aviso = "" if (ritmo * factor if suyos else ficha["pps"]) >= objetivo - 0.15 or not ritmo else f"  ⚠ no llega a {objetivo} ni a x{ATEMPO_MAX}: acorta frases o cambia de voz"
     if factor > casa:
         aviso += (f"\n  la voz se pasaba ({dura_casa + COLA:.1f} s de vídeo, tope {tope:g}): acelerada un "
                   f"{(factor / casa - 1) * 100:.1f} % más, sin cambiar el tono. Con unas "
@@ -908,7 +1043,9 @@ def main() -> None:
     print(f"{video.name}: voz {nombre}{' (pedida a Cartesia)' if pedir else ''} · {len(final)} palabras · "
           f"{natural:.2f} pal/s natural → x{factor} → {ficha['pps']} pal/s · dura {ficha['duracion']:.2f} s{en_video}{aviso}")
     for p, tramos in habla.items():
-        print(f"  {p} («{voces[p][0]}», {reparto[p]['motivo']}): habla: {json.dumps(tramos)}")
+        m = maneras.get(p)
+        a_su = f"; a su velocidad (×{m['velocidad']:g}) y en su tono ({m.get('tono', 0):+g} semitonos)" if m else ""
+        print(f"  {p} («{voces[p][0]}», {reparto[p]['motivo']}{a_su}): habla: {json.dumps(tramos)}")
 
 
 if __name__ == "__main__":

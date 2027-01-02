@@ -23,6 +23,16 @@ pantalla [Aprendizaje](#/aprendizaje).
   usa. Puedes retirar cualquiera, o volver a proponerla.
 - Una lección nunca pasa por encima de las reglas de la casa ni de la verdad de los hechos: el director lo sabe.
 
+## De dónde sale cada pieza del decorado 3D
+
+Las casas, los árboles y los objetos del **3D** tienen apuntado su origen. Se ve en la pantalla, debajo de la biblioteca:
+
+- **Modelada desde cero** para el estilo nuevo.
+- **Con la forma de «3D realista»**: se copió la silueta de un objeto de allí y se le puso el material de aquí. Dice de cuál. Allí no cambia nada.
+- **La de siempre, con el material nuevo**: la misma forma, con los cantos más redondos.
+
+Las piezas hechas para un vídeo entran en la lista cuando guardas su [escenario](#/escenarios).
+
 ## Las escenas de 3D realista
 
 Las escenas que se montan en Blender tienen su propia memoria, y se ve al final de la pantalla cuando hay alguna:

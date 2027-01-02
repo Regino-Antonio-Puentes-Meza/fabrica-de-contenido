@@ -1,9 +1,10 @@
 // Cielo (degradado, sol o luna, estrellas), nubes de dibujos y fondos baratos por capas (montañas, colinas, ciudad,
-// muralla, bosque, pueblo, dunas). Nada de esto lleva tinta: va en la capa SIN_TINTA.
+// muralla, bosque, pueblo, dunas, cafetal). Nada de esto lleva tinta: va en la capa SIN_TINTA.
 import * as THREE from './tres.js';
 import { CAPA } from './materiales.js';
 import { texturaPropia } from './pintura.js';
 import { azar, tono, mezclaColor, rad, rgba } from './util.js';
+import { blando, decorado } from './decorado.js';
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Bóveda
@@ -135,10 +136,30 @@ const PINTORES = {
     if (p.nieve !== false) { g.fillStyle = p.color2 || '#f4f7ff'; for (let x = 0; x < w; x += 2) { const yy = y(x), lim = h * 0.3; if (yy < lim) g.fillRect(x, yy, 2, Math.min((lim - yy) * 0.7, 26) + (Math.sin(x * 0.21) + 1) * 4); } }
   },
   colinas(g, w, h, r, p) {
+    if (blando()) {                                        // tres paños, cada uno más claro cuanto más lejos, con su pespunte
+      for (let k = 0; k < 3; k++) {
+        const f = perfil(r, w, h * (0.58 + k * 0.15), h * (0.34 - k * 0.06), (p.picos ?? 2) + k, 0), c = mezclaColor(tono(p.color, 0.96 + k * 0.05), '#dff0c0', 0.30 - k * 0.15);
+        g.fillStyle = c; g.beginPath(); g.moveTo(0, h); for (let x = 0; x <= w; x += 4) g.lineTo(x, f(x)); g.lineTo(w, h); g.fill();
+        if (p.pespunte) { g.strokeStyle = rgba('#fff6d8', 0.75); g.lineWidth = 3; g.lineCap = 'round'; g.setLineDash([11, 10]); g.beginPath(); for (let x = 0; x <= w; x += 4) x ? g.lineTo(x, f(x) + 11) : g.moveTo(x, f(x) + 11); g.stroke(); g.setLineDash([]); }
+      }
+      return;
+    }
     const f = perfil(r, w, h * 0.7, h * 0.42, p.picos ?? 2, 0.3);
     g.fillStyle = p.color; g.beginPath(); g.moveTo(0, h); for (let x = 0; x <= w; x += 4) g.lineTo(x, f(x)); g.lineTo(w, h); g.fill();
     g.fillStyle = rgba(tono(p.color, 1.14), 0.8); g.beginPath(); g.moveTo(0, h); for (let x = 0; x <= w; x += 4) g.lineTo(x, f(x) + 14 + (h - f(x)) * 0.5); g.lineTo(w, h); g.fill();
     if (p.arboles !== false) for (let i = 0; i < 46; i++) { const x = r() * w, yy = f(x) + r.entre(2, (h - f(x)) * 0.5), s = r.entre(7, 15); g.fillStyle = tono(p.color2 || tono(p.color, 0.66), r.entre(0.85, 1.1)); g.beginPath(); g.arc(x, yy - s * 0.6, s, 0, 7); g.fill(); }
+  },
+  cafetal(g, w, h, r, p) {                                   // montañas verdes, una detrás de otra, con sus cafetales en surcos y alguna casita
+    for (let k = 0; k < 4; k++) {
+      const f = perfil(r, w, h * (0.46 + k * 0.16), h * (0.42 - k * 0.05), 2 + k, 0.45), c = mezclaColor(tono(p.color, 1.04 - k * 0.05), '#a9cfd6', [0.40, 0.20, 0.07, 0][k]);
+      const silueta = () => { g.beginPath(); g.moveTo(0, h); for (let x = 0; x <= w; x += 4) g.lineTo(x, f(x)); g.lineTo(w, h); g.closePath(); };
+      g.fillStyle = c; silueta(); g.fill(); g.save(); silueta(); g.clip();
+      for (let i = 0; i < 9; i++) { const x = r() * w, a = r.entre(90, 220), y = f(x); for (const dx of [0, -w, w]) { const q = g.createRadialGradient(x + dx, y + a * 0.5, 0, x + dx, y + a * 0.5, a); q.addColorStop(0, rgba(i % 2 ? tono(c, 0.86) : mezclaColor(c, '#e4f08a', 0.3), 0.6)); q.addColorStop(1, rgba(c, 0)); g.fillStyle = q; g.fillRect(x + dx - a, y - a, a * 2, a * 3); } }
+      if (k) for (let y = 16; y < h * 0.5; y += 13 + k * 3) for (let x = (y % 2) * 6; x < w; x += 13 + k * 3) { if (Math.sin(x * 0.0123 + k) + Math.sin((y * 6.283) / 150 + k * 2) < 0.1) continue; g.fillStyle = rgba(tono(c, 0.74), 0.85); g.beginPath(); g.arc(x, f(x) + y, 3.4 + k * 0.9, 0, 7); g.fill(); }
+      if (k === 1 || k === 2) for (let i = 0; i < 5; i++) { const x = (i + r.entre(0.2, 0.8)) * (w / 5), y = f(x) + r.entre(24, 60); g.fillStyle = '#fbf0dc'; g.fillRect(x, y, 26, 15); g.fillStyle = p.color2 || '#c9603a'; g.beginPath(); g.moveTo(x - 5, y + 1); g.lineTo(x + 5, y - 10); g.lineTo(x + 21, y - 10); g.lineTo(x + 31, y + 1); g.fill(); g.fillStyle = '#d4432f'; g.fillRect(x + 11, y + 5, 5, 10); }
+      g.restore();
+      if (p.pespunte && k) { g.strokeStyle = rgba('#fff6d8', 0.6); g.lineWidth = 2.6; g.lineCap = 'round'; g.setLineDash([11, 10]); g.beginPath(); for (let x = 0; x <= w; x += 4) x ? g.lineTo(x, f(x) + 9) : g.moveTo(x, f(x) + 9); g.stroke(); g.setLineDash([]); }
+    }
   },
   bosque(g, w, h, r, p) {
     g.fillStyle = p.color; g.fillRect(0, h * 0.62, w, h);
@@ -201,7 +222,7 @@ const PINTORES = {
   },
 };
 export const FONDOS = Object.keys(PINTORES);
-const COLOR_FONDO = { montanas: '#7f93c9', colinas: '#6fae52', bosque: '#3f8a4a', ciudad: '#56618f', muralla: '#b9b3a6', pueblo: '#e6d3b0', dunas: '#e2bd7a' };
+const COLOR_FONDO = { montanas: '#7f93c9', colinas: '#6fae52', bosque: '#3f8a4a', ciudad: '#56618f', muralla: '#b9b3a6', pueblo: '#e6d3b0', dunas: '#e2bd7a', cafetal: '#4f9a48' };
 
 const MAT_FONDO_V = /* glsl */ `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1.0 ); }`;
 const MAT_FONDO_F = /* glsl */ `
@@ -218,7 +239,7 @@ const MAT_FONDO_F = /* glsl */ `
 
 /**
  * Un fondo: una banda pintada sobre un cilindro alrededor del plató.
- *   tipo        'montanas' | 'colinas' | 'bosque' | 'ciudad' | 'muralla' | 'pueblo' | 'dunas'
+ *   tipo        'montanas' | 'colinas' | 'bosque' | 'ciudad' | 'muralla' | 'pueblo' | 'dunas' | 'cafetal'
  *   distancia   radio en metros (más lejos = menos paralaje);  alto = altura de la banda;  base = y de su borde inferior
  *   color, color2, semilla, repite (veces que se repite el dibujo en la vuelta), bruma (0..1, cuánto se funde con el horizonte)
  *   luces       ventanas encendidas que brillan (ciudad, pueblo); encendidas = proporción
@@ -227,6 +248,7 @@ export function crearFondo(o = {}) {
   const p = { tipo: 'colinas', distancia: 260, alto: 60, base: -1, semilla: 1, repite: 2, luces: false, ...o };
   if (!PINTORES[p.tipo]) throw new Error(`fondo desconocido: «${p.tipo}». Los que hay: ${FONDOS.join(', ')}`);
   p.color = p.color || COLOR_FONDO[p.tipo];
+  if (blando() && (p.tipo === 'colinas' || p.tipo === 'cafetal')) { p.blando = true; p.pespunte = decorado() === 'fieltro'; }      // entra en la clave de la textura
   const { distancia, alto, base, repite, bruma, ...pinta } = p;
   const t = texturaPropia('fondo:' + JSON.stringify(pinta), [1, 1], [2048, 512], (g, w, h, r) => { g.clearRect(0, 0, w, h); PINTORES[p.tipo](g, w, h, r, p); }, p.semilla);
   t.wrapT = THREE.ClampToEdgeWrapping; t.generateMipmaps = true;

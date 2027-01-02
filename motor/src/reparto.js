@@ -156,7 +156,7 @@ export function evaluarActor(f, t, ctx) {
     // en 3D: `mira` en grados (0 de frente, 90 de perfil hacia la derecha, 180 de espaldas) y hacia dónde anda
     giro: typeof f.mira === 'number' ? f.mira : null, giroDe: null, tGiro: -99, dirAnda: null,
   };
-  // un cuerpo de verdad (estilo «3D detallado», movimiento.js): pasos con distancia, posturas, saltos con impulso y manos que cogen
+  // un cuerpo de verdad (`cuerpo: true` en el actor; movimiento.js), el de los personajes 3D nuevos (docs/PLAN-PERSONAJES.md): pasos con distancia, posturas, saltos con impulso y manos que cogen
   const cu = actor.cuerpo === true, postura0 = f.postura || (f.agachado ? 'cuclillas' : 'pie'), c = { postura: { de: postura0, a: postura0, dt: 99, asiento: f.asiento }, marcha: null, salta: null, mano3: null, puestos: {} };
   if (cu) for (const a of f.acciones) if (a.coge && a.de && !(a.coge in c.puestos)) c.puestos[a.coge] = a.de;      // lo que va a coger, en su sitio desde el principio
   const cambiaPostura = (a, dt, x) => { if (!POSTURAS[a]) throw new Error(`postura desconocida: «${a}» (pie, cuclillas, sentado, suelo, rodillas, tumbado, bocabajo)`); if (a !== c.postura.a) c.postura = { asiento: c.postura.asiento, ...x, de: c.postura.a, a, dt }; };
@@ -237,7 +237,7 @@ export function evaluarActor(f, t, ctx) {
     salto: s.salto, estiraX: s.estiraX, estiraY: s.estiraY, rotZ: s.rotZ, t, anda: s.andando, paso: 0, inclinacion: s.inclina, ladoFinal: s.lado,
     giro: s.giro === null ? null : s.giroDe === null ? s.giro : mezcla(s.giroDe, s.giro, CURVAS.suave(limita((t - s.tGiro) / 0.3))),
     dirAnda: s.andando > 0 ? s.dirAnda : null,
-    expresionDe: s.expDe || null, expK: CURVAS.suave(limita((t - s.tExp) / 0.25)),      // el 3D detallado pasa de una cara a otra
+    expresionDe: s.expDe || null, expK: CURVAS.suave(limita((t - s.tExp) / 0.25)),      // un cuerpo de verdad pasa de una cara a otra
   };
   if (cu) {
     Object.assign(e, c, { dirMira: s.dirMira || null, giroDt: t - s.tGiro, agachado: 0 });
@@ -266,7 +266,7 @@ export function evaluarActor(f, t, ctx) {
   // hablar
   const b = ctx.boca ? ctx.boca(t) : undefined;
   e.boca = b ? b.abre : 0; e.labios = b || null;
-  let habla = b === undefined ? f.habla : null;                // a golpes, mientras suena una palabra: un animal sin voz, o `labios: 'antes'`
+  let habla = b === undefined ? f.habla : null;                // a golpes, mientras suena una palabra: `labios: 'antes'`
   if (habla === true) habla = [[ctx.t0, ctx.t1 ?? 1e9]];
   if (habla && habla.length) for (const [a, b] of habla) if (t >= a && t <= b) {
     const w = ctx.palabraEn ? ctx.palabraEn(t) : true;

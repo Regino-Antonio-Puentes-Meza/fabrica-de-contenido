@@ -1,0 +1,27 @@
+{
+ "nombre": "La plaza de fieltro",
+ "categorias": [
+  "urbano",
+  "naturaleza"
+ ],
+ "nota": "Un camino entre dos casas, con banco, farola y buzón; en el centro cabe un grupo de cinco.",
+ "decorado": "fieltro",
+ "luz": "dia",
+ "interior": false,
+ "plato": "platos/plaza.js",
+ "piezas": {
+  "arbol": 2,
+  "casa": 2,
+  "arbusto": 1,
+  "banco_calle": 1,
+  "buzon": 1,
+  "camino": 1,
+  "farola": 1,
+  "flores": 1,
+  "hierba": 1,
+  "valla": 1
+ },
+ "piezas_propias": [],
+ "origen": {},
+ "creado": "2027-01-01T00:00:00"
+}

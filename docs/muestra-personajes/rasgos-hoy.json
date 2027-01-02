@@ -1,0 +1,4 @@
+[
+  {"nombre": "El programador", "de": "Los de hoy, en 2D", "especie": "adulto", "color": "#ffffff", "color2": "#1f8fff", "emblema": ["blanco_entero", "gafas"], "prenda": "camiseta", "pelo": "pelo_corto", "ojos": "punto", "borde": "tinta", "acabado": "2d", "cabeza": ["redonda", 2.6]},
+  {"nombre": "El rey", "de": "Los de hoy, en 2D", "especie": "adulto", "color": "#ffffff", "color2": "#7a1fa0", "emblema": ["blanco_entero", "corona"], "prenda": "tunica", "pelo": "barba_blanca", "ojos": "punto", "borde": "tinta", "acabado": "2d", "cabeza": ["redonda", 2.6]}
+]

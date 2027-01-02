@@ -71,7 +71,14 @@ def png(ancho: int, alto: int, mas: bytes = b"") -> bytes:
 def donde_queda(*que: bytes) -> list[str]:
     """Los ficheros de toda la instalación de prueba que llevan dentro alguno de esos bytes, tal cual o en base64."""
     busca = [x for q in que for x in (q, *(base64.b64encode(b"." * i + q)[4:-4] for i in range(3)))]
-    return [str(p.relative_to(T)) for p in T.rglob("*") if p.is_file() and any(b in p.read_bytes() for b in busca)]
+
+    def lleva(p: Path) -> bool:
+        try:
+            d = p.read_bytes()                                 # de una vez: leído a trozos, uno que se borra a medias parecería limpio
+        except FileNotFoundError:                              # el panel sigue vivo y quita sus temporales (blender.espera-…): lo que ya no está no guarda la foto
+            return False
+        return any(b in d for b in busca)
+    return [str(p.relative_to(T)) for p in T.rglob("*") if p.is_file() and lleva(p)]
 
 
 panel = None

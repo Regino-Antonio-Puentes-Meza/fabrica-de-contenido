@@ -338,7 +338,23 @@ function busto(c = {}) {
   return `<svg viewBox="0 0 64 64" aria-hidden="true">${detras}<path d="M8 64c1-11 10-15 24-15s23 4 24 15z" fill="${ropa}"/><path d="M27 40h10v9c-2 4-8 4-10 0z" fill="${piel}"/>
     <ellipse cx="32" cy="31" rx="11" ry="13.5" fill="${piel}"/>${encima}${c.gafas ? `<g fill="none" stroke="#1c1e27" stroke-width="1.6"><rect x="22.5" y="29" width="8" height="6" rx="2"/><rect x="33.5" y="29" width="8" height="6" rx="2"/><path d="M30.5 31h3"/></g>` : ""}</svg>`;
 }
-const retrato = (x) => (x?.foto ? `<img src="/api/principales/foto/${encodeURIComponent(x.id)}?v=${+x.foto}" alt="" loading="lazy">` : busto(x?.colores));
+// Y un muñeco (herramientas/munecos.py) al que aún no se le ha hecho la foto: su cabeza de trapo, con sus orejas, su cresta y el color de sus ojos
+function deTrapo(c = {}) {
+  const hex = (x, d) => (/^#[0-9a-f]{6}$/i.test(x || "") ? x : d);
+  const uno = hex(c.piel, "#8a7fb5"), dos = hex(c.pelo, uno), claro = hex(c.claro, "#f2e6d4"), iris = hex(c.iris, "#f2a22b"), ropa = hex(c.ropa, dos), o = c.orejas;
+  const orejas = o === "punta" ? `<path d="M15 28 17 7l13 10zM49 28 47 7 34 17z" fill="${uno}"/>`
+    : o === "largas" ? `<path d="M20 23C12 15 13 3 18 2c6 1 9 9 9 17zM44 23c8-8 7-20 2-21-6 1-9 9-9 17z" fill="${uno}"/>`
+    : o === "redondas" ? `<g fill="${uno}"><circle cx="18" cy="19" r="7.5"/><circle cx="46" cy="19" r="7.5"/></g>`
+    : ["caidas", "dispares", "viento"].includes(o) ? `<path d="M18 20C7 19 5 34 9 42c6 1 10-6 11-14zM46 20c11-1 13 14 9 22-6 1-10-6-11-14z" fill="${dos}"/>` : "";
+  const plumas = ["abanico", "penacho"].includes(c.copete) ? `<path d="M27 19C20 13 20 6 23 4c5 3 7 9 7 14zM32 18c-2-8 0-14 2-16 4 5 4 11 2 16zM37 19c2-7 6-11 9-11 1 5-2 10-6 13z" fill="${ropa}"/>` : "";
+  const boca = ["gancho", "ancho"].includes(c.muneco) ? `<path d="M25 40c3-4 11-4 14 0-2 6-12 6-14 0z" fill="${ropa}"/>` : `<ellipse cx="32" cy="42" rx="8.5" ry="5.6" fill="${claro}"/><path d="M29 39.6h6l-3 3z" fill="${dos}"/>`;
+  return `<svg viewBox="0 0 64 64" aria-hidden="true">${orejas}${plumas}<path d="M11 64c1-10 9-14 21-14s20 4 21 14z" fill="${uno}"/><ellipse cx="32" cy="63" rx="9" ry="8" fill="${claro}"/><ellipse cx="32" cy="34" rx="18.5" ry="17" fill="${uno}"/>
+    <path d="M32 17.5v8" stroke="${claro}" stroke-width="1.2" stroke-dasharray="2 1.6"/><g fill="#fffaf0"><circle cx="25" cy="32" r="6"/><circle cx="39" cy="32" r="6"/></g><g fill="${iris}"><circle cx="25.4" cy="32.3" r="3.8"/><circle cx="38.6" cy="32.3" r="3.8"/></g>
+    <g fill="#1c1e27"><circle cx="25.6" cy="32.4" r="2"/><circle cx="38.4" cy="32.4" r="2"/></g>${boca}</svg>`;
+}
+const retrato = (x) => (x?.foto ? `<img src="/api/${x.tipo === "muneco" ? "munecos" : "principales"}/foto/${encodeURIComponent(x.id)}?v=${+x.foto}" alt="" loading="lazy">` : x?.tipo === "muneco" && !x.colores?.persona ? deTrapo(x.colores) : busto(x?.colores));
+// con qué acento habla un personaje en un idioma: quien es de otro país suena a su tierra en todos los vídeos (munecos.acento_de)
+const acentoDe = (x, i) => (x?.acentos || []).find((a) => a.split("-")[0] === String(i).split("-")[0]) || i;
 
 /* ------------------------------------------------------------------ vistas en módulos (Preact) */
 // Las vistas nuevas no se escriben aquí: cada una es un fichero de vistas/ hecho con Preact (vistas/base.mjs dice cómo) y
@@ -347,13 +363,15 @@ const retrato = (x) => (x?.foto ? `<img src="/api/principales/foto/${encodeURICo
 const MODULOS = {
   configuracion: { titulo: "Configuración", icono: "capas", modulo: "configuracion" },
   personajes: { titulo: "Personajes", icono: "usuario", modulo: "personajes", movil: false },
+  escenarios: { titulo: "Escenarios", icono: "cubo", modulo: "escenarios", movil: false },
   aprendizaje: { titulo: "Aprendizaje", icono: "chispa", modulo: "aprendizaje", movil: false },
   ayuda: { titulo: "Ayuda", icono: "libro", modulo: "ayuda", movil: false },    // en el móvil no cabe: se llega desde Ajustes
 };
 const OYENTES = new Set();
 const CONTEXTO = {
   api, tostada, esc,
-  pregunta,                                                       // el cuadro de «¿seguro?» de siempre (titulo, texto, si, peligro) → Promise<bool>
+  pregunta,                                                       // el cuadro de «¿seguro?» de siempre (titulo, texto, si, peligro, foto) → Promise<bool>
+  usaEscenario,                                                   // lo deja elegido en el Estudio y va allí
   aviso: (texto, tono = "info") => tostada(esc(texto), tono),     // un texto cualquiera (tostada() recibe HTML)
   refresca,                                                    // vuelve a pedir /api/inicio (los perfiles del Estudio, por ejemplo)
   estado: () => S,
@@ -568,6 +586,7 @@ function pintaCompositor() {
       <div class="sel-pop" id="selModelo"><button type="button" class="idioma-btn sel-btn" id="modeloBtn" aria-haspopup="menu" aria-expanded="false" title="Modelo de Claude y nivel de razonamiento">${htmlBtnModelo()}</button></div>
       <div class="segm acento estilo-segm" id="selEstilo" role="radiogroup" aria-label="Estilo de imagen">${htmlEstilo()}</div>
       <div class="sel-pop" id="selPersonajes"><button type="button" class="idioma-btn sel-btn" id="personajesBtn" aria-haspopup="dialog" aria-expanded="false" title="Personajes principales que salen en el vídeo">${htmlBtnPersonajes()}</button></div>
+      <div class="sel-pop" id="selEscenarios" ${b.estilo === "3d" ? "" : "hidden"}><button type="button" class="idioma-btn sel-btn" id="escenariosBtn" aria-haspopup="dialog" aria-expanded="false" title="Escenarios guardados donde pasa el vídeo">${htmlBtnEscenarios()}</button></div>
       <label class="rev-chip" title="Para leer y cambiar el guion antes de hacer el vídeo"><span class="interruptor"><input type="checkbox" id="revisar" ${b.seguido ? "" : "checked"}><span></span></span><span>Revisar guion</span></label>
       <div class="segm acento rev-que" id="revQue" role="radiogroup" aria-label="Qué se prepara para revisar" ${b.seguido ? "hidden" : ""}>${htmlRevQue()}</div>
       <span class="chip peq" id="formaChip" hidden></span>
@@ -579,7 +598,7 @@ function pintaCompositor() {
   const comp = $("#comp");
   $("#selEstilo").onclick = (e) => {
     const t = e.target.closest("button[data-estilo]"); if (!t || t.disabled) return;
-    b.estilo = t.dataset.estilo; $("#selEstilo").innerHTML = htmlEstilo(); pintaSelectores(); actualizaEstimacion();
+    ponEstilo(t.dataset.estilo);
   };
   $("#revQue").onclick = (e) => {
     const t = e.target.closest("button[data-rev]"); if (!t) return;
@@ -606,6 +625,8 @@ function pintaCompositor() {
     else if (t.id === "vozBtn") abreMenu("voz");
     else if (t.id === "perfilBtn") abreMenu("perfil");
     else if (t.id === "personajesBtn") abreMenu("personajes");
+    else if (t.id === "escenariosBtn") abreMenu("escenarios");
+    else if (t.dataset.a3d != null) ponEstilo("3d");
     else if (t.id === "generar") generar();
   };
   $$("#ideas textarea").forEach(ajustaAlto);
@@ -786,9 +807,16 @@ async function generaIdea(i) {
     tostada(esc(e.message), "err");
   }
 }
+// los muñecos que nombra una idea, con su mayúscula: «Catalejo» es él; «un catalejo», no (como munecos.nombrados)
+const nombrados = (t) => munecos().principales.filter((x) => new RegExp(`(?<![\\p{L}\\p{N}_])${x.nombre.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\p{N}_])`, "u").test(t));
 function pistaIdea(t) {
   const u = (t.match(/https?:\/\/\S+/) || [])[0];
-  if (!u) return "";
+  if (!u) {
+    const l = nombrados(t).map((x) => x.nombre), dos = l.length > 1; if (!l.length) return "";
+    const quien = `<b>${esc(dos ? `${l.slice(0, -1).join(", ")} y ${l.at(-1)}` : l[0])}</b>`;
+    return S.borrador.estilo === "3d" ? `<span class="muted">${ico("usuario")} ${dos ? "Salen" : "Sale"} ${quien}, con su diseño y su voz de siempre</span>`
+      : `<span class="muted">${ico("info")} ${quien} solo ${dos ? "salen" : "sale"} en 3D${S.ini.estilos?.["3d"]?.disponible ? ` <button type="button" class="btn fant peq" data-a3d>Pasar a 3D</button>` : ""}</span>`;
+  }
   if (/youtube\.com|youtu\.be|tiktok\.com|instagram\.com|facebook\.com|fb\.watch/i.test(u)) return `<span class="err">${ico("alerta")} Los vídeos no sirven de fuente: pega un artículo o la transcripción.</span>`;
   let d = "";
   try { d = new URL(u).hostname.replace("www.", ""); } catch { /* sin dominio */ }
@@ -839,16 +867,17 @@ function repartoDelPerfil(pf) {                // sus nombres, una lista en el o
 function hablanSinElegir(b) {
   if (modoVoces(b) === "narrador") return [];
   const con = new Set(vocesPersonajes(b).map((v) => claveQuien((b.nombres || {})[v])).filter(Boolean)), sin = b.sinVoz || [];
-  const suya = (x) => x?.voces?.[b.idioma]?.nombre || "", todos = [...galeria().principales, ...galeria().nuevos];
+  const suya = (x) => x?.voces?.[acentoDe(x, b.idioma)]?.nombre || "", todos = todosPj().filter((x) => valeEn(x, b.estilo));
   const fijos = elegidos(b).map(personaje).filter((x) => !con.has(claveQuien(nombreDe(x))) && !sin.some((n) => claveQuien(n) === claveQuien(nombreDe(x))));
   return [...fijos.map((x) => ({ x, nombre: nombreDe(x), voz: suya(x) })),
     ...sin.map((n, i) => { const x = todos.find((y) => claveQuien(y.nombre) === claveQuien(n)); return { x, nombre: n, voz: suya(x), quita: i }; })];
 }
 // Oír una voz: la muestra que da Cartesia, que no gasta. Vale para cualquier botón con `data-oir` (la voz) y `data-oir-idi` (su idioma), también
-// los de las vistas de Preact (`Oir`, en vistas/base.mjs). Suena una cada vez, y pulsar la que suena la para.
+// los de las vistas de Preact (`Oir`, en vistas/base.mjs). Suena una cada vez, y pulsar la que suena la para. Con `data-oir-de` (el id de un
+// muñeco) suena como él: con su tono y su velocidad, o con los de `data-oir-vel` y `data-oir-tono`, para probar otros antes de cambiárselos.
 const OIR = { audio: null, clave: "", estado: "" };
-const claveOir = (b) => `${b.dataset.oirIdi}|${b.dataset.oir}`;
-const htmlOir = (idioma, voz) => (voz ? `<button type="button" class="mv-ic oir" data-oir="${esc(voz)}" data-oir-idi="${esc(idioma)}" aria-label="Oír a ${esc(nombreVoz(voz))}" title="Oír una muestra (no gasta)">${ico("play")}${ico("stop")}</button>` : "");
+const claveOir = (b) => { const d = b.dataset; return [d.oirIdi, d.oir, d.oirDe, d.oirVel, d.oirTono].map((x) => x || "").join("|"); };
+const htmlOir = (idioma, voz, x) => (voz ? `<button type="button" class="mv-ic oir" data-oir="${esc(voz)}" data-oir-idi="${esc(idioma)}" ${x?.tipo === "muneco" ? `data-oir-de="${esc(x.id)}"` : ""} aria-label="Oír a ${esc(nombreVoz(voz))}" title="Oír una muestra (no gasta)">${ico("play")}${ico("stop")}</button>` : "");
 function marcaOir(estado = OIR.estado) {
   OIR.estado = estado;
   $$("[data-oir]").forEach((b) => { const si = !!estado && claveOir(b) === OIR.clave; b.classList.toggle("carga", si && estado === "carga"); b.classList.toggle("suena", si && estado === "suena"); });
@@ -858,7 +887,7 @@ async function oyeVoz(boton) {
   const clave = claveOir(boton), a = (OIR.audio ||= new Audio());
   if (OIR.clave === clave) return callaOir();
   if (!S.ini?.claves?.CARTESIA_API_KEY?.puesta) return tostada("Falta la clave de Cartesia: ponla en Ajustes", "warn");
-  const ruta = `/api/voces/muestra?idioma=${encodeURIComponent(boton.dataset.oirIdi)}&voz=${encodeURIComponent(boton.dataset.oir)}`;
+  const d = boton.dataset, ruta = (d.oirDe ? "/api/munecos/muestra?" : "/api/voces/muestra?") + new URLSearchParams({ idioma: d.oirIdi, voz: d.oir, ...(d.oirDe ? { id: d.oirDe, velocidad: d.oirVel || "", tono: d.oirTono || "" } : {}) });
   OIR.clave = clave; marcaOir("carga");
   a.onended = callaOir;
   a.src = ruta;
@@ -890,54 +919,130 @@ function htmlEstilo() {
   return Object.entries(S.ini.estilos || {}).map(([k, x]) => `<button type="button" role="radio" aria-checked="${e === k}" data-estilo="${esc(k)}"
     class="${e === k ? "si" : ""}" ${x.disponible ? "" : "disabled"} title="${esc(x.lema + (x.disponible ? "" : `. ${x.falta || "Pronto: llega más adelante"}`) + (x.medido ? `. De media, ${dur(x.medido.minutos)} (${x.medido.videos} hechos)` : ""))}">${esc(x.nombre)}${x.disponible ? "" : `<small>${x.falta ? "Aquí no" : "Pronto"}</small>`}</button>`).join("");
 }
+// ---- los escenarios guardados de este vídeo (herramientas/escenarios_guardados.py): solo en 3D. Sin ninguno, el director monta los suyos, como siempre
+const MAX_ESCENARIOS = 4;                             // escenarios.MAX_POR_VIDEO
+const sitios = () => S.ini.escenarios || [];
+const sitiosDe = (b) => (b.estilo === "3d" ? (b.escenarios || []).filter((id) => sitios().some((x) => x.id === id)) : []);
+// en un vídeo, todos del mismo material (escenarios_guardados._casan): el que ya está elegido y no casa con este
+const noCasa = (b, x) => sitiosDe(b).map((id) => sitios().find((y) => y.id === id)).find((y) => y.decorado_nombre !== x.decorado_nombre);
+const fotoSitio = (x, v = "general") => { const c = x.fotos?.[v] ? [v, x.fotos[v]] : x.provisional ? ["banco", x.provisional] : null;
+  return c ? `<img src="/api/escenarios/foto/${esc(x.id)}/${c[0]}?v=${+c[1]}" alt="" loading="lazy">` : `<span class="es-hueco">Sin foto</span>`; };
+function htmlBtnEscenarios() {
+  const l = sitiosDe(S.borrador).map((id) => sitios().find((x) => x.id === id));
+  return `${l.length ? `<span class="es-mini">${fotoSitio(l[0])}</span>` : ico("cubo")}<span class="nom"><em class="et">Escenarios</em><b>${esc(l.length ? l[0].nombre + (l.length > 1 ? ` +${l.length - 1}` : "") : "Ninguno: según la idea")}</b></span>${ico("abajo")}`;
+}
+// al tocar uno se ve grande, con sus luces; elegirlo es otro botón: que nadie lo ponga sin haberlo visto
+function htmlMenuEscenarios() {
+  const sel = sitiosDe(S.borrador), x = sitios().find((y) => y.id === S.sitioVisto), si = x && sel.includes(x.id), otro = x && !si && noCasa(S.borrador, x), vistas = x ? ["general", "cerca", "tarde", "noche"].filter((v) => x.fotos?.[v]) : [];
+  return `<div class="mv-cab"><b>Escenarios</b><span class="faint">${sel.length ? `${sel.length} en este vídeo` : "opcional: sin ninguno, se montan según la idea"}</span>${sel.length ? `<button type="button" class="btn fant peq" data-es-limpiar>Quitar todos</button>` : ""}</div>
+    ${x ? `<div class="es-vistazo"><div class="es-grande">${fotoSitio(x, vistas.includes(S.sitioVista) ? S.sitioVista : "general")}</div><div class="es-datos">
+      <span class="nom"><b>${esc(x.nombre)}</b><small class="muted">${otro ? `Es de otro material que «${esc(otro.nombre)}», y en un vídeo van todos del mismo.` : esc(x.nota || x.decorado_nombre)}</small></span>
+      ${vistas.length > 1 ? `<div class="segm acento" role="group" aria-label="Otra vista">${vistas.map((v) => `<button type="button" data-es-v="${v}" class="${(S.sitioVista || "general") === v ? "si" : ""}" aria-pressed="${(S.sitioVista || "general") === v}">${{ general: "General", cerca: "De cerca", tarde: "Atardecer", noche: "Noche" }[v]}</button>`).join("")}</div>` : ""}
+      <button type="button" class="btn peq ${si ? "" : "prim"}" data-es-pon="${esc(x.id)}" ${otro || !si && sel.length >= MAX_ESCENARIOS ? "disabled" : ""}>${si ? "Quitarlo" : "Usar en este vídeo"}</button></div></div>` : ""}
+    ${sitios().length ? `<div class="es-lista">${sitios().map((y) => `<button type="button" class="es-op ${sel.includes(y.id) ? "si" : ""} ${x?.id === y.id ? "vista" : ""}" data-es="${esc(y.id)}" aria-pressed="${sel.includes(y.id)}"><span class="es-foto">${fotoSitio(y)}</span><b>${esc(y.nombre)}</b>${sel.includes(y.id) ? ico("check") : ""}</button>`).join("")}</div>`
+      : `<p class="muted mv-vacio">Todavía no hay ningún escenario guardado.</p>`}
+    <a class="mp-config" href="#/escenarios">${ico("cubo")}La galería: guardar, cambiar o eliminar</a>`;
+}
+function ponSitio(id) {
+  const b = S.borrador, l = sitiosDe(b);
+  b.escenarios = l.includes(id) ? l.filter((x) => x !== id) : [...l, id].slice(0, MAX_ESCENARIOS);
+}
+// desde la galería: queda elegido, con el vídeo en 3D, y se vuelve al Estudio
+async function usaEscenario(x) {
+  const b = S.borrador, cambia = b.estilo !== "3d", fuera = cambia ? elegidos(b).filter((id) => !valeEn(personaje(id), "3d")) : [];
+  if (!sitios().some((y) => y.id === x.id)) await refresca();
+  b.estilo = "3d";
+  const quita = noCasa(b, x);
+  if (quita) b.escenarios = [];
+  if (!sitiosDe(b).includes(x.id)) ponSitio(x.id);
+  location.hash = "#/";
+  tostada(`«${esc(x.nombre)}» va en el vídeo nuevo${cambia ? ", que pasa a 3D" : ""}${quita ? ". Los que había eran de otro material: se han quitado" : ""}${fuera.length ? ". Repasa los personajes" : ""}`, "done");
+}
+
 // ---- los personajes principales de este vídeo: los de la galería, y los nuevos con su pregunta «¿Guardar como personaje principal?»
 const MAX_PRINCIPALES = 6;
+// Los muñecos de la casa van aparte (`munecos`): solo existen en 3D, así que en otro estilo no cuentan aunque estén elegidos
 const galeria = () => S.ini.personajes || { principales: [], nuevos: [] };
-const personaje = (id) => [...galeria().principales, ...galeria().nuevos].find((x) => x.id === id);
-const nombreDe = (x) => x?.nombre || S.borrador.guardar?.[x?.id]?.nombre || x?.nombre_sugerido || "";
-const elegidos = (b) => (b.principales || []).filter(personaje);                 // uno que se borró de la galería deja de estar elegido
+const munecos = () => galeria().munecos || { principales: [], nuevos: [] };
+const todosPj = () => [...galeria().principales, ...galeria().nuevos, ...munecos().principales, ...munecos().nuevos];
+const personaje = (id) => todosPj().find((x) => x.id === id);
+const valeEn = (x, estilo) => !!x && (!x.solo || x.solo === (estilo || "2d"));
+const nombreDe = (x) => S.borrador.guardar?.[x?.id]?.nombre || x?.nombre || x?.nombre_sugerido || "";
+const elegidos = (b) => (b.principales || []).filter((id) => valeEn(personaje(id), b.estilo));      // uno que se borró de la galería deja de estar elegido
+function ponEstilo(k) {
+  const b = S.borrador, antes = elegidos(b);
+  b.estilo = k; $("#selEstilo").innerHTML = htmlEstilo(); pintaSelectores(); actualizaEstimacion();
+  b.ideas.forEach((t, i) => { const p = $("#pista" + i); if (p) p.innerHTML = pistaIdea(t); });
+  const fuera = antes.filter((id) => !elegidos(b).includes(id)).map((id) => nombreDe(personaje(id)));
+  if (fuera.length) tostada(`${esc(fuera.join(" y "))} solo ${fuera.length > 1 ? "salen" : "sale"} en 3D: en este estilo no ${fuera.length > 1 ? "van" : "va"}`, "info");
+}
 function htmlBtnPersonajes() {
   const l = elegidos(S.borrador).map(personaje), n = l.map(nombreDe);
   return `${l.length ? `<span class="pj-monton">${l.slice(0, 3).map((x) => `<span class="pj-cara">${retrato(x)}</span>`).join("")}</span>` : ico("usuario")}
     <span class="nom"><em class="et">Personajes principales</em><b>${esc(n.length ? (n.length > 2 ? `${n[0]}, ${n[1]} +${n.length - 2}` : n.join(", ")) : "Ninguno: según la idea")}</b></span>${ico("abajo")}`;
 }
 function htmlMenuPersonajes() {
-  const b = S.borrador, g = galeria(), sel = elegidos(b), lleno = sel.length >= MAX_PRINCIPALES;
-  const ficha = (x, nuevo) => { const si = sel.includes(x.id);
-    return `<button type="button" class="pj-op ${si ? "si" : ""}" aria-pressed="${si}" data-pj="${esc(x.id)}" ${!si && lleno ? "disabled" : ""} title="${esc(x.descripcion || "")}">
+  const b = S.borrador, g = galeria(), t = munecos(), sel = elegidos(b), lleno = sel.length >= MAX_PRINCIPALES;
+  const hay3d = S.ini.estilos?.["3d"]?.disponible, quien = S.pjQue || (b.estilo === "3d" ? "muneco" : "persona");
+  const ficha = (x, nuevo) => { const si = sel.includes(x.id), no = !si && (lleno || (x.solo && !hay3d));
+    return `<button type="button" class="pj-op ${si ? "si" : ""}" aria-pressed="${si}" data-pj="${esc(x.id)}" ${no ? "disabled" : ""} title="${esc(x.tipo === "muneco" ? `${x.especie}. ${x.caracter || x.descripcion || ""}` : x.descripcion || "")}">
       <span class="pj-cara">${retrato(x)}</span><b>${esc(nuevo ? x.nombre_sugerido : x.nombre)}</b>${si ? ico("check") : ""}</button>`; };
   // de cada nuevo que se elige: la pregunta y, si es que sí, su nombre
   const pregunta1 = (x) => { const q = b.guardar?.[x.id] || {};
     return `<div class="pj-pregunta"><label class="pj-guardar"><span class="interruptor"><input type="checkbox" data-pjg="${esc(x.id)}" ${q.si ? "checked" : ""}><span></span></span>
-        <span class="nom"><b>¿Guardar como personaje principal?</b><small>${q.si ? "Queda en la galería, igual para siempre" : `Sin marcar, «${esc(x.nombre_sugerido)}» solo sale en este vídeo`}</small></span></label>
+        <span class="nom"><b>¿Guardar como personaje principal?</b><small>${q.si ? (x.tipo === "muneco" ? "Queda en la galería, con su diseño y su voz fijos" : "Queda en la galería, igual para siempre") : `Sin marcar, «${esc(x.nombre_sugerido)}» solo sale en este vídeo`}</small></span></label>
       ${q.si ? `<input class="entrada" data-pjn="${esc(x.id)}" value="${esc(q.nombre ?? x.nombre_sugerido)}" maxlength="40" placeholder="Su nombre" aria-label="Nombre del personaje" autocomplete="off" spellcheck="false">` : ""}</div>`; };
-  const elegidosNuevos = g.nuevos.filter((x) => sel.includes(x.id));
+  const preguntas = (l) => l.filter((x) => sel.includes(x.id)).map(pregunta1).join("");
   return `<div class="mv-cab"><b>Personajes</b><span class="faint">${sel.length ? `${sel.length} en este vídeo` : "opcional: sin ninguno, salen de la idea"}</span>${sel.length ? `<button type="button" class="btn fant peq" data-pj-limpiar>Quitar todos</button>` : ""}</div>
     <div class="pj-menu">
       ${g.principales.length ? `<div class="mm-cab">Principales<span>siempre con la misma cara, piel y pelo</span></div><div class="pj-lista">${g.principales.map((x) => ficha(x)).join("")}</div>`
         : `<p class="muted mv-vacio">Todavía no hay ningún personaje guardado.</p>`}
-      ${g.nuevos.length ? `<div class="mm-cab">Nuevos<span>sin decidir todavía</span></div><div class="pj-lista">${g.nuevos.map((x) => ficha(x, true)).join("")}</div>${elegidosNuevos.map(pregunta1).join("")}` : ""}
-      ${sel.length && b.estilo === "detallado" ? `<p class="faint pj-nota">En 3D detallado salen con el modelo que más se les parece y sus colores: la cara es la del modelo.</p>` : ""}
+      ${g.nuevos.length ? `<div class="mm-cab">Nuevos<span>sin decidir todavía</span></div><div class="pj-lista">${g.nuevos.map((x) => ficha(x, true)).join("")}</div>${preguntas(g.nuevos)}` : ""}
+      ${t.principales.length ? `<div class="mm-cab">Muñecos<span>${b.estilo === "3d" ? "siempre con el mismo cuerpo y la misma voz" : "solo en 3D: al elegir uno, el vídeo pasa a ese estilo"}</span></div><div class="pj-lista">${t.principales.map((x) => ficha(x)).join("")}</div>` : ""}
+      ${t.nuevos.length ? `<div class="mm-cab">Muñecos nuevos<span>sin decidir todavía</span></div><div class="pj-lista">${t.nuevos.map((x) => ficha(x, true)).join("")}</div>${preguntas(t.nuevos)}` : ""}
       ${sel.length && b.estilo === "realista" ? `<p class="faint pj-nota">En 3D realista salen ellos mismos: con su cara, su piel y su pelo.</p>` : ""}
-      <form class="pj-crea" id="pjCrea"><input class="entrada" id="pjTexto" maxlength="600" placeholder="Crear otro: mujer mayor, pelo rizado blanco…" aria-label="Describe un personaje nuevo" autocomplete="off"><button class="btn peq" type="submit">Crear</button></form>
+      <div class="mm-cab">Crear otro<span>${quien === "muneco" ? "un animal, una persona o un robot, para el 3D" : "vale para cualquier estilo"}</span></div>
+      <div class="segm acento pj-que" role="radiogroup" aria-label="Qué se crea">${[["persona", "Persona"], ["muneco", "Muñeco"]].map(([k, n]) => `<button type="button" role="radio" aria-checked="${quien === k}" data-pj-que="${k}" class="${quien === k ? "si" : ""}">${n}</button>`).join("")}</div>
+      <form class="pj-crea" id="pjCrea"><input class="entrada" id="pjTexto" maxlength="600" placeholder="${quien === "muneco" ? "Una panadera pelirroja con delantal verde…" : "Mujer mayor, pelo rizado blanco…"}" aria-label="Describe un personaje nuevo" autocomplete="off"><button class="btn peq" type="submit">Crear</button></form>
       <div class="err" id="pjErr" role="alert"></div>
-      <button type="button" class="btn peq pj-foto" data-pj-foto>${ico("camara")}Crear otro desde una foto</button>
+      ${quien === "muneco" ? "" : `<button type="button" class="btn peq pj-foto" data-pj-foto>${ico("camara")}Crear otro desde una foto</button>`}
     </div>
     <a class="mp-config" href="#/personajes">${ico("usuario")}La galería: cambiar, renombrar o eliminar</a>`;
 }
-const ponGaleria = (d) => { S.ini.personajes = { principales: d.principales, nuevos: d.nuevos }; };
+const ponGaleria = (d) => { S.ini.personajes = { ...galeria(), principales: d.principales, nuevos: d.nuevos }; };
+const ponMunecos = (d) => { S.ini.personajes = { ...galeria(), munecos: { principales: d.principales, nuevos: d.nuevos } }; };
+// repinta lo elegido, salvo que se esté escribiendo en el menú: se perdería lo escrito
+const repintaPj = () => { if (S.vista === "estudio" && !document.activeElement?.closest?.(".pj-menu input:not([type=checkbox])")) pintaSelectores(); };
+// elegir a un muñeco en otro estilo pasa el vídeo a 3D, que es donde existe
+function eligePj(id) {
+  const b = S.borrador, l = elegidos(b), x = personaje(id);
+  if (l.includes(id)) { b.principales = l.filter((y) => y !== id); return pintaSelectores(); }
+  const cambia = !valeEn(x, b.estilo);
+  b.principales = [...l, id];
+  if (!cambia) return pintaSelectores();
+  ponEstilo(x.solo); tostada(`${esc(nombreDe(x))} solo existe en 3D: el vídeo pasa a ese estilo`, "info");
+}
 async function creaPersonaje(ev) {
   ev.preventDefault();
   const i = $("#pjTexto"), boton = $("#pjCrea button"), texto = i.value.trim(); if (!texto) return;
-  boton.disabled = true; $("#pjErr").textContent = "";
+  const deTela = !!$('[data-pj-que="muneco"][aria-checked="true"]');
+  boton.disabled = i.readOnly = true; $("#pjErr").textContent = "";
+  if (deTela) boton.innerHTML = `<span class="giro"></span>Haciéndolo…`;                  // unos segundos: se modela y se mira que no se parezca a nadie
   try {
-    const antes = new Set(galeria().nuevos.map((x) => x.id)), r = await api("/api/principales", { accion: "crea", texto });
-    ponGaleria(r);
+    const antes = new Set(todosPj().map((x) => x.id)), r = await api(deTela ? "/api/munecos" : "/api/principales", { accion: "crea", texto });
+    (deTela ? ponMunecos : ponGaleria)(r);
     const nuevo = r.nuevos.find((x) => !antes.has(x.id));
-    if (nuevo && elegidos(S.borrador).length < MAX_PRINCIPALES) S.borrador.principales = [...elegidos(S.borrador), nuevo.id];
     r.avisos.slice(0, 2).forEach((x) => tostada(esc(x), "info"));
-    pintaSelectores();
-  } catch (e) { const el = $("#pjErr"); if (el) el.textContent = e.message; boton.disabled = false; }
+    if (nuevo && elegidos(S.borrador).length < MAX_PRINCIPALES && $("#selEstilo")) eligePj(nuevo.id); else repintaPj();
+    if (deTela) esperaFotos();
+  } catch (e) { const el = $("#pjErr"); if (el) { el.textContent = e.message; boton.textContent = "Crear"; } boton.disabled = i.readOnly = false; }
+}
+// la foto de un muñeco la hace el navegador del servidor, en segundo plano: se mira hasta que está
+async function esperaFotos(vueltas = 15) {
+  await new Promise((ok) => setTimeout(ok, 2500));
+  const d = await api("/api/munecos").catch(() => null); if (!d) return;
+  ponMunecos(d); repintaPj();
+  if (d.retratos.haciendo && vueltas > 1) esperaFotos(vueltas - 1);
 }
 // Uno a partir de una foto: la ventana es de vistas/foto.mjs, la misma que en la pantalla Personajes. El que salga queda elegido para este vídeo
 async function fotoPersonaje() {
@@ -952,7 +1057,8 @@ async function fotoPersonaje() {
 // los dos botones y la etiqueta del formato, con lo que hay elegido ahora
 function pintaSelectores() {
   const b = S.borrador;
-  const mb = $("#modeloBtn"), vb = $("#vozBtn"), pb = $("#perfilBtn"), fc = $("#formaChip"), jb = $("#personajesBtn");
+  const mb = $("#modeloBtn"), vb = $("#vozBtn"), pb = $("#perfilBtn"), fc = $("#formaChip"), jb = $("#personajesBtn"), eb = $("#escenariosBtn");
+  if (eb) { eb.innerHTML = htmlBtnEscenarios(); $("#selEscenarios").hidden = b.estilo !== "3d"; }
   if (jb) jb.innerHTML = htmlBtnPersonajes();
   if (mb) mb.innerHTML = htmlBtnModelo();
   if (vb) vb.innerHTML = htmlBtnVoz();
@@ -1006,7 +1112,7 @@ function htmlMenuVoz() {
   // en un diálogo, además de las elegidas, quién más habla y con qué voz
   const otros = hablanSinElegir(b).map((q) => `<li>${q.x ? `<span class="pj-cara">${retrato(q.x)}</span>` : `<span class="mv-g g-?" aria-hidden="true">·</span>`}
       <span>${esc(q.nombre)}<small>${q.voz ? esc(`su voz: ${nombreVoz(q.voz)}${genero(q.voz) ? `, ${genero(q.voz)}` : ""}`) : "se le busca una voz al grabar"}</small></span>
-      ${htmlOir(b.idioma, q.voz)}${q.quita == null ? "" : `<button type="button" class="mv-ic" data-mv-sin="${q.quita}" aria-label="Quitar a ${esc(q.nombre)}" title="Quitar">${ico("x")}</button>`}</li>`).join("");
+      ${htmlOir(b.idioma, q.voz, q.x)}${q.quita == null ? "" : `<button type="button" class="mv-ic" data-mv-sin="${q.quita}" aria-label="Quitar a ${esc(q.nombre)}" title="Quitar">${ico("x")}</button>`}</li>`).join("");
   const mas = m === "narrador" || nombresPersonajes(b).length >= MAX_PERSONAJES ? "" : `<form class="pj-crea" id="mvCrea"><input class="entrada" id="mvNuevo" maxlength="24"
       placeholder="Otro personaje, sin elegirle voz" aria-label="Nombre de otro personaje que habla" autocomplete="off" spellcheck="false"><button class="btn peq" type="submit">Añadir</button></form>`;
   return `<div class="mv-cab"><b>Voces</b><span class="faint">${vs.length} para ${esc(S.ini.idiomas[b.idioma]?.acento || b.idioma)}</span>${sel.length ? `<button type="button" class="btn fant peq" data-mv-limpiar>Quitar todas</button>` : ""}</div>
@@ -1031,9 +1137,9 @@ function pintaMenu(cual) {
   const m = $(`.menu-pop[data-menu="${cual}"]`); if (!m) return;
   const enBusca = document.activeElement?.id === "mvBusca", pos = enBusca ? document.activeElement.selectionStart : 0;
   const lista = $(".mv-lista", m)?.scrollTop || 0;
-  m.innerHTML = cual === "modelo" ? htmlMenuModelo() : cual === "perfil" ? htmlMenuPerfil() : cual === "personajes" ? htmlMenuPersonajes() : htmlMenuVoz();
+  m.innerHTML = cual === "modelo" ? htmlMenuModelo() : cual === "perfil" ? htmlMenuPerfil() : cual === "personajes" ? htmlMenuPersonajes() : cual === "escenarios" ? htmlMenuEscenarios() : htmlMenuVoz();
   marcaOir();
-  if (cual === "personajes") { $("#pjCrea").onsubmit = creaPersonaje; $("[data-pj-foto]").onclick = () => fotoPersonaje().catch((e) => tostada(esc(e.message), "err")); }
+  if (cual === "personajes") { $("#pjCrea").onsubmit = creaPersonaje; const f = $("[data-pj-foto]"); if (f) f.onclick = () => fotoPersonaje().catch((e) => tostada(esc(e.message), "err")); }
   if ($("#mvCrea", m)) $("#mvCrea", m).onsubmit = (e) => {
     e.preventDefault();
     const b = S.borrador, n = $("#mvNuevo").value.replace(/[,[\]=]/g, " ").replace(/\s+/g, " ").trim(), k = claveQuien(n); if (!k) return;
@@ -1046,8 +1152,13 @@ function pintaMenu(cual) {
 function ajustaMenu(m) {
   if (!m.isConnected) return;
   m.classList.remove("arriba"); m.style.maxHeight = "";
+  const caja = m.closest(".compositor")?.getBoundingClientRect();
+  if (caja && !m.classList.contains("derecha")) {          // el de un botón de la derecha se saldría de la caja, que lo corta: se corre lo justo
+    m.style.left = ""; m.style.left = `${Math.min(0, caja.right - 8 - m.parentElement.getBoundingClientRect().left - m.offsetWidth)}px`;
+  }
   const r = m.getBoundingClientRect(), btn = m.parentElement.querySelector("button").getBoundingClientRect(), aire = 16;
-  const debajo = innerHeight - btn.bottom - aire - 8, encima = btn.top - aire - 8;
+  const techo = Math.max(aire, ($(".top")?.getBoundingClientRect().bottom || 0) + 8);      // hacia arriba, hasta la barra de la página: por debajo de ella no se ve
+  const debajo = innerHeight - btn.bottom - aire - 8, encima = btn.top - techo - 8;
   if (debajo < Math.min(r.height, 260) && encima > debajo) { m.classList.add("arriba"); m.style.maxHeight = encima + "px"; }
   else m.style.maxHeight = Math.max(200, debajo) + "px";
 }
@@ -1068,8 +1179,8 @@ function cambiosDelPerfil() {
     c.push(["Personajes", nom(nombresPersonajes(b)), nom(nombresPersonajes(repartoDelPerfil(pf)))]);
   const est = (k) => S.ini.estilos?.[k || "2d"]?.nombre || k;
   if ((b.estilo || "2d") !== (pf.estilo || "2d")) c.push(["Estilo", est(b.estilo), est(pf.estilo)]);
-  const gente = (l) => l.map((id) => nombreDe(personaje(id))).filter(Boolean).join(", ") || "ninguno fijo";
-  if (gente(elegidos(b)) !== gente(pf.principales || [])) c.push(["Personajes principales", gente(elegidos(b)), gente(pf.principales || [])]);
+  const gente = (l) => l.map((id) => nombreDe(personaje(id))).filter(Boolean).join(", ") || "ninguno fijo", suyos = gente(elegidos({ principales: pf.principales, estilo: pf.estilo }));
+  if (gente(elegidos(b)) !== suyos) c.push(["Personajes principales", gente(elegidos(b)), suyos]);
   if (b.modelo !== pf.modelo) c.push(["Modelo", S.ini.modelos[b.modelo]?.nombre || b.modelo, S.ini.modelos[pf.modelo]?.nombre || pf.modelo]);
   if ((b.esfuerzo || "high") !== (pf.esfuerzo || "high")) c.push(["Razonamiento", S.ini.esfuerzos?.[b.esfuerzo || "high"]?.nombre, S.ini.esfuerzos?.[pf.esfuerzo || "high"]?.nombre]);
   return c;
@@ -1091,18 +1202,18 @@ function htmlMenuPerfil() {
     : `<p class="faint mp-igual">Este vídeo va tal cual dice el perfil.</p>`;
   return `${elegir}${fijo}${cam}<a class="mp-config" href="#/configuracion">${ico("ajustes")}Editar perfiles en Configuración</a>`;
 }
-const MENU_DE = { modelo: ["#selModelo", "#modeloBtn"], voz: ["#selVoz", "#vozBtn"], perfil: ["#selPerfil", "#perfilBtn"], personajes: ["#selPersonajes", "#personajesBtn"] };
+const MENU_DE = { modelo: ["#selModelo", "#modeloBtn"], voz: ["#selVoz", "#vozBtn"], perfil: ["#selPerfil", "#perfilBtn"], personajes: ["#selPersonajes", "#personajesBtn"], escenarios: ["#selEscenarios", "#escenariosBtn"] };
 // solo los menús del Estudio (los que llevan data-menu): los de las vistas de Preact (Configuración) son de ellas, y
 // quitarlos por debajo dejaba su menú cerrado nada más abrirlo
-function cierraMenus() { $$(".menu-pop[data-menu]").forEach((m) => m.remove()); $$("#modeloBtn, #vozBtn, #perfilBtn, #personajesBtn").forEach((x) => x.setAttribute("aria-expanded", "false")); }
+function cierraMenus() { $$(".menu-pop[data-menu]").forEach((m) => m.remove()); $$("#modeloBtn, #vozBtn, #perfilBtn, #personajesBtn, #escenariosBtn").forEach((x) => x.setAttribute("aria-expanded", "false")); }
 function abreMenu(cual) {
   const ya = $(`.menu-pop[data-menu="${cual}"]`);
   cierraNichos(); cierraIdiomas(); cierraMenus(); if (ya) return;
   const m = document.createElement("div");
-  m.className = "menu-pop " + (cual === "voz" || cual === "personajes" ? "ancho" : cual === "perfil" ? "derecha" : ""); m.dataset.menu = cual; m.setAttribute("role", cual === "modelo" ? "menu" : "dialog");
-  m.setAttribute("aria-label", { modelo: "Modelo y razonamiento", voz: "Voces", perfil: "Perfil del canal", personajes: "Personajes principales" }[cual]);
+  m.className = "menu-pop " + (["voz", "personajes", "escenarios"].includes(cual) ? "ancho" : cual === "perfil" ? "derecha" : ""); m.dataset.menu = cual; m.setAttribute("role", cual === "modelo" ? "menu" : "dialog");
+  m.setAttribute("aria-label", { modelo: "Modelo y razonamiento", voz: "Voces", perfil: "Perfil del canal", personajes: "Personajes principales", escenarios: "Escenarios" }[cual]);
   // la galería cambia fuera de aquí (una escena de Blender deja gente nueva): se vuelve a pedir al abrirla
-  if (cual === "personajes") api("/api/principales").then((d) => { ponGaleria(d); if (document.activeElement?.id !== "pjTexto") pintaSelectores(); }, () => {});
+  if (cual === "personajes") Promise.all([api("/api/principales").then(ponGaleria), api("/api/munecos").then(ponMunecos)]).then(repintaPj, () => {});
   $(MENU_DE[cual][0]).append(m);
   $(MENU_DE[cual][1]).setAttribute("aria-expanded", "true");
   pintaMenu(cual);
@@ -1123,7 +1234,12 @@ function abreMenu(cual) {
     else if (d.mvSin != null) { b.sinVoz.splice(+d.mvSin, 1); pintaSelectores(); }
     else if (d.mp) eligePerfil(d.mp);                                      // repinta el compositor entero (y cierra el menú)
     else if (d.mpVolver != null) eligePerfil(perfilActivo()?.id);
-    else if (d.pj) { const l = elegidos(b); b.principales = l.includes(d.pj) ? l.filter((x) => x !== d.pj) : [...l, d.pj]; pintaSelectores(); }
+    else if (d.es) { S.sitioVisto = S.sitioVisto === d.es ? "" : d.es; S.sitioVista = "general"; pintaMenu("escenarios"); }
+    else if (d.esV) { S.sitioVista = d.esV; pintaMenu("escenarios"); }
+    else if (d.esPon) { ponSitio(d.esPon); pintaSelectores(); }
+    else if (d.esLimpiar != null) { b.escenarios = []; pintaSelectores(); }
+    else if (d.pj) eligePj(d.pj);
+    else if (d.pjQue) { S.pjQue = d.pjQue; pintaSelectores(); $("#pjTexto")?.focus(); }
     else if (d.pjLimpiar != null) { b.principales = []; pintaSelectores(); }
   };
   m.onchange = (e) => {
@@ -1139,7 +1255,7 @@ function abreMenu(cual) {
   };
 }
 let _enMenu = false;
-document.addEventListener("click", (e) => { _enMenu = !!e.target.closest(".menu-pop[data-menu], #modeloBtn, #vozBtn, #perfilBtn, #personajesBtn"); }, true);
+document.addEventListener("click", (e) => { _enMenu = !!e.target.closest(".menu-pop[data-menu], #modeloBtn, #vozBtn, #perfilBtn, #personajesBtn, #escenariosBtn"); }, true);
 document.addEventListener("click", () => { if (!_enMenu) cierraMenus(); });
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && $(".menu-pop[data-menu]")) { const cual = $(".menu-pop[data-menu]").dataset.menu; cierraMenus(); $(MENU_DE[cual]?.[1] || "#vozBtn")?.focus(); } });
 function usdPunto(cupo) {
@@ -1178,7 +1294,7 @@ async function generar() {
   const b = S.borrador;
   const ideas = b.ideas.map((t, i) => [t.trim(), b.nichos[i]]).filter(([t]) => t).map(([texto, n]) => ({ texto, perfil: b.perfil, idioma: b.idioma, modelo: b.modelo, esfuerzo: b.esfuerzo,
     nicho: n && n !== "sorpresa" ? nicho(n).nombre : "", voz: b.voz, modo_voces: modoVoces(b), personajes: nombresPersonajes(b),
-    estilo: b.estilo || "2d", modo: b.seguido ? "todo" : b.conVoz ? "guion" : "texto", principales: elegidos(b),
+    estilo: b.estilo || "2d", modo: b.seguido ? "todo" : b.conVoz ? "guion" : "texto", principales: elegidos(b), escenarios: sitiosDe(b),
     guardar: Object.fromEntries(elegidos(b).filter((id) => b.guardar?.[id]?.si).map((id) => [id, b.guardar[id].nombre ?? personaje(id).nombre_sugerido])) }));
   const g = $("#generar");
   g.disabled = true; g.innerHTML = `<span class="giro"></span>Creando…`; $("#errComp").textContent = "";
@@ -1186,7 +1302,7 @@ async function generar() {
     const r = await api("/api/videos", { ideas });
     chispas(g, 22);
     b.ideas = [""]; b.nichos = [nichoInicial(0)]; b.ids = [++S.ideaSeq]; S.pensando = {};
-    b.principales = [...(perfilActivo()?.principales || [])]; b.guardar = {};
+    b.principales = [...(perfilActivo()?.principales || [])]; b.guardar = {}; b.escenarios = []; S.sitioVisto = "";
     tostada(r.nombres.length === 1 ? "Vídeo creado" : `${r.nombres.length} vídeos creados`, "run");
     pintaCompositor();
     S.filtro = "todos";
@@ -1562,11 +1678,12 @@ async function accion(n, a, boton) {
   }
 }
 
-function pregunta(titulo, texto, si = "Sí", peligro = false) {
+// `foto`: la ruta de una imagen de lo que se pregunta, para ver qué se va a borrar
+function pregunta(titulo, texto, si = "Sí", peligro = false, foto = "") {
   return new Promise((res) => {
     const c = document.createElement("div");
     c.className = "bienvenida pregunta";
-    c.innerHTML = `<div class="tarjeta pad" role="alertdialog" aria-modal="true" style="max-width:420px;width:100%"><h3 style="margin:0 0 8px;font:900 19px var(--display)">${esc(titulo)}</h3>
+    c.innerHTML = `<div class="tarjeta pad" role="alertdialog" aria-modal="true" style="max-width:420px;width:100%"><h3 style="margin:0 0 8px;font:900 19px var(--display)">${esc(titulo)}</h3>${foto ? `<img class="pregunta-foto" src="${esc(foto)}" alt="">` : ""}
       <p class="muted" style="margin:0 0 18px">${esc(texto)}</p><div style="display:flex;gap:10px;justify-content:flex-end">
       <button class="btn fant" data-r="0">Cancelar</button><button class="btn ${peligro ? "peligro" : "prim"}" data-r="1">${esc(si)}</button></div></div>`;
     document.body.append(c);
@@ -2010,11 +2127,15 @@ function hablanEn(texto) {
 // una fila por personaje: con qué voz habla y por qué, oírla y cambiarla (la que se elige aquí es la pedida para este vídeo)
 function htmlReparto(d, texto, elegidas = {}, ocupado = false) {
   const q = hablanEn(texto), rep = d.voz_info?.reparto || {}, info = S.ini.voces_info?.[d.idioma] || {}, todas = S.ini.voces?.[d.idioma] || [];
-  const conTildes = Object.fromEntries([...(S.ini.personajes?.principales || []).map((x) => x.nombre), ...(d.encargo?.voces?.reparto || []).map((x) => x.personaje)].filter(Boolean).map((n) => [claveQuien(n), n]));
+  // la voz de un muñeco es fija, como su dibujo: aquí se oye, y se cambia en su ficha
+  const fijo = (k) => (d.encargo?.estilo === "3d" ? munecos().principales.find((x) => claveQuien(x.nombre) === k) : null);
+  const conTildes = Object.fromEntries([...[...galeria().principales, ...munecos().principales].map((x) => x.nombre), ...(d.encargo?.voces?.reparto || []).map((x) => x.personaje)].filter(Boolean).map((n) => [claveQuien(n), n]));
   const nombre = (k) => (k === "narrador" ? "Narrador" : conTildes[k] || nombreVoz(q[k].toLowerCase()));
   const grupos = [["F", "Femeninas"], ["M", "Masculinas"], ["N", "Neutras"], ["?", "Otras"]];
   return Object.keys(q).map((k) => {
-    const x = rep[k], v = elegidas[k] || x?.voz || "", ya = !x && d.voz_info?.voces?.[k];           // grabado antes de que voz.json dijera cuál y por qué
+    const x = rep[k], v = elegidas[k] || x?.voz || "", ya = !x && d.voz_info?.voces?.[k], m = fijo(k);           // grabado antes de que voz.json dijera cuál y por qué
+    if (m) { const suya = x?.voz || m.voces?.[acentoDe(m, d.idioma)]?.nombre || "";
+      return `<li><span class="nom"><b>${esc(m.nombre)}</b><small>${suya ? "su voz de siempre, la misma en todos sus vídeos" : "se le busca una al grabar, y desde entonces es la suya"}</small></span>${htmlOir(d.idioma, suya, m)}<span class="gv-fija">${esc(suya ? nombreVoz(suya) : "Automática")}</span></li>`; }
     const ops = grupos.map(([g, t]) => [t, todas.filter((o) => o !== x?.voz && (info[o]?.g || "?") === g)]).filter(([, l]) => l.length)
       .map(([t, l]) => `<optgroup label="${t}">${l.map((o) => `<option value="${esc(o)}" ${o === elegidas[k] ? "selected" : ""}>${esc(nombreVoz(o))}</option>`).join("")}</optgroup>`).join("");
     return `<li><span class="nom"><b>${esc(nombre(k))}</b><small title="${esc(x?.motivo || "")}">${esc(elegidas[k] ? "la eliges tú" : x?.motivo || (ya ? "la que ya tenía en este vídeo" : "se le busca una voz al grabar"))}</small></span>

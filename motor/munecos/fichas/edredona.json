@@ -1,0 +1,43 @@
+{
+ "id": "edredona",
+ "orden": 5,
+ "nombre": "Edredona",
+ "especie": "avegrande",
+ "dicho": "ave grande que no vuela",
+ "sexo": "mujer",
+ "edad": "adulto",
+ "signo": "…",
+ "descripcion": "Un ave enorme y redonda, color petróleo, con la barriga de edredón a rombos, tres botones violetas en fila, el pico y las patas ámbar y un penacho despeinado. No vuela: rueda.",
+ "caracter": "Tierna, torpe e ingenua; habla mucho, se asombra de todo y llega tarde a la conversación.",
+ "humor": "Contesta a lo de antes, un tiempo tarde, y resulta que era lo importante.",
+ "nunca": "Quedar como tonta: es ingenua, y a menudo es la única que lo ha visto.",
+ "frases": [
+   "¡Uuuy! ¿Ese queso? ¡Ay, no, no, no! ¡Si yo estaba sentada encima! ¡Por eso estaba tan calentito!",
+   "¡Yo no me tropiezo! ¡Es que el suelo y yo nos llevamos muy bien!",
+   "¡Volar no vuelo… pero caer, caigo divinamente!"
+ ],
+ "actua": {"pose": "abajo", "expresion": "bonachon"},
+ "suena": "Risueña y cantarina: se asombra de todo, hasta de lo que acaba de hacer ella.",
+ "habla": {"velocidad": 1.02, "tono": -2.0, "espera": 0.2},
+ "voces": {
+   "es-MX": {"nombre": "valeria", "id": "ad8eee76-d702-4a1f-a1bd-7596755ae4c9", "genero": "mujer", "ficha": "Cheerful Promoter · Expressive and upbeat young adult female voice for energetic commercials, entertainment, and lifestyle content.", "por": "fabrica", "modelo": "sonic-3.6", "velocidad": 1.02, "tono": -2.0, "espera": 0.2},
+   "es-ES": {"nombre": "rosa", "id": "fb936dd1-66ea-43a0-86bd-18a6203dcda2", "genero": "mujer", "ficha": "Optimist Mother · Happy, approachable middle-aged female voice for cheerful narration and casual conversations.", "por": "fabrica", "modelo": "sonic-3.6", "velocidad": 1.02, "tono": 1.0, "espera": 0.2},
+   "en": {"nombre": "diana", "id": "083de431-6b5c-4b18-a2dc-264eafa205f2", "genero": "mujer", "ficha": "Animated Narrator · Chirpy matured female voice with expressive warmth and lively cadence, perfect for engaging storytelling", "por": "fabrica", "modelo": "sonic-3.6", "velocidad": 1.04, "tono": 0.5, "espera": 0.2}
+ },
+ "talla": 1.16,
+ "brio": 0.78,
+ "semilla": 11,
+ "cabeza": {"forma": "semilla", "tamano": 1.0},
+ "hocico": {"tipo": "ancho", "color": "acento"},
+ "orejas": {"tipo": "ninguna"},
+ "copete": {"tipo": "penacho", "colores": ["acento", "acento2", "acento3"]},
+ "cuerpo": {"forma": "bola"},
+ "brazos": {"tipo": "pluma", "largo": 0.95, "mano": 1.05, "volante": "acento3", "colores": ["principal", "acento", "principal"]},
+ "piernas": {"pie": "garra", "pie_tamano": 1.55, "calcetin": 0.2, "colores": ["acento", "acento"]},
+ "cola": {"tipo": "plumitas", "colores": ["acento", "acento3", "acento2"]},
+ "marcas": [{"tipo": "edredon", "colores": ["acento", "claro", "acento2", "acento3"], "ribete": "oscuro", "boton": "oscuro"}],
+ "prendas": [],
+ "ojos": {"forma": "canica", "tamano": 0.98, "separa": 1.14},
+ "cejas": {},
+ "colores": {"principal": "#177e86", "segundo": "#0f5a66", "claro": "#d9c8f0", "acento": "#f2a22b", "acento2": "#f0665a", "acento3": "#6fcdb4", "oscuro": "#4b3579", "iris": "#7a55b8", "rubor": "#f0665a", "ceja": "#0c4650", "hilo": "#ffe3ae", "hilo2": "#ffe3ae"}
+}

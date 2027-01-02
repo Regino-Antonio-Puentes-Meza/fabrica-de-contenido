@@ -5,7 +5,7 @@ Los labios van con la voz (herramientas/labios.py, motor/src/boca.js):
   - la tabla conoce todas las letras de los idiomas de la fábrica, y japonés, coreano y chino; las cifras, las siglas y un alfabeto que
     no está mueven la boca de forma genérica: nunca se queda cerrada;
   - el cálculo del motor (JavaScript) y el de las herramientas y Blender (Python) dan lo mismo;
-  - es-MX, inglés, ruso, árabe, japonés y coreano, en 2D, 3D y 3D detallado, pasan la comprobación; y también la cara del «3D realista»;
+  - es-MX, inglés, ruso, árabe, japonés y coreano, en 2D, en 3D y con muñecos, pasan la comprobación; y también la cara del «3D realista»;
   - y la comprobación detecta lo que tiene que detectar: un desfase metido a propósito, una boca que habla con la frase de otro, una que
     no se mueve, unas palabras de otra toma, una voz corrida dentro del máster, y quien habla de espaldas o de lejos.
 
@@ -83,7 +83,7 @@ HISTORIA = """import {{ crearCorto }} from './motor/src/motor.js';
 import ejemplo from './platos/ejemplo.js';
 crearCorto({{
   duracion: {dur}, palabras: './palabras.json', platos: {{ ejemplo }},
-  reparto: {{ lucia: {lucia}, mateo: {mateo} }},
+  reparto: {{ lucia: {lucia}, {el}: {mateo} }},
   planos: [
 {planos}
   ],
@@ -92,7 +92,10 @@ crearCorto({{
 
 
 def monta(nombre: str, idioma: str, estilo: str) -> Path:
-    """Un vídeo encargado de verdad, con su voz ya hecha y una escena de dos que se hablan: un plano por frase, de quien la dice."""
+    """Un vídeo encargado de verdad, con su voz ya hecha y una escena de dos que se hablan: un plano por frase, de quien la dice. «munecos»: en 3D, con dos
+    de los de fieltro, uno con boca y otra con pico. «semillas»: con dos de los lisos, y él con otra ropa, que es otro nombre en el reparto y la misma voz."""
+    gente = {"munecos": ("{ muneco: 'farandula' }", "{ muneco: 'yavoy' }"), "semillas": ("{ muneco: 'tulipa' }", "{ muneco: 'bellotti', quien: 'mateo' }")}.get(estilo, ("{ ropa: { color: '#2e86de' }, pelo: 'coleta' }", "{ ropa: { color: '#c0392b' } }"))
+    el, munecos, estilo = "mateo_vestido" if estilo == "semillas" else "mateo", estilo in ("munecos", "semillas"), "3d" if estilo in ("munecos", "semillas") else estilo
     r = subprocess.run([sys.executable, "fabrica.py", "nuevo", nombre, "--idioma", idioma if idioma in idiomas.IDIOMAS else "es-MX", "--nicho", "historia", "--estilo", estilo, "--modo-voces", "dialogo"],
                        cwd=R, capture_output=True, text=True, encoding="utf-8", timeout=120)
     V = R / "videos" / nombre
@@ -109,10 +112,12 @@ def monta(nombre: str, idioma: str, estilo: str) -> Path:
         (V / f / "palabras.json").write_text(json.dumps(pal, ensure_ascii=False), encoding="utf-8")
     (V / "voz" / "turnos.json").write_text(json.dumps({"personajes": {}, "turnos": turnos}), encoding="utf-8")
     dur = len(DATOS[idioma]["vocales"]) / 100
-    gente = ("{ modelo: 'lola' }", "{ modelo: 'mateo' }") if estilo == "detallado" else ("{ ropa: { color: '#2e86de' }, pelo: 'coleta' }", "{ ropa: { color: '#c0392b' } }")
-    planos = [f"    {{ plato: 'ejemplo', de: {t['desde'] and repr('p' + str(t['desde']))}, camara: {{ a: '{t['personaje']}', plano: 'primer', lado: {-34 if k % 2 else 34} }}, "
-              "actores: { lucia: { en: [-0.45, 0, 0], miraA: 'mateo', expresion: 'contento' }, mateo: { en: [0.45, 0, 0], miraA: 'lucia', expresion: 'neutro' } } }," for k, t in enumerate(turnos)]
-    (V / "escena" / "historia.js").write_text(HISTORIA.format(dur=dur, lucia=gente[0], mateo=gente[1], planos="\n".join(planos)), encoding="utf-8")
+    for f in (f for f in (R / "motor/munecos/modelos").iterdir() if f"'{f.stem}'" in "".join(gente)) if munecos else ():
+        (V / "escena/motor/munecos").mkdir(exist_ok=True)
+        shutil.copy2(f, V / "escena/motor/munecos")
+    planos = [f"    {{ plato: 'ejemplo', de: {t['desde'] and repr('p' + str(t['desde']))}, camara: {{ a: '{el if t['personaje'] == 'mateo' else t['personaje']}', plano: 'primer', lado: {-34 if k % 2 else 34} }}, "
+              f"actores: {{ lucia: {{ en: [-0.45, 0, 0], miraA: '{el}', expresion: 'contento' }}, {el}: {{ en: [0.45, 0, 0], miraA: 'lucia', expresion: 'neutro' }} }} }}," for k, t in enumerate(turnos)]
+    (V / "escena" / "historia.js").write_text(HISTORIA.format(dur=dur, lucia=gente[0], el=el, mateo=gente[1], planos="\n".join(planos)), encoding="utf-8")
     pagina = V / "escena" / "index.html"
     h = re.sub(r'data-duration="[\d.]+"', f'data-duration="{dur}"', pagina.read_text(encoding="utf-8"))
     pagina.write_text(re.sub(r'data-idioma="[^"]*"', f'data-idioma="{idioma}"', h), encoding="utf-8")
@@ -184,16 +189,17 @@ writeFileSync(process.argv[4], JSON.stringify({ formas: d.casos.map(([i, w, s]) 
     else:
         print("  · sin Node no se compara con JavaScript ni se miran las escenas")
 
-    # ---- 3. seis idiomas en los tres estilos
+    # ---- 3. seis idiomas en los dos estilos del motor, y con muñecos
     if HAY_NODE:
-        TODOS = [(i, e) for i in DATOS for e in ("2d", "3d", "detallado")]
+        ESTILOS = ("2d", "3d", "munecos", "semillas")
+        TODOS = [(i, e) for i in DATOS for e in ESTILOS]
         with ThreadPoolExecutor(6) as P:
             hechos = dict(zip(TODOS, P.map(lambda k: monta(f"{k[0].lower()}-{k[1]}", *k), TODOS)))
             salen = dict(zip(TODOS, P.map(lambda k: L.comprueba(hechos[k]), TODOS)))
         for i in DATOS:
-            m = {e: salen[i, e] for e in ("2d", "3d", "detallado")}
-            comprueba(f"{i}: en 2D, 3D y detallado, los labios van con la voz", all(not r["fallos"] and abs(r["medidas"].get("desfase", 9)) <= 1 and abs(r["medidas"].get("desfase_voz", 9)) <= 1.5
-                      and r["medidas"].get("cierres", 0) >= 90 and set(r["personajes"]) == {"lucia", "mateo"} for r in m.values()), {e: (r["fallos"], r["medidas"]) for e, r in m.items()})
+            m = {e: salen[i, e] for e in ESTILOS}
+            comprueba(f"{i}: en 2D, en 3D y con muñecos, los labios van con la voz", all(not r["fallos"] and abs(r["medidas"].get("desfase", 9)) <= 1 and abs(r["medidas"].get("desfase_voz", 9)) <= 1.5
+                      and r["medidas"].get("cierres", 0) >= 90 and set(r["personajes"]) == {"lucia", "mateo_vestido" if e == "semillas" else "mateo"} for e, r in m.items()), {e: (r["fallos"], r["medidas"]) for e, r in m.items()})
             comprueba(f"{i}: y a cada uno se le ve la cara", all(not r["avisos"] for r in m.values()), {e: r["avisos"] for e, r in m.items()})
 
         # ---- 4. lo que tiene que detectar

@@ -1,0 +1,46 @@
+{
+ "id": "catalejo",
+ "orden": 1,
+ "nombre": "Catalejo",
+ "especie": "gato",
+ "dicho": "gato",
+ "sexo": "hombre",
+ "edad": "joven",
+ "signo": "?",
+ "descripcion": "Un gato verde lima, con guantes y calcetines ciruela, una oreja girada que escucha otra cosa, un catalejo cosido alrededor del ojo y la cola en forma de interrogación. Lleva una bandolera con su libreta.",
+ "caracter": "Curioso y entrometido: se fija en lo que nadie mira y no puede irse sin saberlo.",
+ "humor": "La pregunta indiscreta, en voz baja y muy educada, sobre un detalle diminuto.",
+ "nunca": "Acusar o burlarse: pregunta de verdad.",
+ "frases": [
+   "¡Miau! ¡Quietos todos! ¿Y estas huellitas? ¡Ajá! ¡Un queso… con mucha prisa!",
+   "¡Yo no miro! ¡Yo observo! ¡Es distinto: lo apunto!",
+   "¿Y eso de ahí? ¡No, eso no! ¡Lo que estás tapando con el pie!"
+ ],
+ "actua": {"pose": "pensar", "expresion": "curioso"},
+ "suena": "De chico, ligera y a saltitos: va de sorpresa en sorpresa y pregunta con toda la voz.",
+ "habla": {"velocidad": 1.1, "tono": 3.0, "espera": 0.0},
+ "ruidos": [
+   {"dice": ["miau", "meow", "miaow", "miaou", "miao", "miauw", "mjau", "мяу", "ニャー", "にゃー", "야옹", "喵"], "suena": "miau-largo.mp3", "db": -4.7, "boca": [["m", 0.0, 0.12], ["i", 0.12, 0.27], ["a", 0.27, 0.62], ["u", 0.62, 1.1]]}
+ ],
+ "voces": {
+   "es-MX": {"nombre": "jose", "id": "3ca54c01-ef9a-4f44-9f73-adbde3a26ef8", "genero": "hombre", "ficha": "Patient Explainer · Offers a calm and even delivery, ensuring clarity and comprehension for listeners learning new or intricate subjects.", "por": "fabrica", "modelo": "sonic-3.6", "velocidad": 1.1, "tono": 3.0, "espera": 0.0},
+   "es-ES": {"nombre": "luis", "id": "b5aa8098-49ef-475d-89b0-c9262ecf33fd", "genero": "hombre", "ficha": "News Caster · Clear and distinctive male with a refined Castilian accent for clear communication", "por": "fabrica", "modelo": "sonic-3.6", "velocidad": 1.08, "tono": 3.0, "espera": 0.0},
+   "en": {"nombre": "colby", "id": "18f8d87b-0da9-4efa-b504-4580e303f7db", "genero": "hombre", "ficha": "Lively Guy · Casual voice with an engaging, upbeat tone that brings energy and friendliness to any conversation", "por": "fabrica", "modelo": "sonic-3.6", "velocidad": 1.16, "tono": 1.5, "espera": 0.0}
+ },
+ "talla": 1.0,
+ "brio": 0.95,
+ "semilla": 3,
+ "cabeza": {"forma": "guijarro", "tamano": 1.0},
+ "hocico": {"tipo": "corto", "color": "claro"},
+ "orejas": {"tipo": "punta", "largo": 1.0, "firma": "girada", "dentro": "claro"},
+ "copete": {"tipo": "ninguno"},
+ "cuerpo": {"forma": "gota"},
+ "brazos": {"tipo": "dedos", "largo": 1.05, "guante": 0.66, "colores": ["segundo", "segundo"]},
+ "piernas": {"pie": "pata", "calcetin": 0.55, "colores": ["segundo", "segundo"]},
+ "cola": {"tipo": "larga", "punta": "segundo"},
+ "marcas": [{"tipo": "barriga"}, {"tipo": "catalejo", "color": "segundo"}],
+ "prendas": [{"tipo": "bandolera", "color": "acento"}],
+ "ojos": {"forma": "almendra", "tamano": 1.0},
+ "cejas": {},
+ "colores": {"principal": "#b2c044", "segundo": "#4a2536", "claro": "#eaf2a6", "acento": "#177e86", "nariz": "#d9546a", "iris": "#f2a22b", "rubor": "#e0713f", "ceja": "#4a2536", "hilo": "#ffe3ae", "hilo2": "#9fae4c"}
+}

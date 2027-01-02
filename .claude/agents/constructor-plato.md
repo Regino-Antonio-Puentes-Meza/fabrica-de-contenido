@@ -15,6 +15,7 @@ es `V/escena/`.
 
 1. Lee `motor/API.md` entero (§ 3 platós, § 4 luz, § 12 piezas nuevas, § 13 trampas y el catálogo del final: el kit tiene
    más de 150 piezas, cada una con sus opciones). Lo que ya está en el kit no se vuelve a escribir.
+   Si `index.html` lleva `data-decorado`, todo el mundo es de ese material: no lo cambies en tu plató.
 2. Lee la ficha de tu plató en `V/planos.md` y las filas de los planos que lo usan: el plató se construye **para esas
    cámaras** (lo que no se va a ver no se hace) y con sus **marcas** donde van a estar los personajes y los objetos.
 3. Si existe `formato/referencias/fotogramas/` (no viene en el repositorio), mira dos o tres de un sitio parecido: cuántas
@@ -26,13 +27,15 @@ es `V/escena/`.
   - **Marcas con nombre** para cada sitio donde actúa un personaje o hay un objeto de la historia (las que pida la ficha, con
     esos nombres exactos: quien monta los planos las usa sin mirarte el código).
   - Las piezas que la historia mueve o a las que la cámara apunta llevan su `id`.
-  - En un vídeo 3D (`data-estilo="3d"` o `"detallado"` en `index.html`; skills `estilo-3d` y `estilo-detallado`) la cámara puede rodear a los personajes: el plató
+  - En un vídeo 3D (`data-estilo="3d"` en `index.html`; skill `estilo-3d`) la cámara puede rodear a los personajes: el plató
     se cierra también por los lados desde los que lo mirará, y se fotografía desde ahí.
   - `banco: { centro, amplitud, figurantes, camaras }` con **las cámaras de los planos reales** de la ficha, no las de por defecto.
 - **Las piezas que falten**, en `V/escena/piezas/<plato>-<pieza>.js`, con `registrar('<plato>_<pieza>', …)`: el nombre lleva
   delante el de tu plató, porque **un nombre repetido entre dos ficheros tumba el motor entero**. Se importan desde tu plató
   (`import '../piezas/<plato>-<pieza>.js';`). Con sus `partes` si la historia tiene que moverlas (una puerta que se abre, un
   disco que gira, un nivel de agua que sube).
+- **Antes de modelar una pieza desde cero**, mira si «3D realista» tiene ese objeto (`grep '^@objeto_de' motor/taller/estudio/objetos.py`). Si su silueta te sirve, copia sus
+  medidas en tu pieza, más gordas y sin el detalle fino, y pon `origen: 'realista:<objeto>'` en su ficha. De allí solo se lee: no se toca nada.
 - Lo que el plató necesite que el motor no sepa hacer (agua que sube, algo que cae) se resuelve con una pieza con `anima` o
   dejando la parte suelta y diciéndolo en tu mensaje final, para que quien monte los planos la mueva con `alFotograma`.
 
@@ -57,6 +60,9 @@ Si sale roja, lee el mensaje. Repite hasta que, en cada cámara de sus planos:
   ni cae lo importante en el 12 % de arriba, el 22 % de abajo o el 12 % de la derecha (lo tapan las aplicaciones)
   (si el vídeo no es el short de siempre, sus cifras y su franja: `python herramientas/formatos.py videos/<nombre>`). Si el vídeo no es vertical, el plató se ve más ancho: que los lados no queden vacíos.
 - Nada flota, nada atraviesa a nada, nada parpadea (lo pegado al suelo, 1-2 cm por encima).
+
+**Si te dan un escenario guardado** (`V/escena/escenarios/<id>/`), ya está montado y aprobado. No toques esa carpeta: lo de este vídeo (otra hora, niebla, algo más o
+algo menos) va en `V/escena/platos/<id>.js`, que lo explica arriba. Se fotografía igual que los demás.
 
 Tres vueltas como mucho por cámara: si una pieza no acaba de salir, simplifícala hasta que se reconozca.
 

@@ -1556,26 +1556,14 @@ def _mete_lf(t: tarfile.TarFile, origen: Path, nombre: str) -> None:
     t.addfile(info, io.BytesIO(datos))
 
 
-def _modelos_que_sobran(escena: Path) -> set[Path]:
-    """Los personajes del estilo «3D detallado» (`motor/modelos/*.glb`, unos 4 MB cada uno) que la historia no nombra: no viajan.
-    Los dos figurantes del banco de platós (motor.js), siempre."""
-    modelos = list((escena / "motor" / "modelos").glob("*.glb"))
-    if not modelos:
-        return set()
-    texto = "\n".join(f.read_text(encoding="utf-8", errors="replace") for f in escena.rglob("*")
-                      if f.suffix in (".js", ".mjs", ".json", ".html") and f.relative_to(escena).parts[0] not in ("motor", *NO_VIAJA))
-    return {m.resolve() for m in modelos if m.stem not in ("lola", "mateo") and not re.search(rf"\b{re.escape(m.stem)}\b", texto)}
+def _viajan(carpeta: Path) -> list[tuple[str, Path]]:
+    return [(f.name, f.resolve()) for f in sorted(carpeta.iterdir()) if f.name not in NO_VIAJA and not f.name.startswith(".")]
 
 
-def _viajan(carpeta: Path, fuera: set[Path]) -> list[tuple[str, Path]]:
-    return [(f.name, f.resolve()) for f in sorted(carpeta.iterdir()) if f.name not in NO_VIAJA and not f.name.startswith(".") and f.resolve() not in fuera]
-
-
-def _empaqueta(t: tarfile.TarFile, carpeta: Path, prefijo: str, fuera: set[Path] | None = None) -> None:
-    fuera = _modelos_que_sobran(carpeta) if fuera is None else fuera
-    for nombre, real in _viajan(carpeta, fuera):
+def _empaqueta(t: tarfile.TarFile, carpeta: Path, prefijo: str) -> None:
+    for nombre, real in _viajan(carpeta):
         if real.is_dir():
-            _empaqueta(t, real, f"{prefijo}/{nombre}", fuera)
+            _empaqueta(t, real, f"{prefijo}/{nombre}")
         elif real.is_file():
             t.add(str(real), f"{prefijo}/{nombre}", recursive=False)
 
@@ -1590,10 +1578,10 @@ def _paquete(escena: Path, receta: str, destino: Path) -> float:
 
 def _version(escena: Path) -> str:
     """La huella de lo que viaja a la máquina para pintar un vídeo: con la misma, sale el mismo render."""
-    h, fuera = hashlib.sha1((RECETAS / "render.sh").read_bytes()), _modelos_que_sobran(escena)
+    h = hashlib.sha1((RECETAS / "render.sh").read_bytes())
 
     def mira(carpeta: Path, prefijo: str) -> None:
-        for nombre, real in _viajan(carpeta, fuera):
+        for nombre, real in _viajan(carpeta):
             if real.is_dir():
                 mira(real, f"{prefijo}/{nombre}")
             elif real.is_file():

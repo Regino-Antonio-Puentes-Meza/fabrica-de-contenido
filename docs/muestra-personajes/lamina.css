@@ -1,0 +1,23 @@
+:root { --tinta: #2a1c3b; --ambar: #f2a22b; --crudo: #fbecd0; --papel: #fff9ee; --gris: #6d5f7c; --raya: #ecdcbd; --bien: #177e86; --mal: #b8304f; }
+* { box-sizing: border-box; margin: 0; }
+body { width: 1800px; background: var(--papel); color: var(--tinta); font: 400 25px/1.42 'Segoe UI', system-ui, sans-serif; }
+h1, h2, .n, .d { font-family: Nunito, sans-serif; font-weight: 900; line-height: 1.08; }
+img { display: block; width: 100%; }
+header { background: var(--tinta); color: var(--crudo); display: flex; align-items: center; gap: 34px; padding: 38px 60px 36px; }
+header .n { flex: none; width: 104px; height: 104px; border-radius: 50%; background: var(--ambar); color: var(--tinta); font-size: 68px; display: grid; place-items: center; }
+header h1 { font-size: 72px; letter-spacing: -.01em; } header p { font-size: 28px; max-width: 1090px; margin-top: 8px; opacity: .92; }
+header .lado { margin-left: auto; text-align: right; font-size: 23px; white-space: nowrap; } .pill { display: inline-block; background: var(--ambar); color: var(--tinta); font: 900 28px Nunito, sans-serif; padding: 11px 26px 12px; border-radius: 99px; margin-bottom: 10px; }
+.hero { height: 910px; overflow: hidden; } .hero img { height: 100%; object-fit: cover; object-position: 50% 62%; }
+main { padding: 46px 60px 56px; display: grid; gap: 46px; } h2 { font-size: 38px; margin-bottom: 18px; } h2 small { font: 400 23px 'Segoe UI', system-ui, sans-serif; color: var(--gris); margin-left: 12px; }
+.dos { display: grid; grid-template-columns: 1130px 1fr; gap: 48px; }
+.caras { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; } .caras img { border-radius: 10px; } .caras b { text-align: center; font: 900 24px Nunito, sans-serif; }
+.sitio { display: flex; gap: 26px; align-items: flex-end; } .sitio > img { width: 366px; border-radius: 14px; } .mini { width: 126px; font-size: 20px; line-height: 1.3; color: var(--gris); } .mini img { border-radius: 9px; margin-bottom: 10px; }
+.vistas { display: grid; grid-template-columns: repeat(8, 1fr); gap: 8px; } .vistas img { border-radius: 10px; }
+.tres { display: grid; grid-template-columns: 1fr 1fr; gap: 48px; } .tres .sil { padding: 0 60px; } .sil { display: grid; grid-template-columns: repeat(4, 1fr); } .sil img { mix-blend-mode: multiply; aspect-ratio: 18 / 30; object-fit: cover; } .sil.gris img { opacity: .34; }
+.chips { display: flex; flex-wrap: wrap; gap: 9px; } .chips i { width: 64px; height: 64px; border-radius: 50%; border: 2px solid #0001; }
+table { border-collapse: collapse; width: 100%; } td, th { text-align: left; padding: 9px 14px 9px 0; border-bottom: 2px solid var(--raya); vertical-align: top; font-weight: 400; } td:last-child { text-align: right; white-space: nowrap; font: 900 27px Nunito, sans-serif; }
+ul { padding-left: 27px; display: grid; gap: 9px; } .bien::marker, .bien li::marker { color: var(--bien); } .mal li::marker { color: var(--mal); } .si { color: var(--bien); } .no { color: var(--mal); }
+/* las tres juntas */
+.cuatro { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0 30px; } .cuatro > div { padding: 12px 0 14px; } .cuatro .cab h2 { margin: 0; font-size: 35px; } .cuatro .cab .pill { font-size: 21px; padding: 6px 17px 7px; margin: 0 0 8px; } .cuatro .cab { align-self: end; }
+.cuatro .foto img { border-radius: 14px; } .cuatro .par { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; } .cuatro .par img { border-radius: 9px; } .cuatro .rot { grid-column: 1 / -1; border-top: 3px solid var(--raya); padding: 14px 0 2px; margin-top: 10px; font: 900 27px Nunito, sans-serif; }
+.cuatro .d { font-size: 44px; } .cuatro .d small { font: 400 22px 'Segoe UI', system-ui, sans-serif; color: var(--gris); display: block; margin-top: 4px; line-height: 1.35; } .cuatro .txt { font-size: 23px; }
