@@ -1,10 +1,9 @@
 // La pantalla «Escenarios»: los platós guardados del estilo 3D (herramientas/escenarios_guardados.py), con su foto. Se filtran por etiqueta y por estilo visual, se ven
 // de cerca con otra luz antes de usarlos en un vídeo nuevo, se guardan los de los vídeos ya hechos y se eliminan los que no valen, siempre preguntando.
-import { html, vista, render, useState, useEffect, useMemo, useRef, useDatos } from "./base.mjs";
+import { html, vista, useState, useEffect, useDatos, Capa, llano } from "./base.mjs";
 
 const fecha = (s) => (s ? new Date(s).toLocaleDateString("es-ES", { day: "numeric", month: "short", year: "numeric" }) : "");
 const usos = (x) => (x.veces ? `${x.veces === 1 ? "1 vídeo" : `${x.veces} vídeos`} · el último, ${fecha(x.ultimo)}` : "Sin usar todavía");
-const llano = (s) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();      // buscar «arbol» encuentra «árbol»
 const ruta = (x, v) => (x.fotos[v] ? `/api/escenarios/foto/${x.id}/${v}?v=${x.fotos[v]}` : x.provisional ? `/api/escenarios/foto/${x.id}/banco?v=${x.provisional}` : "");
 
 const Foto = ({ x, v = "general", alt = "" }) => (ruta(x, v) ? html`<img src=${ruta(x, v)} alt=${alt} loading="lazy" />` : html`<span class="es-hueco">Sin foto todavía</span>`);
@@ -14,22 +13,6 @@ const Visual = ({ x }) => html`<span class=${"chip peq es-visual " + x.visual} t
 function Etiquetas({ todas, l, pon }) {
   return html`<div class="es-etiquetas" role="group" aria-label="Etiquetas">${Object.entries(todas).map(([k, n]) => html`<button type="button" key=${k} class=${"chip" + (l.includes(k) ? " si" : "")} aria-pressed=${l.includes(k)}
     onClick=${() => pon(l.includes(k) ? l.filter((y) => y !== k) : [...l, k])}>${n}</button>`)}</div>`;
-}
-
-/** Lo que se abre encima de todo. Se pinta en el <body>: dentro de la vista quedaría por debajo de la barra de arriba. */
-function Capa({ cierra, children }) {
-  const el = useMemo(() => { const c = document.createElement("div"); c.className = "bienvenida es-velo"; return c; }, []), sal = useRef(cierra);
-  sal.current = cierra;
-  useEffect(() => {
-    const vuelve = document.activeElement, antes = document.body.style.overflow;
-    // antes que nadie: si está abierta la pregunta de eliminar, Escape es para ella
-    const tecla = (e) => { if (e.key === "Escape" && !document.querySelector(".pregunta")) sal.current(); };
-    document.body.append(el); document.body.style.overflow = "hidden"; document.addEventListener("keydown", tecla, true);
-    el.onclick = (e) => e.target === el && sal.current();
-    return () => { render(null, el); el.remove(); document.body.style.overflow = antes; document.removeEventListener("keydown", tecla, true); vuelve?.focus?.(); };
-  }, []);
-  useEffect(() => { const nueva = !el.firstChild; render(children, el); if (nueva) el.querySelector(".es-cierra")?.focus(); });
-  return null;
 }
 
 /** Un escenario de cerca: sus fotos con cada luz, lo que se sabe de él y lo que se puede hacer. */

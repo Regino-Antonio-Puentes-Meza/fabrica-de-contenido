@@ -1132,6 +1132,7 @@ def _analiza(video: Path, cuenta: Path | None, tope: float = 0) -> int:
         papel, "",
         f"El vídeo: `{rel}/`. Sus medidas:", "```json", json.dumps(fila, ensure_ascii=False, indent=1), "```",
         f"Las lecciones que ya existen (con su id y su estado): `{aprendizaje.carpeta() / 'lecciones.json'}`.",
+        *(["Las que eliminó el dueño. No las propongas otra vez, tampoco con otras palabras:", *(f"- {x['dice']}" for x in fuera[-40:])] if (fuera := aprendizaje.eliminados("leccion")) else []),
         f"Escribe tus propuestas en `{salida}` (y nada más), y termina.",
     ])
     cmd = _claude() + ["-p", "--model", MODELO_ANALISTA, "--effort", ESFUERZO_ANALISTA, "--dangerously-skip-permissions",

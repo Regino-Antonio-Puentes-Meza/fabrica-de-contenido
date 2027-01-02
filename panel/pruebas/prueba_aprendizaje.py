@@ -3,7 +3,7 @@
 El autoaprendizaje (plan de trabajo, F3), sin Claude y sin red: las medidas de un vídeo, el ciclo de las lecciones (los 10
 primeros vídeos solo las activa el dueño; después, solas al confirmarse en 2; se retiran con 2 culpas y caducan en 10
 vídeos), lo que recibe el director en su carta (solo las que le valen, con tope), la biblioteca (que guarda solo ficheros
-de la escena y copia solo a la carpeta de un vídeo), lo que se pide al motor, y que `fabrica.py` mete «Lo aprendido» en la
+de la escena y copia solo a la carpeta de un vídeo), lo que se pide al motor, lo que el dueño elimina (y que no vuelve), y que `fabrica.py` mete «Lo aprendido» en la
 carta y apunta qué lecciones dio."""
 import atexit
 import json
@@ -163,6 +163,31 @@ print(json.dumps({'ok': ok, 'malos': malos}))""")
 comprueba("copiar deja la pieza en la escena del vídeo (sin pisar la suya) y no acepta otro destino ni un id raro",
           "videos/tres/escena/platos/banco-de-uno.js" in (d.get("ok") or "").replace("\\", "/") and d.get("malos") == [], d)
 
+# ---- 4b. lo que el dueño elimina
+d = py("""
+L, M = 'En la puerta 7, poner un efecto de sonido en cada corte de plano para que no decaiga', 'En la puerta 2, dejar una pausa de medio segundo antes de la cifra'
+def falla(*x):
+    try:
+        a.elimina(*x); return False
+    except (KeyError, ValueError):
+        return True
+todo = {'lecciones': [{'texto': L}, {'texto': M}], 'biblioteca': [{'tipo': 'plato', 'ruta': 'escena/platos/banco.js'}], 'motor': [{'pide': 'Que llueva en el mundo de dibujos'}]}
+l, m = a.registra('uno', todo)['nuevas']
+hay = lambda: [x['id'] for x in a.lecciones()['lecciones']]
+antes, pid = len(hay()), a.biblioteca()[0]['id']
+malas = [falla('leccion', [l, 'l-00000000']), falla('leccion', []), falla('pieza', ['../../uno']), falla('pieza', ['..']), falla('otra', [l])]
+igual = len(hay()) == antes and len(a.biblioteca()) == 1
+n = a.elimina('leccion', [l, l]), a.elimina('pieza', [pid]), a.elimina('motor', [x['id'] for x in a.motor() if 'llueva' in x['pide']])
+fuera = l not in hay() and m in hay() and not (a.carpeta() / 'biblioteca' / pid).exists() and (a.carpeta() / 'biblioteca').is_dir() and not any('llueva' in x['pide'] for x in a.motor())
+a.registra('dos', {'lecciones': [{'texto': '', 'confirma': l}]})
+r = a.registra('uno', todo)
+print(json.dumps({'malas': malas, 'igual': igual, 'n': n, 'fuera': fuera, 'vuelve': l in hay() or l in r['nuevas'], 'bib': a.biblioteca(), 'motor': [x for x in a.motor() if 'llueva' in x['pide']],
+                  'dice': [x['dice'] for x in a.eliminados('leccion')] == [L]}))""")
+comprueba("eliminar es todo o nada: con un id que no está, ninguno, una ruta o un tipo desconocido no se borra nada", d.get("malas") == [True] * 5 and d.get("igual") is True, d)
+comprueba("se eliminan una lección, una pieza con su carpeta y algo del motor, y solo eso", d.get("n") == [1, 1, 1] and d.get("fuera") is True, d)
+comprueba("si otro vídeo la propone o la confirma, lo eliminado no vuelve; lo que se pide al motor, sí, con el estilo que lo pidió",
+          d.get("vuelve") is False and d.get("bib") == [] and len(d.get("motor") or []) == 1 and d["motor"][0].get("veces") == 1 and d.get("dice") is True, d)
+
 # ---- 5. fabrica.py: «Lo aprendido» en la carta, y qué lecciones dio
 r = subprocess.run([sys.executable, "-c", """import sys, json; sys.argv = ['fabrica.py']; sys.path.insert(0, '.'); import fabrica
 from pathlib import Path
@@ -183,7 +208,7 @@ falso.write_text('''#!/usr/bin/env python3
 import json, re, sys
 carta = sys.stdin.read()
 ruta = re.search(r"Escribe tus propuestas en `([^`]+)`", carta).group(1)
-json.dump({"args": sys.argv[1:], "papel": "Eres el analista" in carta, "medidas": '"minutos": 50.5' in carta}, open(ruta + ".visto", "w"))
+json.dump({"args": sys.argv[1:], "eliminada": "Las que eliminó el dueño" in carta and "un efecto de sonido en cada corte" in carta, "papel": "Eres el analista" in carta, "medidas": '"minutos": 50.5' in carta}, open(ruta + ".visto", "w"))
 json.dump({"lecciones": [{"texto": "En la puerta 4, planear los contraplanos antes de montar los actos ahorra una vuelta", "cuando": {"puerta": 4, "estilo": "3d"}}],
            "biblioteca": [{"tipo": "plato", "ruta": "escena/platos/banco.js"}]}, open(ruta, "w"))
 print(json.dumps({"subtype": "success", "is_error": False, "total_cost_usd": 0.21, "num_turns": 6, "result": "ok"}))
@@ -197,6 +222,7 @@ visto = json.loads(Path(str(prop) + ".visto").read_text(encoding="utf-8")) if Pa
 comprueba("`fabrica.py analizar` lanza al analista con Sonnet 5.6 y esfuerzo bajo, con su papel y las medidas del vídeo",
           r.returncode == 0 and visto.get("papel") and visto.get("medidas") and "claude-sonnet-5-6" in visto.get("args", []) and "low" in visto.get("args", []),
           (r.stdout + r.stderr)[-400:])
+comprueba("al analista se le dice qué lecciones eliminó el dueño, para que no las proponga con otras palabras", visto.get("eliminada") is True, visto)
 d = py("print(json.dumps({'l': [x for x in a.lecciones()['lecciones'] if 'contraplanos' in x['texto']], 'b': [p['video'] for p in a.biblioteca()]}))")
 ses = [json.loads(x) for x in (R / "videos" / "cuatro" / "sesiones.jsonl").read_text(encoding="utf-8").splitlines()]
 comprueba("y lo que propone acaba en las lecciones y en la biblioteca, con su coste apuntado en el vídeo",

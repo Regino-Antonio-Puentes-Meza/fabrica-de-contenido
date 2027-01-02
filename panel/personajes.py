@@ -482,18 +482,31 @@ def generaciones() -> dict:
     def bien(x):
         f = memoria.foto(x["id"])
         return {**x, "foto": int(mtime(f)) if f else 0}
-    return {"resumen": memoria.resumen(), "escenas": [bien(x) for x in memoria.lista("escena", 24)], "personajes": memoria.lista("personaje", 24),
-            "por_modelar": [{**x, "encargo": memoria.encargo(x["objeto"])} for x in memoria.por_modelar()[:20]],
-            "modelos": modelos.publico(), "no_modela": modelos.no_puede(), "por_aprender": memoria.por_aprender()[:12],
+    return {"resumen": memoria.resumen(), "escenas": [bien(x) for x in memoria.lista("escena", 500)], "personajes": memoria.lista("personaje", 24),
+            "por_modelar": [{**x, "encargo": memoria.encargo(x["objeto"])} for x in memoria.por_modelar()[:100]],
+            "modelos": modelos.publico(), "no_modela": modelos.no_puede(), "por_aprender": memoria.por_aprender()[:100],
             "plantillas": [{"nombre": n, **p, "escenas": len(p["escenas"])} for n, p in {**memoria.plantillas(), **memoria.trabajos()}.items()]}
 
 
 def opina(d: dict) -> dict:
-    """Aprobar o rechazar una generación, darle nombre a su clima u olvidar una plantilla. ValueError si no se puede."""
+    """Aprobar o rechazar una generación (o varias, con `ids`), eliminar escenas, darle nombre a su clima, olvidar una plantilla o quitar de la lista algo que
+    falta. ValueError si no se puede."""
+    ids = [str(i)[:60] for i in (d.get("ids") if isinstance(d.get("ids"), list) else [d.get("id") or ""])]
+    if len(ids) > 500:
+        raise ValueError("Como mucho 500 de una vez")
     que, gid = str(d.get("accion") or ""), str(d.get("id") or "")[:60]
     with _cerrojo:
         if que in ("aprobar", "rechazar"):
-            memoria.opina(gid, que == "aprobar", _dicho(d, "nota", 300))
+            for i in ids:
+                memoria.una(i)                 # todas o ninguna
+            for i in ids:
+                memoria.opina(i, que == "aprobar", _dicho(d, "nota", 300))
+        elif que == "eliminar":
+            memoria.elimina(ids)
+        elif que == "olvidar_falta":
+            memoria.olvida_falta(_dicho(d, "objeto", 80))
+        elif que == "olvidar_por_aprender":
+            memoria.olvida_por_aprender(_dicho(d, "que", 20), _dicho(d, "nombre", 80))
         elif que == "plantilla":
             memoria.plantilla_de(gid, _dicho(d, "nombre", 40))
         elif que == "olvidar":

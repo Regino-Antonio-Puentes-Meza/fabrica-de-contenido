@@ -5,6 +5,7 @@ bien. No se reentrena ningún modelo: se apunta lo que pasó, se sacan lecciones
     python herramientas/aprendizaje.py buscar [palabra]                 la biblioteca: platós, actos y repartos que pasaron la crítica
     python herramientas/aprendizaje.py copiar <id> videos/<nombre>      una pieza de la biblioteca, a la escena de ese vídeo
     python herramientas/aprendizaje.py origenes [pieza]                 de dónde viene la forma de cada pieza del decorado 3D
+    python herramientas/aprendizaje.py elimina <id> [<id>…]             una lección, una pieza o algo que se pide al motor, para siempre (lo decide el dueño)
     python herramientas/aprendizaje.py medir videos/<nombre>            la fila de medidas de un vídeo terminado (la escribe la fábrica)
     python herramientas/aprendizaje.py registrar videos/<nombre>        lo que propuso el analista, a las lecciones (lo hace la fábrica)
 
@@ -14,7 +15,8 @@ Todo vive en `<datos del panel>/aprendizaje/` (NOCTURNO_DATOS, o panel/datos): e
     usos.jsonl            qué lecciones se le dieron a cada vídeo (para saber cuáles se usan y cuáles caducan)
     propuestas/<v>.json   lo que dejó el analista de cada vídeo (docs: .claude/agents/analista.md)
     biblioteca/<id>/      cada pieza guardada, con su ficha.json y su foto
-    motor.json            lo que los vídeos piden al motor y no sabe hacer, con las veces
+    motor.json            lo que los vídeos piden al motor y no sabe hacer, con las veces y los estilos que lo piden
+    eliminados.jsonl      lo que eliminó el dueño: una lección o una pieza de aquí no vuelve, aunque el analista la proponga otra vez
 
 El ciclo de una lección (lo decidido por el dueño, 27-12-2026): nace «propuesta»; en los 10 primeros vídeos analizados
 solo la activa el dueño desde el panel; después se activa sola al confirmarse en 2 vídeos. Se retira sola si se le echa la
@@ -150,8 +152,8 @@ def por_estilo() -> dict:
 
 
 def tendencia(filas: list[dict] | None = None) -> dict:
-    """La línea base (mediana de los 5 primeros vídeos medidos) contra lo de ahora (mediana de los 5 últimos), en minutos y
-    en coste de API, por modelo. Con menos de 6 vídeos de un modelo no se compara (sería ruido)."""
+    """La línea base (mediana de los 5 primeros vídeos medidos) contra lo de ahora (mediana de los 5 últimos), en minutos, en
+    coste de API y en la nota de la crítica (si la tienen), por modelo. Con menos de 6 vídeos de un modelo no se compara (sería ruido)."""
     filas = filas if filas is not None else metricas()
     med = lambda x: sorted(x)[len(x) // 2] if x else None
     salida = {}
@@ -167,6 +169,9 @@ def tendencia(filas: list[dict] | None = None) -> dict:
         for k in ("minutos", "api_usd"):
             a, b = med([f.get(k) or 0 for f in base]), med([f.get(k) or 0 for f in ahora])
             salida[m][k] = {"base": a, "ahora": b, "cambio": round((b - a) / a * 100, 1) if a else None}
+        a, b = (med([f["nota"] for f in x if isinstance(f.get("nota"), (int, float))]) for x in (base, ahora))
+        if a and b:                            # ahorrar sacando vídeos peores no es ahorrar
+            salida[m]["nota"] = {"base": a, "ahora": b, "cambio": round((b - a) / a * 100, 1)}
     return salida
 
 
@@ -213,6 +218,7 @@ def registra(video: str, propuesta: dict) -> dict:
         d["analizados"] = len(d["videos"])
     por_id = {x["id"]: x for x in d["lecciones"]}
     cambios = {"nuevas": [], "confirmadas": [], "activadas": [], "retiradas": [], "caducadas": []}
+    fuera = {x["id"] for x in eliminados("leccion")}
     for p in (propuesta.get("lecciones") or [])[:12]:
         if not isinstance(p, dict):
             continue
@@ -226,7 +232,7 @@ def registra(video: str, propuesta: dict) -> dict:
                 x["ultimo"] = d["analizados"]
                 cambios["confirmadas"].append(x["id"])
             continue
-        if len(texto) < 15:
+        if len(texto) < 15 or _id(texto) in fuera:
             continue
         x = {"id": _id(texto), "texto": texto, "cuando": _limpia_cuando(p.get("cuando")), "evidencia": str(p.get("evidencia") or "")[:400],
              "ahorro_min": p.get("ahorro_min") if isinstance(p.get("ahorro_min"), (int, float)) else None,
@@ -251,7 +257,7 @@ def registra(video: str, propuesta: dict) -> dict:
             x["estado"], x["motivo"] = "caducada", f"nadie la confirmó en {CADUCA} vídeos"
             cambios["caducadas"].append(x["id"])
     _guarda(d)
-    _motor(propuesta.get("motor") or [])
+    _motor(propuesta.get("motor") or [], _encargo(VIDEOS / video).get("estilo") or "")
     cambios["biblioteca"] = guarda_piezas(video, propuesta.get("biblioteca") or [])
     return cambios
 
@@ -274,6 +280,37 @@ def decide(lid: str, accion: str) -> dict:
         raise ValueError("aprobar, retirar o proponer")
     _guarda(d)
     return x
+
+
+def eliminados(que: str) -> list[dict]:
+    """Lo que eliminó el dueño: [{que, id, dice, fecha}], de lo más antiguo a lo último."""
+    return [f for f in _filas(carpeta() / "eliminados.jsonl") if f.get("que") == que]
+
+
+def elimina(que: str, ids: list[str]) -> int:
+    """Borra lecciones, piezas de la biblioteca («pieza») o cosas que se piden al motor. Para siempre, y todo o nada: si un id no está, no se toca
+    ninguno. Una lección o una pieza eliminada no vuelve a entrar. Lo que se pide al motor, sí: si otro vídeo lo necesita, hay que saberlo."""
+    ids = list(dict.fromkeys(str(i) for i in ids))
+    hay = {"leccion": lambda: {x["id"]: x["texto"] for x in lecciones()["lecciones"]}, "pieza": lambda: {x["id"]: x["nombre"] for x in biblioteca()},
+           "motor": lambda: {x["id"]: x["pide"] for x in motor()}}
+    if que not in hay:
+        raise ValueError("se elimina una leccion, una pieza o algo del motor")
+    dice = hay[que]()
+    if not ids or any(i not in dice for i in ids):
+        raise KeyError("Eso ya no está" if ids else "No has elegido nada")
+    if que == "leccion":
+        d = lecciones()
+        d["lecciones"] = [x for x in d["lecciones"] if x["id"] not in ids]
+        _guarda(d)
+    elif que == "pieza":
+        for i in ids:                          # el id es el de una ficha que está ahí, no una ruta que venga de fuera
+            shutil.rmtree(carpeta() / "biblioteca" / i)
+    else:
+        d = _lee(carpeta() / "motor.json", {}) or {}
+        _escribe(carpeta() / "motor.json", {k: x for k, x in d.items() if _id_motor(k) not in ids})
+    for i in ids:
+        _apunta(carpeta() / "eliminados.jsonl", {"que": que, "id": i, "dice": dice[i], "fecha": time.strftime("%Y-%m-%d %H:%M")})
+    return len(ids)
 
 
 def _vale(x: dict, e: dict) -> bool:
@@ -343,7 +380,11 @@ def para_carta(e: dict) -> tuple[list[str], list[str]]:
     return lineas + [""], [x["id"] for x in ls]
 
 
-def _motor(pide: list) -> None:
+def _id_motor(k: str) -> str:
+    return "m-" + hashlib.sha1(k.encode("utf-8")).hexdigest()[:8]
+
+
+def _motor(pide: list, estilo: str = "") -> None:
     ruta = carpeta() / "motor.json"
     d = _lee(ruta, {}) or {}
     for p in pide[:10]:
@@ -353,11 +394,13 @@ def _motor(pide: list) -> None:
         k = _norma(texto)[:80]
         x = d.setdefault(k, {"pide": texto, "veces": 0})
         x["veces"] += 1
+        if estilo and estilo not in x.setdefault("estilos", []):
+            x["estilos"].append(estilo)
     _escribe(ruta, d)
 
 
 def motor() -> list[dict]:
-    return sorted((_lee(carpeta() / "motor.json", {}) or {}).values(), key=lambda x: -x.get("veces", 0))
+    return sorted(({"id": _id_motor(k), **x} for k, x in (_lee(carpeta() / "motor.json", {}) or {}).items()), key=lambda x: -x.get("veces", 0))
 
 
 # ------------------------------------------------------------------------------------------------ biblioteca
@@ -371,7 +414,7 @@ def guarda_piezas(video: str, piezas: list) -> list[str]:
     v = VIDEOS / video
     escena = (v / "escena").resolve()
     e = _encargo(v)
-    guardadas = []
+    guardadas, fuera = [], {x["id"] for x in eliminados("pieza")}
     for p in piezas[:8]:
         if not isinstance(p, dict) or p.get("tipo") not in TIPOS:
             continue
@@ -379,6 +422,8 @@ def guarda_piezas(video: str, piezas: list) -> list[str]:
         if not ruta.is_file() or ruta.suffix != ".js" or escena not in ruta.parents:
             continue
         pid = f"{p['tipo']}-{_norma(ruta.stem).replace(' ', '-')[:30]}-{hashlib.sha1(f'{video}/{ruta.name}'.encode()).hexdigest()[:6]}"
+        if pid in fuera:
+            continue
         destino = carpeta() / "biblioteca" / pid
         destino.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(ruta, destino / ruta.name)
@@ -395,7 +440,7 @@ def guarda_piezas(video: str, piezas: list) -> list[str]:
 
 def biblioteca() -> list[dict]:
     b = carpeta() / "biblioteca"
-    return sorted((f for f in (_lee(x / "ficha.json", None) for x in b.glob("*")) if isinstance(f, dict)) if b.is_dir() else [],
+    return sorted(({**f, "id": x.name} for x in b.glob("*") if isinstance(f := _lee(x / "ficha.json", None), dict)) if b.is_dir() else [],
                   key=lambda f: f.get("fecha") or "", reverse=True)
 
 
@@ -469,6 +514,10 @@ def main() -> int:
                             + (f" · {p['por_que']}" if p.get("por_que") else "") for p in ps) or "nada en la biblioteca con eso")
         elif a[0] == "copiar" and len(a) == 3:
             print(f"copiada en {copiar(a[1], Path(a[2]))}")
+        elif a[0] == "elimina" and len(a) > 1:
+            for que, ids in (("leccion", [i for i in a[1:] if i.startswith("l-")]), ("motor", [i for i in a[1:] if i.startswith("m-")]), ("pieza", [i for i in a[1:] if i[:2] not in ("l-", "m-")])):
+                if ids:
+                    print(f"{que}: {elimina(que, ids)} fuera")
         elif a[0] == "origenes":
             todas = [x for x in origenes() if len(a) < 2 or x["pieza"] == a[1]]
             for k, que in COMO.items():

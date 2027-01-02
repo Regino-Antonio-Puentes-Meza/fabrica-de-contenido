@@ -250,17 +250,37 @@ def analiza_en_marcha(n: str) -> bool:
     return True
 
 
+def _portadas() -> dict:
+    """La foto que lleva cada estilo en Aprendizaje: en «3D», un escenario de la fábrica; en «3D realista», la última escena aprobada (o la última), y
+    mientras no haya ninguna, alguien de la galería."""
+    r = {}
+    if f := next((x for x in ("plaza_paisa", "plaza_fieltro") if escenarios_panel.escenarios.foto(x)), None):
+        r["3d"] = f"/api/escenarios/foto/{f}/general"
+    con = [x for x in memoria.lista("escena", 60) if x["foto"]]
+    if e := next((x for x in con if x["opinion"] == "aprobada"), con[0] if con else None):
+        r["realista"] = f"/api/generaciones/foto/{e['id']}"
+    elif p := next((x["id"] for x in principales.todos() if principales.foto(x["id"])), None):
+        r["realista"] = f"/api/principales/foto/{p}"
+    return r
+
+
 def aprendido() -> dict:
     """Lo que enseña la pantalla Aprendizaje: lecciones, medidas, tendencia, biblioteca, lo que se pide al motor y qué vídeos
-    terminados están sin analizar."""
+    terminados están sin analizar. La pantalla va por estilos: `estilos` dice el de cada vídeo, y `para`, a cuál le sirve cada lección, cada pieza y
+    cada cosa que se pide al motor (vacío, a todos)."""
+    hoy = lambda e: formatos.estilo_de(e)[0] if e else ""      # noqa: E731 — uno que ya no se hace cuenta en el que lo sustituye
     d = aprendizaje.lecciones()
     filas = aprendizaje.metricas()
     terminados = [v.name for v in (VIDEOS.iterdir() if VIDEOS.is_dir() else [])
                   if (v / "encargo.json").is_file() and entrega.final(v)]
+    sin = sorted(set(terminados) - set(d["videos"]))
+    filas = [{**f, "estilo": hoy(f.get("estilo") or "2d")} for f in filas]
+    estilos = {f["video"]: f["estilo"] for f in filas} | {n: hoy(aprendizaje._encargo(VIDEOS / n).get("estilo") or "2d") for n in sin}
     return {"analizados": d["analizados"], "manual": aprendizaje.manual(d), "manual_hasta": aprendizaje.MANUAL_HASTA,
-            "confirma": aprendizaje.CONFIRMA, "lecciones": sorted(d["lecciones"], key=lambda x: (aprendizaje.ESTADOS.index(x["estado"]), -x["veces"])),
-            "metricas": filas[-40:], "tendencia": aprendizaje.tendencia(filas), "biblioteca": aprendizaje.biblioteca()[:60],
-            "motor": aprendizaje.motor()[:12], "origenes": aprendizaje.origenes(), "origenes_como": aprendizaje.COMO, "sin_analizar": sorted(set(terminados) - set(d["videos"])),
+            "confirma": aprendizaje.CONFIRMA, "lecciones": sorted(({**x, "para": hoy((x.get("cuando") or {}).get("estilo"))} for x in d["lecciones"]), key=lambda x: (aprendizaje.ESTADOS.index(x["estado"]), -x["veces"])),
+            "metricas": filas[-120:], "tendencia": aprendizaje.tendencia(filas), "tendencias": {e: aprendizaje.tendencia([f for f in filas if f["estilo"] == e]) for e in {f["estilo"] for f in filas}},
+            "estilos": estilos, "portadas": _portadas(), "escenas": {"hay": (r := memoria.resumen())["tipos"]["escena"]["veces"], "sin_opinar": r["sin_opinar"]},
+            "biblioteca": [{**x, "para": hoy(x.get("estilo") or "2d")} for x in aprendizaje.biblioteca()[:500]], "motor": [{**x, "para": sorted({hoy(e) for e in x.get("estilos") or []})} for x in aprendizaje.motor()[:300]], "origenes": aprendizaje.origenes(), "origenes_como": aprendizaje.COMO, "sin_analizar": sin,
             "analizando": _ANALIZA["video"], "ultimo": _ANALIZA["ultimo"],
             "modelos": {k: m["nombre"] for k, m in MODELOS.items()}}
 
@@ -693,11 +713,20 @@ class Panel(BaseHTTPRequestHandler):
                 if not analiza_en_marcha(n):
                     return self.error("Ya se está analizando un vídeo: espera a que acabe")
                 return self.json({"ok": True})
-            lid, accion = str(d.get("leccion") or ""), str(d.get("accion") or "")
-            if not re.fullmatch(r"l-[0-9a-f]{8}", lid) or accion not in ("aprobar", "retirar", "proponer"):
+            # una lección, o varias a la vez; `que` dice de qué se elimina: una lección, una pieza de la biblioteca o algo que se pide al motor
+            ids, accion = [str(x) for x in (d["ids"] if isinstance(d.get("ids"), list) else [d.get("leccion") or ""])], str(d.get("accion") or "")
+            if len(ids) > 500:
+                return self.error("Como mucho 500 de una vez")
+            if accion not in ("aprobar", "retirar", "proponer", "eliminar") or (accion != "eliminar" and not (ids and all(re.fullmatch(r"l-[0-9a-f]{8}", x) for x in ids))):
                 return self.error("Lección o acción desconocida")
             try:
-                aprendizaje.decide(lid, accion)
+                if accion == "eliminar":
+                    aprendizaje.elimina(str(d.get("que") or ""), ids)
+                else:
+                    if not {*ids} <= {x["id"] for x in aprendizaje.lecciones()["lecciones"]}:      # todas o ninguna
+                        raise KeyError("Esa lección ya no está")
+                    for x in ids:
+                        aprendizaje.decide(x, accion)
             except (KeyError, ValueError) as e:
                 return self.error(str(e).strip("'"))
             return self.json(aprendido())

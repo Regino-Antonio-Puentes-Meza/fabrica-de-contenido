@@ -5,6 +5,7 @@ modelo: es un registro de esta instalación y unas cuentas sobre él, que `escen
     python herramientas/memoria.py lista [tipo] [--limite 20]   lo último generado: personaje, escena, objeto, animacion, trabajo o render
     python herramientas/memoria.py aprueba <id> ["por qué"]     salió bien: se vuelve a usar; de una escena, además, su gente, su clima y sus trabajos
     python herramientas/memoria.py rechaza <id> ["por qué"]     salió mal: ese personaje no vuelve a salir, o esa escena se coloca de otra manera
+    python herramientas/memoria.py elimina <id> [<id>…]         una o varias escenas, para siempre: como si no se hubieran montado (sus ficheros de Blender no se tocan)
     python herramientas/memoria.py pendientes                   los objetos que se piden y no existen, por prioridad, y lo que aún no se sabe hacer
     python herramientas/memoria.py encargo <objeto>             lo que hay que saber para modelar uno
     python herramientas/memoria.py plantillas                   los climas, los suelos y los trabajos validados
@@ -151,9 +152,19 @@ def _recorta(ruta: Path) -> None:
     """Se queda con lo que alguien ha opinado, los objetos que faltan y las generaciones más recientes; cada una con sus medidas."""
     r = list(todas().values())
     vale = {x["id"] for x in r[-DEJA:]} | {x["id"] for x in r if x.get("opinion") or x["tipo"] == "objeto"}
+    _reescribe(ruta, lambda x: x["id"] in vale)
+
+
+def _reescribe(ruta: Path, vale) -> None:
+    """El registro, solo con lo que vale. Con su cerrojo echado: mientras, otra escena puede estar apuntando lo suyo."""
     tmp = ruta.with_suffix(".tmp")
-    tmp.write_text("".join(json.dumps(x, ensure_ascii=False) + "\n" for x in r if x["id"] in vale), encoding="utf-8", newline="\n")
+    tmp.write_text("".join(json.dumps(x, ensure_ascii=False) + "\n" for x in todas().values() if vale(x)), encoding="utf-8", newline="\n")
     os.replace(tmp, ruta)
+
+
+def _quita(va) -> None:
+    with candado(carpeta() / "registro.cerrojo", 20, 60):
+        _reescribe(carpeta() / "registro.jsonl", lambda x: not va(x))
 
 
 def todas() -> dict[str, dict]:
@@ -237,6 +248,22 @@ def opina(gid: str, bien: bool, nota: str = "") -> dict:
         elif not bien:
             _desaprende(r["id"])
     return una(r["id"])
+
+
+def elimina(ids) -> int:
+    """Escenas que alguien no quiere ver más: se borra lo apuntado de ellas, su fotograma y lo que se aprendió de ellas (su clima, sus trabajos, los objetos que
+    pedían). Como si no se hubieran montado. Queda lo que alguien aprobó aparte (un personaje) y lo que tardó en pintar esta máquina. Lo que hay en
+    Blender y en los vídeos no se toca. Todo o nada: si una no está, no se borra ninguna."""
+    r, ids = todas(), {str(i) for i in ids}
+    if not ids or any(r.get(i, {}).get("tipo") != "escena" for i in ids):
+        raise ValueError("Esa escena ya no está" if ids else "No has elegido ninguna")
+    todas_ = ids | {x["id"] for x in r.values() if x.get("copia_de") in ids}      # una escena recuperada de otra es la misma
+    for i in todas_:
+        _desaprende(i)
+    _quita(lambda x: x["id"] in todas_ or x.get("escena") in todas_ and not x.get("opinion") and x["tipo"] != "render")
+    for i in todas_:
+        (carpeta() / "fotos" / f"{i}.jpg").unlink(missing_ok=True)
+    return len(ids)
 
 
 def cuesta(tipo: str, clave: str | None = None, genera: str | None = None) -> float | None:
@@ -384,6 +411,14 @@ def _cuentas() -> list[dict]:
 def por_modelar(hay=()) -> list[dict]:
     """Los objetos que se piden y no existen, el más pedido primero. `toca`: pasa el umbral. `hay`: los que la librería tiene hoy."""
     return [x for x in _cuentas() if x["objeto"] not in set(hay)]
+
+
+def olvida_falta(objeto: str) -> None:
+    """Ese objeto no interesa: deja de salir entre los que faltan. Si otra escena lo pide, empieza a contar de cero."""
+    n = raiz_de(objeto)
+    if not any(x["objeto"] == n for x in _cuentas()):
+        raise ValueError("Ese objeto ya no está en la lista")
+    _quita(lambda x: x["tipo"] == "objeto" and x["nombre"] == n and "bulto" in x["genera"])
 
 
 def encargo(objeto: str) -> str:
@@ -581,6 +616,13 @@ def por_aprender() -> list[dict]:
             x = d.setdefault((r["pide"]["que"], r["nombre"]), {"que": r["pide"]["que"], "nombre": r["nombre"], "dice": r["pide"]["dice"], "escenas": []})
             x["escenas"] += [r["en"]] if r.get("en") and r["en"] not in x["escenas"] else []
     return sorted(({**x, "veces": len(x["escenas"]), "toca": len(x["escenas"]) >= UMBRAL} for x in d.values()), key=lambda x: (-x["veces"], x["nombre"]))
+
+
+def olvida_por_aprender(que: str, nombre: str) -> None:
+    """Algo que no hace falta que aprenda. Si otra escena lo pide, vuelve a salir."""
+    if not any((x["que"], x["nombre"]) == (que, nombre) for x in por_aprender()):
+        raise ValueError("Eso ya no está en la lista")
+    _quita(lambda x: x["tipo"] == "trabajo" and "parecido" in x["genera"] and (x["pide"]["que"], x["nombre"]) == (que, nombre))
 
 
 # ------------------------------------------------------------------------------------------------ con cuántas muestras basta
@@ -845,6 +887,9 @@ def main() -> int:
         elif que in ("aprueba", "rechaza") and len(a) in (2, 3):
             r = publica(opina(a[1], que == "aprueba", a[2] if len(a) == 3 else ""))
             di(r, f"{r['tipo']} «{r['nombre']}»: {r['estado']}")
+        elif que == "elimina" and len(a) > 1:
+            n = elimina(a[1:])
+            di({"eliminadas": n}, f"{n} {'escena eliminada' if n == 1 else 'escenas eliminadas'}")
         elif que == "pendientes":
             x, y = por_modelar(), por_aprender()
             di({"objetos": x, "trabajos": y}, "\n".join([f"{'TOCA  ' if p['toca'] else '      '}{p['objeto']:28} {p['veces']} escenas · {p['categoria'] or '-'} · {', '.join(p['escenas'][:4])}" for p in x] or ["no falta ningún objeto"])

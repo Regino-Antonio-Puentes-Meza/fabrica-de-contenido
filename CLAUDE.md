@@ -39,7 +39,7 @@ tipos de contenido (explicación, anuncio, presentación o a medida). El cerebro
 | Si un vídeo está de verdad para entregar (su render final, pintado entero y mezclado) o sigue «pendiente de render final»; y la limpieza de las previas | `python herramientas/entrega.py <vídeo>`, `… limpia <vídeo> --ensayo` |
 | Las herramientas: voz (Cartesia), sonido (la biblioteca de la fábrica, `sonidos/`), fotos, manos (vast.ai), mezcla, textos para publicar, hoja | `herramientas/*.py`, cada una con su ayuda arriba |
 | Los cinco subagentes de la casa: el verificador de hechos, el constructor de platós, el montador de actos, el sonidista y el crítico; y el analista, que lanza la fábrica al acabar cada vídeo | `.claude/agents/` |
-| Lo que la fábrica aprende de sus vídeos: medidas, lecciones y la biblioteca de piezas que pasaron la crítica | `herramientas/aprendizaje.py`, skill `aprendizaje` |
+| Lo que la fábrica aprende de sus vídeos: medidas, lecciones y la biblioteca de piezas que pasaron la crítica; la pantalla, por estilos, donde se filtra, se aprueba y se elimina (lo eliminado no vuelve) | `herramientas/aprendizaje.py`, skill `aprendizaje`; `panel/web/vistas/aprendizaje*.mjs`; `panel/ayuda/09-aprendizaje.md` |
 | Los idiomas y acentos (57, con su narrador nativo de Cartesia y su `locale`) | `herramientas/idiomas.py` |
 | Con qué voz habla cada personaje (de su sexo, su edad y su papel; la guardada de los principales) y dónde se declara quién es | `herramientas/voces.py`, `videos/<nombre>/personajes.json` |
 | Los labios: qué hace la boca con cada letra de cada alfabeto (una tabla para todos los estilos), y si va con la voz | `motor/src/boca.js`, `python herramientas/labios.py <vídeo>` |

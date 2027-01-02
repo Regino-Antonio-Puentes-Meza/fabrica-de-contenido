@@ -48,3 +48,22 @@ export function useDatos(ctx, ruta, { oir = [] } = {}) {
   }, [ruta, vuelta]);
   return { ...d, recarga: () => ponVuelta((n) => n + 1) };
 }
+
+/** Para buscar: «arbol» encuentra «árbol». */
+export const llano = (s) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+
+/** Lo que se abre encima de todo. Se pinta en el <body>: dentro de la vista quedaría por debajo de la barra de arriba. */
+export function Capa({ cierra, children }) {
+  const el = useMemo(() => { const c = document.createElement("div"); c.className = "bienvenida es-velo"; return c; }, []), sal = useRef(cierra);
+  sal.current = cierra;
+  useEffect(() => {
+    const vuelve = document.activeElement, antes = document.body.style.overflow;
+    // antes que nadie: si está abierta la pregunta de eliminar, Escape es para ella
+    const tecla = (e) => { if (e.key === "Escape" && !document.querySelector(".pregunta")) sal.current(); };
+    document.body.append(el); document.body.style.overflow = "hidden"; document.addEventListener("keydown", tecla, true);
+    el.onclick = (e) => e.target === el && sal.current();
+    return () => { render(null, el); el.remove(); document.body.style.overflow = antes; document.removeEventListener("keydown", tecla, true); vuelve?.focus?.(); };
+  }, []);
+  useEffect(() => { const nueva = !el.firstChild; render(children, el); if (nueva) el.querySelector(".es-cierra")?.focus(); });
+  return null;
+}
